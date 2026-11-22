@@ -306,6 +306,10 @@ figures are quoted below, they are the original PR #62 measurements.
 
 *The catalogue selftest as run for this pass: **27 PASS / 1 WARN / 0 FAIL** (the WARN is the known §4.3 collisions cap). Terminal replay rendered from the real run log, per the `make_gifs.py` convention.*
 
+![user impact — what the VOLUME_RE fix means for readers, eventually: real titles the old rule mislabelled as volume sets, and true volumes it still catches](gifs/v3-user-impact.gif)
+
+*What the fix means for readers — eventually. Every title shown is a real catalogue title whose old/new verdict was computed by running the two regexes over the data: the two 手册 hard negatives are the only pairs reclassified in this section (482 → 480 volumes-labelled pairs), and the 第1册 / 上册 titles still match. An impact illustration drawn from real data — **not a UI recording**: this PR changed no frontend; the difference is what Path B will surface when it ships (PR 5).*
+
 The benchmarks and baselines stages were re-run with the v3-pass
 fixes on the **same** slice (snapshot `ol-2026-11-13`); the slice
 itself was NOT regenerated, and its §1 sha256 prefixes are identical
