@@ -24,6 +24,10 @@ hand; the `<!--TOK:...-->` markers must survive for re-rendering.
 taken after the PR #62 review fixes. See §6 for what changed, what
 did not, and why v2 supersedes the v1 figures.
 
+**v3 (2026-11-22):** the token cells below have since been refilled
+by the v3 re-measurement (PR 1 v3 pass). See §7 for the old → new
+record; §7 supersedes §6 where the two differ.
+
 <!--
 TOKENS (filled by baselines.py; names listed without braces on purpose):
 SLICE_MANIFEST_GENERATED_AT, BENCHMARKS_MANIFEST_GENERATED_AT,
@@ -60,8 +64,8 @@ same slice, byte-for-byte.
 | Artifact | Generated at | Rows |
 |---|---|---|
 | Slice (`slice_manifest.json`) | <!--TOK:SLICE_MANIFEST_GENERATED_AT-->2026-11-13T05:39:32Z<!--/TOK--> | — |
-| Benchmarks (`benchmarks_manifest.json`) | <!--TOK:BENCHMARKS_MANIFEST_GENERATED_AT-->2026-11-13T06:49:48Z<!--/TOK--> | — |
-| Baselines (`baseline_results.json`) | <!--TOK:BASELINE_RESULTS_GENERATED_AT-->2026-11-13T06:51:54Z<!--/TOK--> | — |
+| Benchmarks (`benchmarks_manifest.json`) | <!--TOK:BENCHMARKS_MANIFEST_GENERATED_AT-->2026-11-22T05:16:03Z<!--/TOK--> | — |
+| Baselines (`baseline_results.json`) | <!--TOK:BASELINE_RESULTS_GENERATED_AT-->2026-11-22T05:18:04Z<!--/TOK--> | — |
 
 | Slice output | Rows | Parquet bytes | sha256 (first 16) |
 |---|---|---|---|
@@ -173,13 +177,13 @@ in Step 5, not here).
 
 | Cases | Candidate recall | Predicted | Correct | Auto-link precision |
 |---|---|---|---|---|
-| <!--TOK:TRGM_BMASK_CASES-->5000<!--/TOK--> | <!--TOK:TRGM_BMASK_CANDIDATE_RECALL-->0.0462<!--/TOK--> | <!--TOK:TRGM_BMASK_N_PREDICTED-->1314<!--/TOK--> | <!--TOK:TRGM_BMASK_CORRECT-->199<!--/TOK--> | <!--TOK:TRGM_BMASK_PRECISION-->0.1514<!--/TOK--> |
+| <!--TOK:TRGM_BMASK_CASES-->5000<!--/TOK--> | <!--TOK:TRGM_BMASK_CANDIDATE_RECALL-->0.0464<!--/TOK--> | <!--TOK:TRGM_BMASK_N_PREDICTED-->1315<!--/TOK--> | <!--TOK:TRGM_BMASK_CORRECT-->201<!--/TOK--> | <!--TOK:TRGM_BMASK_PRECISION-->0.1529<!--/TOK--> |
 
 **B-open** (answer absent — every prediction is a false link):
 
 | Cases | Candidate recall | Predicted | Auto-link precision | False-link rate |
 |---|---|---|---|---|
-| <!--TOK:TRGM_BOPEN_CASES-->2000<!--/TOK--> | <!--TOK:TRGM_BOPEN_CANDIDATE_RECALL-->0.0000<!--/TOK--> | <!--TOK:TRGM_BOPEN_N_PREDICTED-->454<!--/TOK--> | <!--TOK:TRGM_BOPEN_PRECISION-->0.0000<!--/TOK--> | <!--TOK:TRGM_BOPEN_FALSE_LINK_RATE-->0.2270<!--/TOK--> |
+| <!--TOK:TRGM_BOPEN_CASES-->2000<!--/TOK--> | <!--TOK:TRGM_BOPEN_CANDIDATE_RECALL-->0.0000<!--/TOK--> | <!--TOK:TRGM_BOPEN_N_PREDICTED-->452<!--/TOK--> | <!--TOK:TRGM_BOPEN_PRECISION-->0.0000<!--/TOK--> | <!--TOK:TRGM_BOPEN_FALSE_LINK_RATE-->0.2260<!--/TOK--> |
 
 Candidate recall on B-open is 0 by construction (the true works are not
 in the slice); the load-bearing number in this table is the false-link
@@ -289,3 +293,70 @@ figures are quoted below, they are the original PR #62 measurements.
   feeding it carry key tiebreaks. Proof: two consecutive v2 runs of
   the benchmarks stage produce byte-identical suite files (all
   four).
+
+## 7. v3 re-measurement (2026-11-22) — PR 1 v3 pass
+
+The benchmarks and baselines stages were re-run with the v3-pass
+fixes on the **same** slice (snapshot `ol-2026-11-13`); the slice
+itself was NOT regenerated, and its §1 sha256 prefixes are identical
+to v2's. Five fixes shipped in this pass: (1) `allocate_quotas` now
+allocates truly proportionally to weight × bucket population
+(floored fair share, capped at the population, remainder to the
+bucket furthest below its fair share); (2) `title_tokens` applies
+NFKC normalisation before tokenising, like `trigram_set` already
+did; (3) DuckDB `executemany` calls whose row list can be empty are
+guarded (an empty list raises `InvalidInputException`); (4) the
+`benchmarks.py` module docstring now describes the current
+`VOLUME_RE`; (5) `VOLUME_RE` no longer matches bare 册 — only the
+positional compounds 上册/中册/下册 and the explicit 第.+册 form
+(plus the unchanged 卷/篇 and Latin markers) mark a volume.
+
+Old → new (v2 → v3):
+
+| Measure | v2 | v3 | Moved? |
+|---|---|---|---|
+| Path A control join hit-rate | 0.9996 (4,998/5,000) | 0.9996 (4,998/5,000) | **No** |
+| ISBN-only on masked suites (auto-links / recall) | 0 / 0.0000 | 0 / 0.0000 | **No** (by construction) |
+| Trigram B-mask candidate recall | 0.0462 | 0.0464 | Yes |
+| Trigram B-mask predicted / correct | 1,314 / 199 | 1,315 / 201 | Yes |
+| Trigram B-mask auto-link precision | 0.1514 | 0.1529 | Yes |
+| Trigram B-open candidate recall | 0.0000 | 0.0000 | **No** (by construction) |
+| Trigram B-open predicted | 454 | 452 | Yes |
+| Trigram B-open false-link rate | 0.2270 | 0.2260 | Yes |
+| B-pairs positives ≥ 0.5 | 0.9779 (19,559/20,000) | 0.9779 (19,559/20,000) | **No** |
+| B-pairs negatives ≥ 0.5 | 0.1578 (3,156/20,000) | 0.1578 (3,156/20,000) | **No** |
+| Volumes-labelled pairs (of 40,000) | 482 (204 pos / 278 neg) | 480 (204 pos / 276 neg) | Yes (−2) |
+
+Attribution, per fix:
+
+- **Fix 1 (`allocate_quotas`) moved every headline trigram number
+  above, via suite composition.** On the real eligible populations
+  (pre1990_zh 854 / pre1990 660,785 / zh 45,610 / modern 11,323,222)
+  the old allocator produced B-mask quotas 3 / 848 / 48 / 4,101; the
+  proportional allocator produces 3 / 737 / 51 / 4,209, and the
+  re-sampled B-mask's bucket counts are exactly those quotas.
+  4,889 of 5,000 B-mask edition keys and 1,745 of 2,000 B-open
+  edition keys are retained from v2. Proof that the movement is
+  composition, not scorer: scoring the **v2 suites** with the **v3
+  code** reproduces the v2 numbers exactly (recall 0.0462,
+  199/1,314, precision 0.1514; B-open 454 predicted, false-link
+  0.2270).
+- **Fix 2 (`title_tokens` NFKC) moved no number.** The same
+  v2-suites-with-v3-code scoring run above is identical to v2 in
+  every cell, so the NFKC change has zero measurable effect on
+  these suites; it stands as a consistency fix (the blocking
+  tokeniser now matches `trigram_set`'s normalisation).
+- **Fix 5 (`VOLUME_RE`) moved only the strata labels.** The B-pairs
+  pair set is identical to v2's (40,000 of 40,000 pairs, labels
+  included), and exactly 2 pairs changed stratum, `volumes` →
+  `plain`: both are hard negatives whose only volume marker was
+  手册 — 《党纪党风常用条规手册》 and 《深度学习实战手册（r语言版）》.
+  Volumes-labelled positives did not move (204 → 204). B-pairs
+  separability is unaffected (the scorer never consults
+  `VOLUME_RE`).
+- **Fixes 3 and 4 moved no number.** The `executemany` guards fire
+  only on an empty row list and every list in this run was
+  non-empty; the docstring change is documentation only.
+- **B-enzh is byte-identical to v2** (it uses neither quotas nor
+  `VOLUME_RE`), and the Path A control did not move even though
+  111 of its 5,000 B-mask cases were re-sampled.
