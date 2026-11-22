@@ -59,7 +59,7 @@ metadata-richer than real ISBN-less books):
 
 B-pairs strata (first matching rule wins, in this order):
 ``volumes`` if either title matches
-``\\bvol\\.|\\bvolumes?\\b|\\bparts?\\b|上册|中册|下册|上卷|下卷|上篇|下篇|第.+卷|第.+册``;
+``\\bvol\\.|\\bvolumes?\\b|\\bparts?\\b|上册|中册|下册|上卷|中卷|下卷|上篇|中篇|下篇|第[0-9０-９一二三四五六七八九十百千零〇两]+卷|第[0-9０-９一二三四五六七八九十百千零〇两]+册``;
 else ``translations`` if the two
 editions' language sets differ; else ``companions`` if either title
 matches ``导读|解读|study guide|summary|workbook|companion`` (Latin
@@ -104,10 +104,14 @@ BUCKET_WEIGHTS = {"pre1990_zh": 9, "pre1990": 3, "zh": 3, "modern": 1}
 # 上海, 上下五千年, ...). Bare 册 is NOT a marker: it is the counter
 # inside non-volume compounds such as 画册 (picture album), 手册
 # (handbook) and 名册 (roster), none of which is a volume of a
-# multi-volume work. Only the positional volume compounds 上册/中册/
-# 下册 and the explicit 第.+册 form mark a volume.
+# multi-volume work. Only the positional volume compounds (上/中/下
+# + 册/卷/篇) and the explicit 第<volume number>册/卷 forms mark a
+# volume; the 第 form's middle is restricted to volume-number
+# characters (ASCII/full-width digits and Chinese numerals) so it
+# cannot bridge arbitrary text into a later 册/卷 (第三版手册,
+# 第一本画册, 第一章 名册 must not match).
 VOLUME_RE = re.compile(
-    r"\bvol\.|\bvolumes?\b|\bparts?\b|上册|中册|下册|上卷|下卷|上篇|下篇|第.+卷|第.+册",
+    r"\bvol\.|\bvolumes?\b|\bparts?\b|上册|中册|下册|上卷|中卷|下卷|上篇|中篇|下篇|第[0-9０-９一二三四五六七八九十百千零〇两]+卷|第[0-9０-９一二三四五六七八九十百千零〇两]+册",
     re.IGNORECASE,
 )
 COMPANION_RE = re.compile(
@@ -200,9 +204,10 @@ def allocate_quotas(counts: dict, target: int) -> dict:
     start at the floored fair share, clamped to the bucket's own
     population; the remainder is then distributed one case at a time
     to the bucket furthest below its fair share among those with
-    spare capacity, so the final quotas stay proportional to the
-    same weights instead of drifting toward the buckets allocated
-    first.
+    spare capacity (exact fair-share-deficit ties are broken by the
+    lexicographically largest bucket name), so the final quotas
+    stay proportional to the same weights instead of drifting
+    toward the buckets allocated first.
     """
     quotas = {bucket: 0 for bucket in BUCKETS}
     effective = min(target, sum(counts.get(b, 0) for b in BUCKETS))
