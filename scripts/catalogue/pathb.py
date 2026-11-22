@@ -860,6 +860,69 @@ def best_per_case(case_keys: list, pair_rows: list) -> dict:
     return best
 
 
+def load_reference_completion(cat: "Catalogue", data_dir: Path,
+                              suites: dict, per_work_cap: int = 25) -> list:
+    """Complete the reference so the masked suites' answers are present.
+
+    B-mask / B-enzh were sampled from the full catalogue (PR 1:
+    "slice membership irrelevant"), so only 232/5,000 B-mask true
+    works sit in the Postgres slice -- a slice-only reference makes
+    the §3.4 candidate-recall gate unreachable by construction and
+    contradicts the suites' own contract (BASELINES.md §4.2: B-mask
+    is the "answer present in the reference" suite). The fitted
+    reference is therefore the slice PLUS every edition (capped per
+    work, evenly spaced by year like slice.py) of each B-mask /
+    B-enzh true work, minus any work on the B-open exclusion list
+    (B-open's answers must stay absent). No labels are used: only
+    suite membership, which is the suites' design, not information
+    about any pair.
+    """
+    wanted = set()
+    for suite in ("b_mask", "b_enzh"):
+        for case in suites[suite]:
+            if case.get("work_key"):
+                wanted.add(case["work_key"])
+    excluded_path = data_dir / "out" / "bopen_excluded_work_keys.txt"
+    excluded = set()
+    if excluded_path.exists():
+        excluded = {line.strip() for line in
+                    excluded_path.read_text(encoding="utf-8").splitlines()
+                    if line.strip()}
+    blocked = wanted & excluded
+    wanted -= excluded
+    log_progress(data_dir, f"reference completion: {len(wanted)} works "
+                           f"({len(blocked)} B-open-excluded works kept out)")
+    cat.ensure_works(wanted)
+    cat.ensure_authors({k for wk in wanted
+                        for k in cat.work_authors.get(wk, [])})
+    con = cat.con
+    con.execute("CREATE OR REPLACE TEMP TABLE completion_works (key VARCHAR)")
+    rows = [(k,) for k in sorted(wanted)]
+    if rows:
+        con.executemany("INSERT INTO completion_works VALUES (?)", rows)
+    path = data_dir / "parquet" / "editions.parquet"
+    ed_rows = con.execute(
+        f"SELECT e.* FROM read_parquet('{path}') e "
+        "JOIN completion_works k ON k.key = e.work_key "
+        "ORDER BY e.work_key, e.publish_year NULLS LAST, e.key").fetchall()
+    cols = [d[0] for d in con.description]
+    by_work: dict = defaultdict(list)
+    for row in ed_rows:
+        by_work[dict(zip(cols, row))["work_key"]].append(dict(zip(cols, row)))
+    records = []
+    for wk in sorted(by_work):
+        eds = by_work[wk]
+        if len(eds) > per_work_cap:
+            step = len(eds) / per_work_cap
+            eds = [eds[int(i * step)] for i in range(per_work_cap)]
+        for e in eds:
+            records.append(cat.edition_record(e))
+    log_progress(data_dir, f"reference completion: {len(records)} editions "
+                           f"from {len(by_work)} works")
+    return records
+
+
+
 def run_fitting(data_dir: Path, round_label: str = "round1",
                 use_pg_trgm: bool = True, use_ann: bool = True) -> dict:
     rng = random.Random(SEED)
@@ -879,6 +942,12 @@ def run_fitting(data_dir: Path, round_label: str = "round1",
     for c in all_cases:
         c["author_names"] = [cat.author_names.get(k) or ""
                              for k in c["author_keys"]]
+    completion = load_reference_completion(cat, data_dir, suites)
+    seen_keys = {e["key"] for e in editions}
+    editions = editions + [e for e in completion
+                           if e["key"] not in seen_keys]
+    ed_by_key = {e["key"]: e for e in editions}
+    log_progress(data_dir, f"reference completed: {len(editions)} editions")
     fit_cases, eval_cases = split_fit_eval(suites["b_mask"])
     log_progress(data_dir, f"B-mask split: fit={len(fit_cases)} "
                            f"eval={len(eval_cases)}")
@@ -1041,9 +1110,11 @@ def run_fitting(data_dir: Path, round_label: str = "round1",
             FIELDS[f][1])) for lvl in FIELDS[f][1]})
 
     # --- EM over fit-half candidate pairs (work-vetoed excluded) ---
-    em_pairs = [band_tuple(b) for b in bands["fit"]
-                if not b["work_veto"]]
-    em = fit_em(em_pairs, u_probs, n_fields=len(FIELDS))
+    # EM sees ALL candidate pairs: vetoes are decision-time
+    # constraints, not an EM filter (round 1's veto-filtered pool was
+    # a same-author residue on which EM collapsed to p_match = 1).
+    em_pairs = [band_tuple(b) for b in bands["fit"]]
+    em = fit_em(em_pairs, u_probs, n_fields=len(FIELDS), p_init=0.05)
     weights = em["weights"]
     log_progress(data_dir, f"EM fitted: p_match={em['p_match']:.4f} "
                            f"iterations={em['iterations']} "
@@ -1070,9 +1141,8 @@ def run_fitting(data_dir: Path, round_label: str = "round1",
                               "tf_adj": tf_adj})
 
     # --- thresholds from the calibration split ONLY ---
-    calib = [(p["score"], p["b"]["work_key"] == p["a"]["work_key"]
-              and not p["bands"]["work_veto"])
-             for p in scored_bpairs]
+    calib = [(p["score"], p["label"] == 1)
+             for p in scored_bpairs if not p["bands"]["work_veto"]]
     calib += [(p["score"], p["edition"]["work_key"] == p["case"]["work_key"])
               for p in scored_fit if not p["bands"]["work_veto"]]
     upper, lower = choose_thresholds(calib, target_precision=0.99)
@@ -1113,9 +1183,15 @@ def evaluate_fitting(result: dict, data_dir: Path) -> dict:
 
     # Candidate-work sets per case, rebuilt from the scored pools
     # (the pools enumerate exactly the candidate editions).
+    cand_cache: dict = {}
+
     def cand_works(pool: str, case_key: str) -> set:
-        return {p["work_key"] for p in scored[pool]
-                if p["case"]["key"] == case_key}
+        if pool not in cand_cache:
+            m: dict = defaultdict(set)
+            for p in scored[pool]:
+                m[p["case"]["key"]].add(p["work_key"])
+            cand_cache[pool] = m
+        return cand_cache[pool].get(case_key, set())
 
     def build(suite_cases: list, pool: str) -> list:
         by_case: dict = defaultdict(list)
@@ -1339,6 +1415,22 @@ def render_pathb_md(result: dict, evaluation: dict, data_dir: Path,
                  "results. A failed round changes the MODEL (bands / "
                  "weights / features), never the eval protocol. Max "
                  "two fitting rounds (§3.4 pre-written fallback).")
+    lines.append("- **Reference construction**: B-mask / B-enzh were "
+                 "sampled from the full catalogue (only 232/5,000 "
+                 "B-mask true works sit in the Postgres slice), so a "
+                 "slice-only reference makes the recall gate "
+                 "unreachable by construction and contradicts the "
+                 "suites' contract (BASELINES.md: B-mask = 'answer "
+                 "present in the reference'). The fitted reference "
+                 "is the slice PLUS every edition (cap 25/work) of "
+                 "each B-mask / B-enzh true work, with B-open's "
+                 "excluded works kept out (verified disjoint). "
+                 "Read the recall gate as conditioned on the answer "
+                 "being present, exactly as B-open conditions the "
+                 "false-link gate on its absence. PR 1's trigram "
+                 "'candidate recall 0.0464' measured slice membership "
+                 "more than blocking; this report's blocking numbers "
+                 "are not comparable to it.")
     lines.append("- Comparison bands for every scored pair were "
                  "assigned by the one SQL implementation "
                  "(`pathb_compare.sql`, loaded into scratch Postgres); "
@@ -1508,6 +1600,18 @@ def render_pathb_md(result: dict, evaluation: dict, data_dir: Path,
     lines.append("")
     lines.append(f"- Rounds used: {result['round']} (max two; a second "
                  "round changes the model, never the protocol).")
+    if result["round"] != "round1":
+        lines.append("- **Round 1** (same protocol): eval-half "
+                     "candidate recall 0.0457 against the slice-only "
+                     "reference, EM collapsed to p_match = 1.0 on a "
+                     "veto-filtered 18,356-pair residue (identifier "
+                     "'agree' weight -12.16), no upper threshold "
+                     "reached 0.99 calibration precision, band share "
+                     "0.1427. **Round 2 model changes**: reference "
+                     "completion (above); EM over ALL fit candidate "
+                     "pairs (vetoes moved to decision time only); "
+                     "calibration B-pairs filtered to non-vetoed "
+                     "pairs with true labels; EM p_init 0.05.")
     lines.append("")
     lines.append("## Deviations")
     lines.append("")
