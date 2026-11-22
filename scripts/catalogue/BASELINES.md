@@ -274,9 +274,9 @@ figures are quoted below, they are the original PR #62 measurements.
   (454/2,000). The B-mask / B-open / B-enzh suite files are
   byte-identical to v1.
 - **B-pairs separability: small moves.** Positives with similarity
-  ≥ 0.5: 0.9769 (19,537/20,000) → 0.9779 (19,559/20,000). The
+  ≥ 0.5: 0.9768 (19,537/20,000) → 0.9779 (19,559/20,000). The
   positive pair set is identical across versions, so this +22 is the
-  NFKC normalisation's effect on scoring alone. Negatives: 0.1597
+  NFKC normalisation's effect on scoring alone. Negatives: 0.1596
   (3,193/20,000) → 0.1578 (3,156/20,000) — the v2 negative set is a
   fresh draw (see the determinism bullet), so that delta mixes the
   redraw with NFKC and is not a pair-by-pair comparison.

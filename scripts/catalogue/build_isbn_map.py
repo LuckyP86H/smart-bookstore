@@ -25,7 +25,8 @@ Outputs:
       in-memory set of ISBNs).
 
 Canonicalisation rules:
-    * Cleaning: hyphens and whitespace removed, letters upper-cased.
+    * Cleaning: Unicode NFKC normalisation, then hyphens and
+      whitespace removed, letters upper-cased.
     * A valid ISBN-13 (13 digits, mod-10 check digit with 1/3 weights)
       is its own canonical form.
     * A valid ISBN-10 (9 digits + digit-or-X check, mod-11 checksum) is
@@ -42,6 +43,7 @@ import json
 import re
 import sys
 import time
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -69,8 +71,14 @@ _CLEAN_RE = re.compile(r"[\s\-]+")
 # ---------------------------------------------------------------------------
 
 def clean_isbn(raw: str) -> str:
-    """Strip hyphens/whitespace and upper-case."""
-    return _CLEAN_RE.sub("", raw).upper()
+    """NFKC-normalise, strip hyphens/whitespace and upper-case.
+
+    NFKC first, so full-width digits and hyphens (common in CJK
+    catalogue data) become their ASCII forms before cleaning and
+    validation; without it a full-width ISBN survived cleaning
+    with its non-ASCII digits intact.
+    """
+    return _CLEAN_RE.sub("", unicodedata.normalize("NFKC", raw)).upper()
 
 
 def _isbn13_check_digit(first_twelve: str) -> int:

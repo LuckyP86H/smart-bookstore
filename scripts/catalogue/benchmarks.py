@@ -21,8 +21,9 @@ Outputs:
 * ``$DATA_DIR/parquet/benchmarks/b_enzh.parquet``  (<= 1,000 cases)
 * ``$DATA_DIR/out/bopen_excluded_work_keys.txt`` -- B-open's true work
   keys, one per line, so scorers can exclude them from any reference.
-* ``$DATA_DIR/out/benchmarks_manifest.json`` -- per-suite row counts and
-  the sampling notes below.
+* ``$DATA_DIR/out/benchmarks_manifest.json`` -- per-suite row counts,
+  eligible bucket counts and allocated quotas, and the sampling
+  notes below.
 
 Determinism: seed = 20261111 everywhere. DuckDB-side sampling orders by
 ``hash(key, seed)`` -- a deterministic seeded shuffle that never loads
@@ -275,8 +276,13 @@ def sample_masked_cases(
     extra_where: str,
     case_prefix: str,
     exclude_edition_keys_table: str | None,
-) -> list:
-    """Run the weighted bucket sampling; return case rows as dicts.
+) -> tuple[list, dict, dict]:
+    """Run the weighted bucket sampling.
+
+    Returns ``(cases, counts, quotas)``: the case rows as dicts, the
+    eligible bucket populations, and the quotas allocated from them —
+    the caller records counts and quotas in the benchmarks manifest
+    so a later re-run's weighting is auditable.
 
     ``extra_where`` is appended to both the bucket-count and the sampling
     queries (it may reference temp tables such as ``slice_keys`` /
@@ -337,7 +343,7 @@ def sample_masked_cases(
     cases.sort(key=lambda case: case["true_edition_key"])
     for index, case in enumerate(cases, start=1):
         case["case_id"] = f"{case_prefix}-{index:06d}"
-    return cases
+    return cases, counts, quotas
 
 
 def write_cases(cases: list, schema: pa.Schema, path: Path) -> None:
@@ -603,7 +609,7 @@ def main(argv=None) -> int:
     con = connect(data_dir)
 
     # --- B-mask: from the full catalogue (slice membership irrelevant). ---
-    b_mask = sample_masked_cases(
+    b_mask, b_mask_counts, b_mask_quotas = sample_masked_cases(
         con, data_dir, B_MASK_CASES, "", "bmask", None
     )
     write_cases(b_mask, CASE_SCHEMA, bench_dir / "b_mask.parquet")
@@ -639,9 +645,10 @@ def main(argv=None) -> int:
         "AND e.work_key NOT IN (SELECT key FROM slice_keys) "
         "AND e.work_key NOT IN (SELECT key FROM bmask_works)"
     )
-    b_open = sample_masked_cases(
+    b_open, b_open_counts, b_open_quotas = sample_masked_cases(
         con, data_dir, B_OPEN_CASES, open_where, "bopen", "excluded_editions"
     )
+    top_up_info = None
     if len(b_open) < B_OPEN_CASES:
         # Pool exhausted under the disjointness preference: top up with
         # works that are merely outside the slice (still a valid absent
@@ -661,7 +668,7 @@ def main(argv=None) -> int:
                 "INSERT INTO excluded_editions VALUES (?)",
                 top_up_excluded_rows,
             )
-        top_up = sample_masked_cases(
+        top_up, top_up_counts, top_up_quotas = sample_masked_cases(
             con,
             data_dir,
             B_OPEN_CASES - len(b_open),
@@ -669,10 +676,16 @@ def main(argv=None) -> int:
             "bopen",
             "excluded_editions",
         )
+        n_b_open_before_top_up = len(b_open)
         seen = {case["true_edition_key"] for case in b_open}
         for case in top_up:
             if case["true_edition_key"] not in seen:
                 b_open.append(case)
+        top_up_info = {
+            "eligible_counts": top_up_counts,
+            "quotas": top_up_quotas,
+            "cases_added": len(b_open) - n_b_open_before_top_up,
+        }
         b_open.sort(key=lambda case: case["true_edition_key"])
         for index, case in enumerate(b_open, start=1):
             case["case_id"] = f"bopen-{index:06d}"
@@ -711,6 +724,8 @@ def main(argv=None) -> int:
         "suites": {
             "b_mask": {
                 "rows": len(b_mask),
+                "eligible_counts": b_mask_counts,
+                "quotas": b_mask_quotas,
                 "file": "parquet/benchmarks/b_mask.parquet",
                 "notes": (
                     "Editions with >= 1 ISBN-13 whose work has >= 2 editions; "
@@ -722,6 +737,9 @@ def main(argv=None) -> int:
             },
             "b_open": {
                 "rows": len(b_open),
+                "eligible_counts": b_open_counts,
+                "quotas": b_open_quotas,
+                **({"top_up": top_up_info} if top_up_info else {}),
                 "file": "parquet/benchmarks/b_open.parquet",
                 "notes": (
                     "Same recipe and weighting as B-mask, restricted to works "

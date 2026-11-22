@@ -6,8 +6,9 @@ through independent code paths and compare:
 
 * ``isbn_unit`` — ISBN canonicalisation against fixed known examples
   (hyphens, spaces, lower-case ``x``, X check digits, a 979-prefix
-  ISBN-13, and bad-checksum rejects). Expected values are worked by
-  hand, never computed by the code under test.
+  ISBN-13, full-width forms normalised by NFKC, and bad-checksum
+  rejects). Expected values are worked by hand, never computed by
+  the code under test.
 * ``<kind>_linecount`` — raw dump line count (``gzip -dc`` run as an
   independent process) vs the parser checkpoint vs Parquet rows +
   rejected lines.
@@ -106,6 +107,9 @@ ISBN_CASES: list[tuple[str, str | None]] = [
     ("12345", None),                         # bad length
     ("abcdefghij", None),                    # bad characters
     ("", None),                              # empty
+    ("０３０６４０６１５２", "9780306406157"),  # full-width ISBN-10 (NFKC)
+    ("９７８０３０６４０６１５７", "9780306406157"),  # full-width ISBN-13 (NFKC)
+    ("９７８－０３０６４０６１５７", "9780306406157"),  # full-width hyphen (NFKC)
 ]
 
 
@@ -120,7 +124,7 @@ def test_isbn_unit() -> None:
     else:
         record("isbn_unit", "PASS",
                f"{len(ISBN_CASES)} cases incl. X/x, hyphens, spaces, "
-               "979-prefix, checksum rejects")
+               "979-prefix, full-width (NFKC), checksum rejects")
 
 
 # ---------------------------------------------------------------------------
