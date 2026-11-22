@@ -59,7 +59,8 @@ metadata-richer than real ISBN-less books):
 
 B-pairs strata (first matching rule wins, in this order):
 ``volumes`` if either title matches
-``vol\\.|volume|part|上|下|第.+卷|册``; else ``translations`` if the two
+``\\bvol\\.|\\bvolumes?\\b|\\bparts?\\b|上册|中册|下册|上卷|下卷|上篇|下篇|第.+卷|第.+册``;
+else ``translations`` if the two
 editions' language sets differ; else ``companions`` if either title
 matches ``导读|解读|study guide|summary|workbook|companion`` (Latin
 markers case-insensitive); else ``plain``. Positives are sampled as
@@ -100,10 +101,13 @@ BUCKET_WEIGHTS = {"pre1990_zh": 9, "pre1990": 3, "zh": 3, "modern": 1}
 # Volume markers for the B-pairs `volumes` stratum. Latin markers must
 # be whole words ("part" inside "Departure"/"Party" is not a volume);
 # CJK markers must be volume-specific contexts (bare 上/下 also fire on
-# 上海, 上下五千年, ...). 册 alone stays: it is the volume counter and
-# covers 上册/中册/下册 alike.
+# 上海, 上下五千年, ...). Bare 册 is NOT a marker: it is the counter
+# inside non-volume compounds such as 画册 (picture album), 手册
+# (handbook) and 名册 (roster), none of which is a volume of a
+# multi-volume work. Only the positional volume compounds 上册/中册/
+# 下册 and the explicit 第.+册 form mark a volume.
 VOLUME_RE = re.compile(
-    r"\bvol\.|\bvolumes?\b|\bparts?\b|上册|下册|上卷|下卷|上篇|下篇|第.+卷|册",
+    r"\bvol\.|\bvolumes?\b|\bparts?\b|上册|中册|下册|上卷|下卷|上篇|下篇|第.+卷|第.+册",
     re.IGNORECASE,
 )
 COMPANION_RE = re.compile(
@@ -189,33 +193,45 @@ def parquet(data_dir: Path, name: str) -> str:
 
 
 def allocate_quotas(counts: dict, target: int) -> dict:
-    """Proportional quotas by weight x population, capped at population."""
+    """Proportional quotas by weight x population, capped at population.
+
+    Each bucket's fair share is ``target`` (capped at the total
+    population) split in proportion to ``weight x population``. Quotas
+    start at the floored fair share, clamped to the bucket's own
+    population; the remainder is then distributed one case at a time
+    to the bucket furthest below its fair share among those with
+    spare capacity, so the final quotas stay proportional to the
+    same weights instead of drifting toward the buckets allocated
+    first.
+    """
     quotas = {bucket: 0 for bucket in BUCKETS}
-    remaining = min(target, sum(counts.values()))
-    active = [b for b in BUCKETS if counts.get(b, 0) > 0]
-    while remaining > 0 and active:
-        total_weight = sum(BUCKET_WEIGHTS[b] * counts[b] for b in active)
-        progressed = False
-        for bucket in list(active):
-            share = remaining * BUCKET_WEIGHTS[bucket] * counts[bucket] / total_weight
-            take = min(int(share), counts[bucket] - quotas[bucket])
-            if take > 0:
-                quotas[bucket] += take
-                remaining -= take
-                progressed = True
-            if quotas[bucket] >= counts[bucket]:
-                active.remove(bucket)
-        if not progressed:
-            # Fractional leftovers: hand them out one by one, heaviest first.
-            for bucket in sorted(active, key=lambda b: -BUCKET_WEIGHTS[b]):
-                if remaining <= 0:
-                    break
-                if quotas[bucket] < counts[bucket]:
-                    quotas[bucket] += 1
-                    remaining -= 1
-                    progressed = True
-            if not progressed:
-                break
+    effective = min(target, sum(counts.get(b, 0) for b in BUCKETS))
+    if effective <= 0:
+        return quotas
+    total_weighted = sum(
+        BUCKET_WEIGHTS[b] * counts.get(b, 0) for b in BUCKETS
+    )
+    if total_weighted <= 0:
+        return quotas
+    ideals = {
+        bucket: effective * BUCKET_WEIGHTS[bucket] * counts.get(bucket, 0)
+        / total_weighted
+        for bucket in BUCKETS
+    }
+    for bucket in BUCKETS:
+        quotas[bucket] = min(int(ideals[bucket]), counts.get(bucket, 0))
+    remaining = effective - sum(quotas.values())
+    while remaining > 0:
+        candidates = [
+            b for b in BUCKETS if quotas[b] < counts.get(b, 0)
+        ]
+        if not candidates:
+            break
+        bucket = max(
+            candidates, key=lambda b: (ideals[b] - quotas[b], b)
+        )
+        quotas[bucket] += 1
+        remaining -= 1
     return quotas
 
 
@@ -365,10 +381,11 @@ def build_pairs(
         """
     ).fetchall()
     con.execute("CREATE OR REPLACE TEMP TABLE pair_work_keys (key VARCHAR)")
-    con.executemany(
-        "INSERT INTO pair_work_keys VALUES (?)",
-        [(row[0],) for row in candidate_works],
-    )
+    pair_work_rows = [(row[0],) for row in candidate_works]
+    if pair_work_rows:
+        con.executemany(
+            "INSERT INTO pair_work_keys VALUES (?)", pair_work_rows
+        )
     edition_rows = con.execute(
         f"""
         SELECT e.work_key, e.key
@@ -591,15 +608,17 @@ def main(argv=None) -> int:
     # Register exclusion temp tables for B-open: B-mask's editions may
     # not be reused, and its works are excluded by preference (below).
     con.execute("CREATE OR REPLACE TEMP TABLE excluded_editions (key VARCHAR)")
-    con.executemany(
-        "INSERT INTO excluded_editions VALUES (?)",
-        [(case["true_edition_key"],) for case in b_mask],
-    )
+    excluded_rows = [(case["true_edition_key"],) for case in b_mask]
+    if excluded_rows:
+        con.executemany(
+            "INSERT INTO excluded_editions VALUES (?)", excluded_rows
+        )
     con.execute("CREATE OR REPLACE TEMP TABLE bmask_works (key VARCHAR)")
-    con.executemany(
-        "INSERT INTO bmask_works VALUES (?)",
-        [(key,) for key in sorted(b_mask_works)],
-    )
+    bmask_work_rows = [(key,) for key in sorted(b_mask_works)]
+    if bmask_work_rows:
+        con.executemany(
+            "INSERT INTO bmask_works VALUES (?)", bmask_work_rows
+        )
 
     # --- B-open: true works outside the slice (and, where possible,
     # disjoint from B-mask's works). Both exclusions are temp-table
@@ -608,9 +627,9 @@ def main(argv=None) -> int:
     slice_rows = con.execute(
         f"SELECT key FROM {parquet(data_dir, 'slice_works.parquet')}"
     ).fetchall()
-    con.executemany(
-        "INSERT INTO slice_keys VALUES (?)", [(row[0],) for row in slice_rows]
-    )
+    slice_key_rows = [(row[0],) for row in slice_rows]
+    if slice_key_rows:
+        con.executemany("INSERT INTO slice_keys VALUES (?)", slice_key_rows)
     open_where = (
         "AND e.work_key NOT IN (SELECT key FROM slice_keys) "
         "AND e.work_key NOT IN (SELECT key FROM bmask_works)"
@@ -629,10 +648,14 @@ def main(argv=None) -> int:
             f"B-open: disjoint pool gave {len(b_open)}; topping up from "
             "non-slice works only",
         )
-        con.executemany(
-            "INSERT INTO excluded_editions VALUES (?)",
-            [(case["true_edition_key"],) for case in b_open],
-        )
+        top_up_excluded_rows = [
+            (case["true_edition_key"],) for case in b_open
+        ]
+        if top_up_excluded_rows:
+            con.executemany(
+                "INSERT INTO excluded_editions VALUES (?)",
+                top_up_excluded_rows,
+            )
         top_up = sample_masked_cases(
             con,
             data_dir,

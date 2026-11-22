@@ -165,10 +165,15 @@ def trigram_similarity(set_a: frozenset, set_b: frozenset) -> float:
 
 
 def title_tokens(text) -> set:
-    """Blocking tokens: split words, plus CJK character bigrams."""
+    """Blocking tokens: split words, plus CJK character bigrams.
+
+    NFKC-normalised first, like ``trigram_set``, so full-width and
+    half-width forms of the same title produce the same blocking
+    tokens instead of disjoint sets.
+    """
     if not text:
         return set()
-    lowered = text.lower()
+    lowered = unicodedata.normalize("NFKC", text).lower()
     tokens = set(WORD_RE.findall(lowered))
     for run in CJK_RUN_RE.findall(lowered):
         if len(run) == 1:
@@ -256,10 +261,13 @@ def isbn_only_masked(n_cases: int) -> dict:
 def path_a_control(con: duckdb.DuckDBPyConnection, data_dir: Path, cases: list) -> dict:
     """Unmasked control: true edition's ISBN-13s -> isbn_map -> work."""
     con.execute("CREATE OR REPLACE TEMP TABLE control_cases (edition_key VARCHAR, work_key VARCHAR)")
-    con.executemany(
-        "INSERT INTO control_cases VALUES (?, ?)",
-        [(case["true_edition_key"], case["true_work_key"]) for case in cases],
-    )
+    control_rows = [
+        (case["true_edition_key"], case["true_work_key"]) for case in cases
+    ]
+    if control_rows:
+        con.executemany(
+            "INSERT INTO control_cases VALUES (?, ?)", control_rows
+        )
     row = con.execute(
         f"""
         WITH edition_isbns AS (
@@ -405,9 +413,11 @@ def score_pairs(con: duckdb.DuckDBPyConnection, data_dir: Path) -> dict:
     ).fetchall()
     keys = {row[1] for row in rows} | {row[2] for row in rows}
     con.execute("CREATE OR REPLACE TEMP TABLE pair_title_keys (key VARCHAR)")
-    con.executemany(
-        "INSERT INTO pair_title_keys VALUES (?)", [(key,) for key in sorted(keys)]
-    )
+    pair_title_rows = [(key,) for key in sorted(keys)]
+    if pair_title_rows:
+        con.executemany(
+            "INSERT INTO pair_title_keys VALUES (?)", pair_title_rows
+        )
     title_rows = con.execute(
         f"""
         SELECT e.key, coalesce(e.title, w.title)
