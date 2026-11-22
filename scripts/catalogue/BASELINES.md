@@ -296,6 +296,16 @@ figures are quoted below, they are the original PR #62 measurements.
 
 ## 7. v3 re-measurement (2026-11-22) — PR 1 v3 pass
 
+**Visual summary （图文速览）**
+
+![v3 pass overview — the five fixes mapped to their files, the two adversarial review rounds, and the v2 to v3 baseline deltas](gifs/v3-pass-overview.svg)
+
+*One picture: the five fixes and their files, the review outcome, and the deltas tabled below. Theme-friendly (transparent, adapts to light/dark).*
+
+![catalogue selftest — real run for this pass: 27 PASS, 1 WARN, 0 FAIL](gifs/v3-selftest.gif)
+
+*The catalogue selftest as run for this pass: **27 PASS / 1 WARN / 0 FAIL** (the WARN is the known §4.3 collisions cap). Terminal replay rendered from the real run log, per the `make_gifs.py` convention.*
+
 The benchmarks and baselines stages were re-run with the v3-pass
 fixes on the **same** slice (snapshot `ol-2026-11-13`); the slice
 itself was NOT regenerated, and its §1 sha256 prefixes are identical
