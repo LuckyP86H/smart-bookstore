@@ -1,0 +1,314 @@
+"""Produce bge-m3 embeddings for the slice reference works (PR 4).
+
+Plan §6 + next-phase §6 carry-ins: ``ref_works.embedding`` is NULL
+after the PR 3 seed; this job is its first producer and PR 4's
+embedding-ANN blocking is its first consumer. Embeddings are LOCAL
+data-dir artefacts only -- nothing here touches the live database.
+
+Recipe (§6): work title + author names + subjects, from
+``slice_works.parquet`` / ``slice_authors.parquet``. Subjects are
+capped at 10 per work to hold the token budget near the plan's
+~200 tokens/work estimate; the exact recipe string is versioned
+(``RECIPE_ID``) and stored per row, with the sha256 of the recipe
+text, so re-embedding on a recipe change is honest.
+
+F7 (model-identity assertion): dimension checks cannot catch a
+wrong-but-1024-dim model silently filling the table. At job start
+this script calls the configured model with a fixed probe text,
+asserts the returned dimensionality is exactly 1024, and records
+whatever identity evidence the API returns (response shape/pooling
+fields + the model id it was called with). Any mismatch aborts the
+job loudly before a single batch is spent.
+
+Access: Cloudflare Workers AI REST through the registered
+``custom.cloudflare`` connection's surrogate helper -- the API key
+never appears in this process. Cost is MEASURED: every response's
+``result.meta`` carries input tokens and neurons, which are summed
+into the run record (``out/embed_run.json``).
+
+Checkpointing: one Parquet file per batch under
+``$DATA_DIR/out/embed_ckpt/``; a re-run skips finished batches, so a
+partial run resumes instead of restarting.
+
+Usage:
+    $DATA_DIR/venv/bin/python embed_works.py [--limit N] [--batch-size N]
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
+from dynamic_credentials import add_surrogate_to_request  # noqa: E402
+
+EMBEDDING_MODEL = "@cf/baai/bge-m3"
+EXPECTED_DIM = 1024
+ACCOUNT_ID = "054a2aa930cbabae6faeb7c7a4ce4da3"
+API_BASE = "https://api.cloudflare.com/client/v4"
+RECIPE_ID = "work-v1:title+author_names+subjects[:10]"
+PROBE_TEXT = "pathb model identity probe — Path B fitting, PR 4"
+USER_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+              "smart-bookstore-p4-pr4/1.0")
+MAX_SUBJECTS = 10
+
+
+def default_data_dir() -> Path:
+    env = os.environ.get("DATA_DIR")
+    if env:
+        return Path(env).expanduser()
+    return Path.home() / "workspace" / "review-scratch" / "smart-bookstore-p4-data"
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def log_progress(data_dir: Path, message: str) -> None:
+    line = f"[{utc_now()}] embed_works: {message}"
+    print(line, flush=True)
+    with open(data_dir / "progress.log", "a", encoding="utf-8") as handle:
+        handle.write(line + "\n")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        raise RuntimeError("redirect refused, verify the endpoint")
+
+
+def cf_call(path: str, payload: dict | None, timeout: float = 120.0):
+    """One Cloudflare API call through the surrogate. Returns
+    (status, parsed_json_or_error_dict). Never prints credentials."""
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(
+        f"{API_BASE}{path}",
+        data=data,
+        method="POST" if payload is not None else "GET",
+        headers={"User-Agent": USER_AGENT,
+                 "Content-Type": "application/json",
+                 "Accept": "application/json"},
+    )
+    add_surrogate_to_request(req, "custom.cloudflare",
+                             allowed_hosts=["api.cloudflare.com"])
+    opener = urllib.request.build_opener(_NoRedirect())
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8", "replace")[:1000]
+        return err.code, {"error_body": body}
+
+
+def verify_token() -> dict:
+    status, body = cf_call(f"/accounts/{ACCOUNT_ID}/tokens/verify", None)
+    if status != 200 or not body.get("success"):
+        raise RuntimeError(
+            f"Cloudflare token verify failed: HTTP {status}: "
+            f"{json.dumps(body)[:300]}")
+    return body.get("result", {})
+
+
+def embed_batch(texts: list) -> tuple[list, dict]:
+    """Embed one batch; returns (vectors, measured usage dict)."""
+    status, body = cf_call(
+        f"/accounts/{ACCOUNT_ID}/ai/run/{EMBEDDING_MODEL}",
+        {"text": texts})
+    if status != 200:
+        raise RuntimeError(
+            f"Workers AI call failed: HTTP {status}: "
+            f"{json.dumps(body)[:500]}")
+    result = body.get("result", {})
+    vectors = result.get("data") or []
+    if len(vectors) != len(texts):
+        raise RuntimeError(
+            f"Workers AI returned {len(vectors)} vectors for "
+            f"{len(texts)} texts")
+    meta = result.get("meta", {}) or {}
+    usage = {
+        "input_tokens": meta.get("cost_metric_value_1")
+        if meta.get("cost_metric_name_1") == "input_tokens" else None,
+        "neurons": meta.get("neurons"),
+        "meta": meta,
+        "shape": result.get("shape"),
+        "pooling": result.get("pooling"),
+    }
+    return vectors, usage
+
+
+def assert_model_identity() -> dict:
+    """F7: probe the configured model and assert its identity evidence."""
+    vectors, usage = embed_batch([PROBE_TEXT])
+    if len(vectors) != 1:
+        raise RuntimeError(f"F7 probe returned {len(vectors)} vectors")
+    dim = len(vectors[0])
+    if dim != EXPECTED_DIM:
+        raise RuntimeError(
+            f"F7 ABORT: configured model {EMBEDDING_MODEL} returned "
+            f"dimension {dim}, expected {EXPECTED_DIM}. Refusing to "
+            "fill the embedding table with incomparable vectors.")
+    evidence = {
+        "configured_model": EMBEDDING_MODEL,
+        "probe_text": PROBE_TEXT,
+        "returned_dim": dim,
+        "response_shape": usage.get("shape"),
+        "response_pooling": usage.get("pooling"),
+        "asserted_at": utc_now(),
+    }
+    return evidence
+
+
+def build_recipe(title, author_names: list, subjects: list) -> str:
+    authors = ", ".join(n for n in author_names if n)
+    subs = "; ".join(s for s in (subjects or [])[:MAX_SUBJECTS] if s)
+    parts = [p for p in (title or "", authors, subs) if p]
+    return " | ".join(parts)
+
+
+def load_work_recipes(data_dir: Path) -> list:
+    works = pq.read_table(data_dir / "parquet" / "slice_works.parquet")
+    authors = pq.read_table(data_dir / "parquet" / "slice_authors.parquet")
+    name_by_key = {}
+    for key, name, personal in zip(authors.column("key").to_pylist(),
+                                   authors.column("name").to_pylist(),
+                                   authors.column("personal_name").to_pylist()):
+        name_by_key[key] = name or personal or key
+    rows = []
+    for key, title, subjects, author_keys in zip(
+            works.column("key").to_pylist(),
+            works.column("title").to_pylist(),
+            works.column("subjects").to_pylist(),
+            works.column("author_keys").to_pylist()):
+        names = [name_by_key.get(k, k) for k in (author_keys or [])]
+        text = build_recipe(title, names, subjects)
+        rows.append({
+            "work_key": key,
+            "text": text,
+            "text_hash": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        })
+    rows.sort(key=lambda r: r["work_key"])
+    return rows
+
+
+EMBED_SCHEMA = pa.schema([
+    ("work_key", pa.string()),
+    ("embedding", pa.list_(pa.float32())),
+    ("embedding_model", pa.string()),
+    ("embedding_recipe", pa.string()),
+    ("embedding_text_hash", pa.string()),
+    ("embedded_at", pa.string()),
+])
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--data-dir", type=Path, default=None)
+    parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--out-name", default="ref_work_embeddings.parquet")
+    parser.add_argument("--ckpt-dir-name", default="embed_ckpt")
+    args = parser.parse_args(argv)
+    data_dir = (args.data_dir or default_data_dir()).expanduser()
+    ckpt_dir = data_dir / "out" / args.ckpt_dir_name
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+
+    token_info = verify_token()
+    log_progress(data_dir, f"token verified: status={token_info.get('status')}")
+    identity = assert_model_identity()
+    log_progress(data_dir, f"F7 model identity asserted: {identity}")
+
+    rows = load_work_recipes(data_dir)
+    if args.limit:
+        rows = rows[: args.limit]
+    log_progress(data_dir, f"{len(rows)} work recipes built ({RECIPE_ID})")
+
+    total_tokens = 0
+    total_neurons = 0.0
+    tokens_measured = True
+    n_batches = (len(rows) + args.batch_size - 1) // args.batch_size
+    for batch_idx in range(n_batches):
+        ckpt_path = ckpt_dir / f"batch_{batch_idx:05d}.parquet"
+        if ckpt_path.exists():
+            continue
+        batch = rows[batch_idx * args.batch_size:
+                     (batch_idx + 1) * args.batch_size]
+        texts = [r["text"] for r in batch]
+        vectors = None
+        last_err = None
+        for attempt in range(3):
+            try:
+                vectors, usage = embed_batch(texts)
+                break
+            except RuntimeError as err:
+                last_err = err
+                if "429" in str(err) or "500" in str(err) or "503" in str(err):
+                    time.sleep(20 * (attempt + 1))
+                    continue
+                raise
+        if vectors is None:
+            raise RuntimeError(f"batch {batch_idx} failed: {last_err}")
+        if usage.get("input_tokens") is None:
+            tokens_measured = False
+        else:
+            total_tokens += int(usage["input_tokens"])
+        if usage.get("neurons") is not None:
+            total_neurons += float(usage["neurons"])
+        stamp = utc_now()
+        table = pa.table({
+            "work_key": [r["work_key"] for r in batch],
+            "embedding": [[float(x) for x in v] for v in vectors],
+            "embedding_model": [EMBEDDING_MODEL] * len(batch),
+            "embedding_recipe": [RECIPE_ID] * len(batch),
+            "embedding_text_hash": [r["text_hash"] for r in batch],
+            "embedded_at": [stamp] * len(batch),
+        }, schema=EMBED_SCHEMA)
+        pq.write_table(table, ckpt_path)
+        if batch_idx % 10 == 0 or batch_idx == n_batches - 1:
+            log_progress(
+                data_dir,
+                f"batch {batch_idx + 1}/{n_batches} done "
+                f"(tokens so far {total_tokens}, neurons {total_neurons:.1f})")
+
+    tables = [pq.read_table(ckpt_dir / f"batch_{i:05d}.parquet")
+              for i in range(n_batches)]
+    full = pa.concat_tables(tables) if tables else pa.table(
+        {f.name: [] for f in EMBED_SCHEMA}, schema=EMBED_SCHEMA)
+    out_path = data_dir / "out" / args.out_name
+    pq.write_table(full, out_path)
+    run_record = {
+        "generated_at": utc_now(),
+        "model": EMBEDDING_MODEL,
+        "recipe": RECIPE_ID,
+        "rows": full.num_rows,
+        "dim": EXPECTED_DIM,
+        "identity_assertion": identity,
+        "token_verify": {"status": token_info.get("status")},
+        "total_input_tokens": total_tokens if tokens_measured else None,
+        "total_neurons": round(total_neurons, 3),
+        "cost_basis": ("measured from result.meta per call"
+                       if tokens_measured else
+                       "ESTIMATE — API did not return token counts"),
+        "artifact": str(out_path),
+        "live_db_touched": False,
+    }
+    (data_dir / "out" / "embed_run.json").write_text(
+        json.dumps(run_record, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8")
+    log_progress(data_dir, f"embeddings written: {out_path} "
+                           f"rows={full.num_rows} tokens={total_tokens} "
+                           f"neurons={total_neurons:.1f}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
