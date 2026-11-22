@@ -552,16 +552,20 @@ def pg_trgm_neighbours(conn, cases: list, editions: list,
                  "(norm gist_trgm_ops)")
     out: dict = defaultdict(list)
     with conn.cursor() as cur:
+        # The % operator + set_limit is what engages the GiST trigram
+        # index; a bare similarity() > x predicate seq-scans per case.
+        # <-> is the index-assisted KNN distance for ordering.
+        cur.execute("SELECT set_limit(%s::real)", (threshold,))
         cur.execute("""
             SELECT c.key, e.key, similarity(c.norm, e.norm) AS sim
             FROM pathb_case_titles c
             CROSS JOIN LATERAL (
                 SELECT key, norm FROM pathb_ed_titles e
-                WHERE similarity(c.norm, e.norm) > %s
-                ORDER BY similarity(c.norm, e.norm) DESC
+                WHERE e.norm %% c.norm
+                ORDER BY e.norm <-> c.norm
                 LIMIT %s
             ) e
-        """, (threshold, per_case))
+        """, (per_case,))
         for case_key, ed_key, sim in cur.fetchall():
             out[case_key].append((ed_key, float(sim)))
     conn.execute("DROP TABLE IF EXISTS pathb_case_titles")
