@@ -395,9 +395,11 @@ def select_edition_keys(
 ) -> list:
     """All editions of slice works, evenly-spaced thinned to the cap."""
     con.execute("CREATE OR REPLACE TEMP TABLE slice_work_keys (key VARCHAR)")
-    con.executemany(
-        "INSERT INTO slice_work_keys VALUES (?)", [(k,) for k in work_keys]
-    )
+    slice_work_rows = [(k,) for k in work_keys]
+    if slice_work_rows:
+        con.executemany(
+            "INSERT INTO slice_work_keys VALUES (?)", slice_work_rows
+        )
     rows = con.execute(
         f"""
         SELECT e.key, e.work_key, e.publish_year
@@ -432,15 +434,17 @@ def write_outputs(
         "CREATE OR REPLACE TEMP TABLE slice_final "
         "(key VARCHAR, strata VARCHAR[])"
     )
-    con.executemany(
-        "INSERT INTO slice_final VALUES (?, ?)",
-        [(key, sorted(tags[key])) for key in sorted(tags)],
-    )
+    slice_final_rows = [(key, sorted(tags[key])) for key in sorted(tags)]
+    if slice_final_rows:
+        con.executemany(
+            "INSERT INTO slice_final VALUES (?, ?)", slice_final_rows
+        )
     con.execute("CREATE OR REPLACE TEMP TABLE slice_edition_keys (key VARCHAR)")
-    con.executemany(
-        "INSERT INTO slice_edition_keys VALUES (?)",
-        [(k,) for k in edition_keys],
-    )
+    slice_edition_rows = [(k,) for k in edition_keys]
+    if slice_edition_rows:
+        con.executemany(
+            "INSERT INTO slice_edition_keys VALUES (?)", slice_edition_rows
+        )
     works_out = parquet_dir / "slice_works.parquet"
     editions_out = parquet_dir / "slice_editions.parquet"
     authors_out = parquet_dir / "slice_authors.parquet"
