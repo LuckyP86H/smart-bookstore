@@ -9,3 +9,9 @@ pyarrow==26.0.1
 # the system python's Pillow 10.2.0. Pin it here so a fresh venv can
 # render too.
 Pillow==10.2.0
+# PR 4 (Path B offline) additions: numpy for the EM fit / ANN cosine,
+# opencc for §3.7 traditional->simplified normalisation, psycopg for
+# the scratch-Postgres fitting harness.
+numpy==2.5.5
+opencc-python-reimplemented==0.1.7
+psycopg==3.3.9
