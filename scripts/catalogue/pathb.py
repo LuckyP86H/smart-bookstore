@@ -1626,18 +1626,23 @@ def render_pathb_md(result: dict, evaluation: dict, data_dir: Path,
                  "u-probabilities come from 20,000 random pairs "
                  "(10,000 edition-edition from different works + "
                  "10,000 fit-case vs random-edition).")
+    # The bullet's lead-in is shared by both rounds; only the
+    # calibration-pool parenthetical differs (round 2 names itself).
+    # Keeping the shared prefix outside the conditional matters: the
+    # previous shape repeated only the tail in the else branch, so a
+    # round-1 render emitted a line with no bullet marker and no
+    # subject (Lily round 2, finding 9).
+    calib_pool = ("the round-2 calibration pool is filtered to "
+                  "non-vetoed pairs with true labels)."
+                  if result.get("round") == "round2" else
+                  "the calibration pool is filtered to non-vetoed "
+                  "pairs with true labels).")
     lines.append("- Thresholds were chosen **only** on the calibration "
                  "split: B-pairs (40,000 labelled pairs) + the "
                  "deterministic fit half of B-mask (split by "
                  "sha256(case_id) parity), pooled at pair level. "
                  f"Calibration pairs used: {th['calibration_pairs']:,} "
-                 "— all non-vetoed (the round-2 calibration pool is "
-                 "filtered to non-vetoed pairs with true labels)."
-                 if result.get("round") == "round2" else
-                 "sha256(case_id) parity), pooled at pair level. "
-                 f"Calibration pairs used: {th['calibration_pairs']:,} "
-                 "— all non-vetoed (the calibration pool is filtered "
-                 "to non-vetoed pairs with true labels).")
+                 f"— all non-vetoed ({calib_pool}")
     lines.append("- Gate metrics are reported on the **held-out eval "
                  "half** of B-mask and on **full B-open** (never "
                  "threshold-tuned). If eval-half auto-links < 1,000, "
