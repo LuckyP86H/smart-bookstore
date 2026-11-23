@@ -1,0 +1,52 @@
+{
+  "generated_at": "2026-11-22T06:13:02Z",
+  "seed": 20261111,
+  "suites": {
+    "b_mask": {
+      "rows": 5000,
+      "eligible_counts": {
+        "pre1990_zh": 854,
+        "pre1990": 660785,
+        "zh": 45610,
+        "modern": 11323222
+      },
+      "quotas": {
+        "pre1990_zh": 3,
+        "pre1990": 737,
+        "zh": 51,
+        "modern": 4209
+      },
+      "file": "parquet/benchmarks/b_mask.parquet",
+      "notes": "Editions with >= 1 ISBN-13 whose work has >= 2 editions; ISBN values withheld (isbn_masked=true). Weighted bucket sampling toward the real ISBN-less profile: buckets pre1990_zh x9, pre1990 x3, zh x3, modern x1 (weight x population quotas, hash(key, seed) ordering)."
+    },
+    "b_open": {
+      "rows": 2000,
+      "eligible_counts": {
+        "pre1990_zh": 810,
+        "pre1990": 632571,
+        "zh": 43591,
+        "modern": 10834396
+      },
+      "quotas": {
+        "pre1990_zh": 1,
+        "pre1990": 295,
+        "zh": 20,
+        "modern": 1684
+      },
+      "file": "parquet/benchmarks/b_open.parquet",
+      "notes": "Same recipe and weighting as B-mask, restricted to works NOT in slice_works (answer absent from the reference slice); works disjoint from B-mask's where the pool allows. True work keys listed in out/bopen_excluded_work_keys.txt."
+    },
+    "b_pairs": {
+      "rows": 40000,
+      "positives": 20000,
+      "negatives": 20000,
+      "file": "parquet/benchmarks/b_pairs.parquet",
+      "notes": "Positives: distinct edition pairs sharing a work_key. Hard negatives: edition pairs from different works sharing the same first-listed author_key. Stratum by first matching rule: volumes -> translations -> companions -> plain (see module docstring)."
+    },
+    "b_enzh": {
+      "rows": 1000,
+      "file": "parquet/benchmarks/b_enzh.parquet",
+      "notes": "One case per work (cap 1,000, hash-seeded work selection) having both eng and chi/zho editions; the case carries a Chinese edition's fields, ISBN masked, stratum='enzh'."
+    }
+  }
+}
