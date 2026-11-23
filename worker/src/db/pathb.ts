@@ -119,12 +119,21 @@ export async function loadPathBModel(run: QueryRunner): Promise<PathBModel> {
   const thresholds = rows[0]["thresholds"] as {
     upper: number | null;
     lower: number;
-  };
-  if (thresholds.upper !== null && thresholds.upper !== undefined) {
+  } | null;
+  // Refuse unless the `upper` key is present AND exactly null: a
+  // missing key (undefined) must not slip through as "no upper
+  // threshold" — only an explicit JSON null is the fitted
+  // propose-only shape.
+  if (
+    thresholds === null ||
+    !("upper" in thresholds) ||
+    thresholds.upper !== null
+  ) {
     throw new Error(
-      "loadPathBModel: fitted upper threshold is non-null — Path B online " +
-        "serving is propose-only in PR 5 and refuses to serve an auto-link " +
-        "model. Enabling auto-link needs a deliberate reviewed change.",
+      "loadPathBModel: fitted upper threshold is not explicitly null — " +
+        "Path B online serving is propose-only in PR 5 and refuses to " +
+        "serve an auto-link model. Enabling auto-link needs a " +
+        "deliberate reviewed change.",
     );
   }
   return {

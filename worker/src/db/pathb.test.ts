@@ -101,6 +101,7 @@ class FakeDb {
   } | null = null;
   facetIsbn13: string | null = null;
   upperThreshold: number | null = null;
+  omitUpperKey = false;
   private nextId = 100n;
 
   run: QueryRunner = async (text, values) => {
@@ -111,7 +112,9 @@ class FakeDb {
         {
           id: 5n,
           weights: WEIGHTS,
-          thresholds: { upper: this.upperThreshold, lower: -1 },
+          thresholds: this.omitUpperKey
+            ? { lower: -1 }
+            : { upper: this.upperThreshold, lower: -1 },
         },
       ]);
     }
@@ -319,6 +322,12 @@ describe("loadPathBModel — propose-only invariant", () => {
   it("refuses a model version with a non-null upper threshold", async () => {
     const db = new FakeDb();
     db.upperThreshold = 9.5;
+    await expect(loadPathBModel(db.run)).rejects.toThrow("propose-only");
+  });
+
+  it("refuses a model version whose thresholds omit the upper key", async () => {
+    const db = new FakeDb();
+    db.omitUpperKey = true;
     await expect(loadPathBModel(db.run)).rejects.toThrow("propose-only");
   });
 });
