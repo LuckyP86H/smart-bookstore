@@ -217,6 +217,97 @@ def test_threshold_selection_helper() -> None:
     assert all(m for _s, m in above)
 
 
+
+# ---------------------------------------------------------------------------
+# EM on blocking-selected pools -- the rounds 1-2 failure, reproduced
+# data-free, and the anchored estimator that avoids it (diagnostic
+# experiment, post-gate; see PATHB.md).
+# ---------------------------------------------------------------------------
+
+_BLOCK_M = [{"high": 0.75, "mid": 0.15, "low": 0.07, "none": 0.03},
+            {"agree": 0.80, "partial": 0.12, "conflict": 0.08}]
+_BLOCK_U = [{"high": 0.02, "mid": 0.08, "low": 0.30, "none": 0.60},
+            {"agree": 0.05, "partial": 0.25, "conflict": 0.70}]
+
+
+def _blocking_pool(n=60000):
+    """Candidate pool after a blocking pass (title != none OR author
+    agree), 1% base match rate -> ~2.3% matches in the pool."""
+    import random
+
+    rng = random.Random(7)
+
+    def draw(dist):
+        r, acc = rng.random(), 0.0
+        for k, v in dist.items():
+            acc += v
+            if r <= acc:
+                return k
+        return list(dist)[-1]
+
+    pairs, labels = [], []
+    while len(pairs) < n:
+        is_m = rng.random() < 0.01
+        t = draw(_BLOCK_M[0] if is_m else _BLOCK_U[0])
+        a = draw(_BLOCK_M[1] if is_m else _BLOCK_U[1])
+        if t == "none" and a != "agree":
+            continue  # blocking selection
+        pairs.append((t, a))
+        labels.append(is_m)
+    return pairs, labels
+
+
+def test_em_collapses_on_blocking_selected_pool() -> None:
+    # Vanilla FS EM with u from UNCONDITIONAL random pairs is
+    # misspecified on a blocking-conditioned pool: the degenerate
+    # p_match = 1 solution has higher likelihood than the truth.
+    # This is the measured rounds 1-2 failure, in miniature.
+    from pathb import fit_em
+
+    pairs, _labels = _blocking_pool()
+    result = fit_em(pairs, _BLOCK_U, n_fields=2, p_init=0.05)
+    assert result["p_match"] > 0.9, result["p_match"]
+
+
+def test_em_anchored_separates_blocking_selected_pool() -> None:
+    # Anchored variant: fixed component = pool marginals
+    # (independence baseline), m seeded from deterministic
+    # high-precision pairs (title high AND author agree) and
+    # anchored. Must separate matches from non-matches.
+    import math
+    import statistics
+    from collections import Counter
+
+    from pathb import fit_em
+
+    pairs, labels = _blocking_pool()
+    pool_u = []
+    for f in range(2):
+        counts = Counter(p[f] for p in pairs)
+        pool_u.append({lv: counts.get(lv, 0) / len(pairs)
+                       for lv in _BLOCK_U[f]})
+    seeds = [p for p in pairs if p[0] == "high" and p[1] == "agree"]
+    seed_init = []
+    for f in range(2):
+        counts = Counter(p[f] for p in seeds)
+        seed_init.append({lv: (counts.get(lv, 0) + 1)
+                          / (len(seeds) + len(_BLOCK_U[f]))
+                          for lv in _BLOCK_U[f]})
+    result = fit_em(pairs, pool_u, n_fields=2, p_init=0.02,
+                    m_init=seed_init, anchors={0, 1})
+    assert result["p_match"] < 0.5, result["p_match"]
+
+    def score(pair):
+        s = math.log2(result["p_match"] / (1 - result["p_match"]))
+        for f in range(2):
+            s += result["weights"][f][pair[f]]
+        return s
+
+    ms = [score(p) for p, lab in zip(pairs, labels) if lab]
+    ns = [score(p) for p, lab in zip(pairs, labels) if not lab]
+    assert statistics.median(ms) > statistics.median(ns) + 10, (
+        statistics.median(ms), statistics.median(ns))
+
 def main() -> int:
     tests = [
         (name, fn)
@@ -241,3 +332,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

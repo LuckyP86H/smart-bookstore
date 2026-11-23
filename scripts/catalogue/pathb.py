@@ -111,13 +111,31 @@ def title_band_from_sims(trgm, emb) -> str:
     return _RANK_BAND[max(_BAND_RANK[a], _BAND_RANK[b])]
 
 
+
+# Informative EM starting values for m (match) probabilities, per
+# field, keyed by band. These are STARTING values only -- EM moves
+# them freely; they encode the generic FS prior that matches usually
+# agree on identifiers/titles/authors and sit close in year/pages.
+M_INIT = [
+    {"agree": 0.70, "disjoint": 0.05, "missing": 0.25},
+    {"high": 0.60, "mid": 0.25, "low": 0.10, "none": 0.04,
+     "missing": 0.01},
+    {"agree": 0.55, "alias": 0.20, "partial": 0.12, "conflict": 0.08,
+     "missing": 0.05},
+    {"exact": 0.50, "near": 0.25, "far": 0.12, "distant": 0.05,
+     "missing": 0.08},
+    {"agree": 0.50, "disagree": 0.30, "missing": 0.20},
+    {"same": 0.60, "overlap": 0.15, "disjoint": 0.10, "missing": 0.15},
+    {"exact": 0.40, "near": 0.30, "far": 0.15, "missing": 0.15},
+]
+
 # ---------------------------------------------------------------------------
 # Fellegi-Sunter EM (unsupervised)
 # ---------------------------------------------------------------------------
 
 
 def fit_em(pairs, u_probs, n_fields=None, max_iter=300, tol=1e-8,
-           p_init=0.1):
+           p_init=0.1, m_init=None, anchors=None):
     """Fit m-probabilities by EM over candidate-pair band tuples.
 
     ``pairs`` is a sequence of band tuples (one band string per
@@ -147,7 +165,18 @@ def fit_em(pairs, u_probs, n_fields=None, max_iter=300, tol=1e-8,
         u = np.array([max(fields[f].get(l, 0.0), 1e-5) for l in lv])
         U[f, : len(lv)] = u / u.sum()
         marginal = np.bincount(X[:, f], minlength=len(lv)) / max(n, 1)
-        m = 0.5 * marginal + 0.5 * U[f, : len(lv)]
+        if m_init and m_init[f]:
+            # Informative start (standard FS practice, cf. Splink):
+            # on a BLOCKING-SELECTED pool the marginals are
+            # agreement-heavy, so a marginal start collapses EM to
+            # p_match = 1 with mush weights (reproduced data-free in
+            # test_pathb.py). Starting m at plausible match behaviour
+            # lets EM find the match cluster instead.
+            init = np.array([max(m_init[f].get(l, 0.01), 1e-4)
+                             for l in lv])
+            m = init / init.sum()
+        else:
+            m = 0.5 * marginal + 0.5 * U[f, : len(lv)]
         M[f, : len(lv)] = m / m.sum()
     p = p_init
     prev_ll = None
@@ -166,6 +195,8 @@ def fit_em(pairs, u_probs, n_fields=None, max_iter=300, tol=1e-8,
         ll = float(log_den.sum())
         p = float(g.mean())
         for f in range(n_fields):
+            if anchors and f in anchors:
+                continue  # anchored: m stays at its seeded estimate
             k = len(levels[f])
             counts = np.bincount(X[:, f], weights=g,
                                  minlength=k) + 1e-4
@@ -924,7 +955,8 @@ def load_reference_completion(cat: "Catalogue", data_dir: Path,
 
 
 def run_fitting(data_dir: Path, round_label: str = "round1",
-                use_pg_trgm: bool = True, use_ann: bool = True) -> dict:
+                use_pg_trgm: bool = True, use_ann: bool = True,
+                estimator: str = "em") -> dict:
     rng = random.Random(SEED)
     cat = Catalogue(data_dir)
     slice_editions_raw = _read(data_dir / "parquet" / "slice_editions.parquet")
@@ -1114,7 +1146,39 @@ def run_fitting(data_dir: Path, round_label: str = "round1",
     # constraints, not an EM filter (round 1's veto-filtered pool was
     # a same-author residue on which EM collapsed to p_match = 1).
     em_pairs = [band_tuple(b) for b in bands["fit"]]
-    em = fit_em(em_pairs, u_probs, n_fields=len(FIELDS), p_init=0.05)
+    if estimator == "anchored":
+        # Diagnostic estimator (post-gate experiment, NOT a fitting
+        # round): the fixed component is the candidate POOL's own
+        # per-field marginals (independence baseline -- random-pair
+        # u is misspecified on a blocking-conditioned pool, which is
+        # what collapsed rounds 1-2), m for the strong fields is
+        # seeded from deterministic high-precision pairs and
+        # ANCHORED there, EM fits the remaining fields. Still
+        # unsupervised: seeds are chosen by rule, never by labels.
+        pool_u = []
+        for f, (_name, levels) in enumerate(FIELDS):
+            counts = Counter(t[f] for t in em_pairs)
+            pool_u.append({lv: max(counts.get(lv, 0), 1) / len(em_pairs)
+                           for lv in levels})
+        seeds = [t for t in em_pairs
+                 if t[0] == "agree"
+                 or (t[1] == "high" and t[2] == "agree")]
+        seed_init = []
+        for f, (_name, levels) in enumerate(FIELDS):
+            counts = Counter(t[f] for t in seeds)
+            seed_init.append(
+                {lv: (counts.get(lv, 0) + 5)
+                 / (len(seeds) + 5 * len(levels)) for lv in levels})
+        log_progress(data_dir, f"anchored estimator: {len(seeds)} "
+                               f"seed pairs of {len(em_pairs)} pool "
+                               f"pairs")
+        em = fit_em(em_pairs, pool_u, n_fields=len(FIELDS),
+                    p_init=max(0.005, len(seeds) / max(len(em_pairs), 1)),
+                    m_init=seed_init, anchors={0, 1, 2})
+        u_probs = pool_u
+    else:
+        em = fit_em(em_pairs, u_probs, n_fields=len(FIELDS), p_init=0.05,
+                    m_init=M_INIT)
     weights = em["weights"]
     log_progress(data_dir, f"EM fitted: p_match={em['p_match']:.4f} "
                            f"iterations={em['iterations']} "
@@ -1151,6 +1215,7 @@ def run_fitting(data_dir: Path, round_label: str = "round1",
 
     result = {
         "round": round_label,
+        "estimator": estimator,
         "generated_at": utc_now(),
         "ann_enabled": ann_enabled,
         "mirror_check": mirror_check,
@@ -1631,12 +1696,15 @@ def main(argv=None) -> int:
     parser.add_argument("--round", default="round1")
     parser.add_argument("--no-pg-trgm", action="store_true")
     parser.add_argument("--no-ann", action="store_true")
+    parser.add_argument("--estimator", default="em",
+                        choices=["em", "anchored"])
     args = parser.parse_args(argv)
     data_dir = (args.data_dir or default_data_dir()).expanduser()
 
     result = run_fitting(data_dir, round_label=args.round,
                          use_pg_trgm=not args.no_pg_trgm,
-                         use_ann=not args.no_ann)
+                         use_ann=not args.no_ann,
+                         estimator=args.estimator)
     evaluation = evaluate_fitting(result, data_dir)
 
     embed_record = None
