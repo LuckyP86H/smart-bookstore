@@ -1,8 +1,10 @@
 import { useState, useEffect, useMemo } from 'react';
-import { createCustomerClient, isMerchantUser } from './api/client';
+import { createCustomerClient, createMerchantClient, isMerchantUser } from './api/client';
 import { Book, Genre } from './gen/bookstore_pb';
 import { CartItem } from './types/book';
+import AddBookForm from './components/AddBookForm';
 import BookCard from './components/BookCard';
+import ReviewBand from './components/ReviewBand';
 import WorkPage from './components/WorkPage';
 import Cart from './components/Cart';
 import FilterPanel from './components/FilterPanel';
@@ -66,6 +68,9 @@ function App() {
   const [refreshTick, setRefreshTick] = useState(0);
   // The listing whose work page is open, if any (P4 §8 click-through).
   const [workBookId, setWorkBookId] = useState<bigint | null>(null);
+  // Merchant surfaces (P4 PR 5): the assisted-entry add-book form and
+  // the evidence-showing review band. 'books' is the customer grid.
+  const [merchantView, setMerchantView] = useState<'books' | 'add' | 'review'>('books');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [authenticated, setAuthenticated] = useState(false);
   const [username, setUsername] = useState(savedSession?.username ?? '');
@@ -86,8 +91,13 @@ function App() {
     () => (authenticated ? createCustomerClient(username, password) : null),
     [authenticated, username, password]
   );
-  // Note: a merchantClient can be added here the same way when merchant-specific
-  // UI features are implemented.
+  const merchantClient = useMemo(
+    () =>
+      authenticated && isMerchant
+        ? createMerchantClient(username, password)
+        : null,
+    [authenticated, isMerchant, username, password]
+  );
 
   // Identifies the current book-list request (user + filters + manual
   // refreshes). A stored result only counts as current while its key matches.
@@ -196,6 +206,7 @@ function App() {
     setBooksResult(null);
     setCart([]);
     setWorkBookId(null);
+    setMerchantView('books');
     setPendingSession(null); // Clear pending session
     // Clear session from localStorage
     clearSession();
@@ -353,6 +364,19 @@ function App() {
         <h1>📚 Bookstore</h1>
         <div className="header-right">
           <span>Welcome, {username} {isMerchant ? '(Merchant)' : '(Customer)'}</span>
+          {isMerchant && merchantClient && (
+            <>
+              <button onClick={() => { setMerchantView('add'); setWorkBookId(null); }}>
+                Add book
+              </button>
+              <button onClick={() => { setMerchantView('review'); setWorkBookId(null); }}>
+                Review band
+              </button>
+              <button onClick={() => setMerchantView('books')}>
+                Books
+              </button>
+            </>
+          )}
           <ThemeToggle />
           <button onClick={handleLogout}>Logout</button>
         </div>
@@ -374,7 +398,14 @@ function App() {
         />
 
         <div className="content-area">
-          {workBookId !== null && customerClient ? (
+          {merchantView === 'add' && merchantClient ? (
+            <AddBookForm
+              client={merchantClient}
+              onDone={() => { setMerchantView('books'); reloadBooks(); }}
+            />
+          ) : merchantView === 'review' && merchantClient ? (
+            <ReviewBand client={merchantClient} />
+          ) : workBookId !== null && customerClient ? (
             <WorkPage
               client={customerClient}
               bookId={workBookId}
