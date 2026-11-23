@@ -267,6 +267,15 @@ def test_em_collapses_on_blocking_selected_pool() -> None:
     pairs, _labels = _blocking_pool()
     result = fit_em(pairs, _BLOCK_U, n_fields=2, p_init=0.05)
     assert result["p_match"] > 0.9, result["p_match"]
+    # The informative start collapses identically: starting m at the
+    # true match behaviour (_BLOCK_M) does not let EM find the match
+    # cluster on a blocking-selected pool. This is the round-2
+    # configuration (m_init=M_INIT) in miniature — see PATHB.md's
+    # diagnostic appendix ("marginal init, informative init and seed
+    # init all collapse to p_match = 1.0").
+    informative = fit_em(pairs, _BLOCK_U, n_fields=2, p_init=0.05,
+                         m_init=_BLOCK_M)
+    assert informative["p_match"] > 0.9, informative["p_match"]
 
 
 def test_em_anchored_separates_blocking_selected_pool() -> None:

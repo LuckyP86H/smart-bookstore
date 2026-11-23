@@ -171,7 +171,13 @@ def fit_em(pairs, u_probs, n_fields=None, max_iter=300, tol=1e-8,
             # agreement-heavy, so a marginal start collapses EM to
             # p_match = 1 with mush weights (reproduced data-free in
             # test_pathb.py). Starting m at plausible match behaviour
-            # lets EM find the match cluster instead.
+            # does NOT prevent that collapse: round 2 used this
+            # informative start (m_init=M_INIT) and still collapsed
+            # to p_match = 1.0, and the informative start collapses
+            # identically on the test pool — see the diagnostic
+            # appendix in PATHB.md and
+            # test_em_collapses_on_blocking_selected_pool, which
+            # covers both starts.
             init = np.array([max(m_init[f].get(l, 0.01), 1e-4)
                              for l in lv])
             m = init / init.sum()
