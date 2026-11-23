@@ -157,6 +157,23 @@ def chinese_numeral_to_int(text: str):
     return total + current
 
 
+# Coverage notes for _PART_NUM_RE — every gap below fails SAFE:
+# a missed part reads as no part info (None / "marker"), never as a
+# wrong part, so no part veto can fire wrongly. Verified against
+# VOLUME_RE + extract_part by execution (Lily round 1, PR #75):
+# * The 部 alternative in the 第X… branch can never fire: VOLUME_RE
+#   (the gate in extract_part) has no 部 branch, so a 第X部 title
+#   returns None before this regex is consulted. The alternative is
+#   kept for symmetry with 册/卷/篇; it is NOT a claim that 部 marks
+#   a volume — VOLUME_RE is unchanged and the v3 分册 position is
+#   the owner's parked decision.
+# * Period-less "Vol 2" is likewise unreachable: VOLUME_RE needs
+#   "vol." (with the period) or the full word "volume(s)", so the
+#   vol branch's period-less form never gets a chance to fire.
+# * Roman numerals after "Vol." are a gap: "Vol. II" passes the
+#   VOLUME_RE gate but the vol branch takes digits only, so it
+#   falls through to "marker" instead of "vol:2". (The part branch
+#   does read roman numerals: "Part II" -> "vol:2".)
 _PART_NUM_RE = re.compile(
     r"第([0-9一二三四五六七八九十百千零〇两]+)\s*[册卷篇部]"
     r"|\bvol(?:ume)?\.?\s*([0-9]+)"

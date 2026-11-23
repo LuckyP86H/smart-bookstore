@@ -7,8 +7,11 @@
 --
 -- Inputs are per-pair raw features computed by the caller:
 --   id_state        'agree' | 'disjoint' | 'missing'
---                   (canonical ISBN / LCCN / OCLC / unified-book-number
---                   sets compared by the caller, which owns the sets)
+--                   (canonical ISBN / LCCN / OCLC sets compared by
+--                   the caller, which owns the sets; unified-book-
+--                   number (统一书号) sets are NOT collected or
+--                   compared today — that identifier is deferred
+--                   to Step 8 / PR 7 per the plan)
 --   title_trgm      pg_trgm-style Dice similarity of the NORMALISED
 --                   titles (NFKC + OpenCC first, §3.7), or NULL
 --   title_emb       cosine similarity of the bge-m3 title+author
