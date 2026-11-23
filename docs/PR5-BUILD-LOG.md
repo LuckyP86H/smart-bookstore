@@ -40,7 +40,7 @@ LuckyP86H, verified before pushing).
 | Catalogue selftest | 27 PASS / 1 WARN / 0 FAIL | **27 PASS / 1 WARN / 0 FAIL** (unchanged) |
 | `test_benchmarks.py` | 8/8 | **8/8** |
 | `test_pathb.py` | 23/23 | **23/23** |
-| npm test (vitest) | 197/197 | **216/216** (22 files; +19: pathb 9, tasks 5, sweep 1, merchant-pr5 4) |
+| npm test (vitest) | 197/197 | **217/217** (22 files; +20: pathb 10, tasks 5, sweep 1, merchant-pr5 4 — the +1 over the original 216 is the fix-round missing-`upper`-key guard test, see below) |
 | Worker typecheck | clean | **clean** |
 | Frontend build (`tsc -b && vite build`) | green (PR 3 gate) | **green** |
 | PR 5 Postgres gate (`scripts/pathb-online/gate.py`) | — | **17/17 PASS** |
@@ -48,12 +48,15 @@ LuckyP86H, verified before pushing).
 ## F6 measurement (gate.py, scratch Postgres, 20,000 tasks rows)
 
 Claim query (`status pending/expired-claim, run_after due, ORDER BY
-priority DESC, run_after, id LIMIT 10`), `EXPLAIN ANALYZE` wall time:
-**2.08 ms before** `idx_tasks_status_priority`, **1.87 ms after**;
-the after-plan names the index. At 20k rows the absolute delta is
-small — the index's value is that the claim stays an index scan as
-the table grows (the sweep runs every 15 minutes against an
-ever-growing history), and the plan proves it is used.
+priority DESC, run_after, id LIMIT 10`), `EXPLAIN ANALYZE` wall
+time, single sample per side: 2.08 ms before
+`idx_tasks_status_priority`, 1.87 ms after. A 0.21 ms delta at
+20,000 rows is within noise — those figures are a single-sample
+observation (~2 ms either way), not a proven improvement. The
+durable result is the after-plan naming
+`idx_tasks_status_priority`: the claim runs as an index scan,
+which is what keeps the every-15-minutes sweep cheap as the table
+grows.
 
 ## F2 rehearsal status
 
@@ -80,12 +83,16 @@ ever-growing history), and the plan proves it is used.
    is Python (fitting). The comparison itself — bands and vetoes —
    is only the shared SQL; the TS extractors are covered by the same
    fixture cases as the Python ones in `pathb.test.ts`.
-3. **Serving passes a NULL title embedding** to the band function
-   (the `'missing'` identifier band), matching how PR 4 fitted
-   edition↔edition pairs (their title_emb was also absent). Listing
-   title embeddings at 1024 arrive with F2's re-embed; the ANN
-   candidate channel is a follow-up, recorded here, not silently
-   dropped.
+3. **Serving is trigram-only for the title witness.** Serving
+   passes a NULL title embedding to the band function, so the title
+   band is derived from the trigram similarity alone. That matches
+   PR 4's fitting inputs only for edition↔edition pairs, whose
+   title embedding was `'missing'` by construction; fitting's case
+   pairs DID use the work-vector cosine (`emb_cos`), folded into
+   the fitted title band. Online scores therefore run conservative
+   versus the fitted model (lower title bands → fewer/weaker
+   proposals, never a false link; there is no auto-link path). The
+   1024-dim ANN channel follows F2's re-embed (recorded follow-up).
 4. **F2 migration nulls existing vectors** (`USING NULL`). The
    384-dim vectors are MiniLM-space and cannot be converted to
    bge-m3 space; the re-embed job refills them. This is the D2
@@ -116,3 +123,34 @@ Node 24 / vitest 3.2.7 · protoc 33.4 (codegen) · scratch Postgres
    deploy the branch to staging, set `PATHB_ONLINE_ENABLED=true`
    there, add an ISBN-less book as a merchant, and work the review
    band — the same four gate items, in the UI.
+
+## Fix round (2026-11-23, clean-context adversarial review)
+
+Review verdict: SOUND WITH FINDINGS, no blockers. Applied:
+
+1. **Deviation 3 reworded** (above, and in the PR body): serving's
+   NULL title embedding matches PR 4's fitting inputs only for
+   edition↔edition pairs; fitting's case pairs used the work-vector
+   cosine folded into the title band, so online scores run
+   conservative versus the fitted model. The earlier text also
+   mislabelled the NULL embedding as the `'missing'` identifier
+   band — it is the TITLE embedding input; the identifier band is
+   a separate field.
+2. **Deviations list completed in the PR body**: the F2
+   `USING NULL` item (deviation 4 above) is now also listed as
+   item 4 in the body's Deviations list, pointing to the D2
+   section; the D2-section disclosure itself is unchanged.
+3. **Visuals claim corrected**: the three SVGs use an opaque dark
+   panel that stays legible on both light and dark themes; there
+   is no separate light-theme rendering. (This replaces the
+   "verified light+dark" phrasing in commit 9's message.)
+4. **F6 wording softened** (above, and in the PR body): the
+   2.08 → 1.87 ms figures are a single wall-clock sample per side;
+   the durable result is the plan naming
+   `idx_tasks_status_priority`.
+5. **Guard hardened** (`worker/src/db/pathb.ts`): `loadPathBModel`
+   now refuses unless the thresholds `upper` key is present AND
+   exactly `null` — a missing key previously passed. New test in
+   `pathb.test.ts` covers the missing-key case. Tallies after the
+   fix round: `pathb.test.ts` 10/10; full npm suite **217/217**
+   (22 files); worker typecheck clean.
