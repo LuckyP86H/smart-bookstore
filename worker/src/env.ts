@@ -1,13 +1,10 @@
 // Worker bindings and settings (see wrangler.jsonc). Kept in one module so
 // every part of the Worker agrees on the shape of the environment.
 
-// The container classes are declared in index.ts; env.ts only needs them as
-// types for the Durable Object namespaces below.
-import type { AiServiceContainer, BackendContainer } from "./index";
+// P4 PR 5: the BACKEND / AI_SERVICE Durable Object namespaces are
+// gone with the container declarations (§12 decision 12).
 
 export interface Env {
-  BACKEND: DurableObjectNamespace<BackendContainer>;
-  AI_SERVICE: DurableObjectNamespace<AiServiceContainer>;
   ASSETS: Fetcher;
 
   // Route B: connection-pooled access to Supabase Postgres (wrangler.jsonc).
