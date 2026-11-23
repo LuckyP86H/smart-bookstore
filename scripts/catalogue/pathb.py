@@ -1544,8 +1544,8 @@ def render_pathb_md(result: dict, evaluation: dict, data_dir: Path,
     lines.append(f"EM: match prior p = {_fmt(result['em']['p_match'])}, "
                  f"{result['em']['iterations']} iterations, "
                  f"{result['em']['n_pairs']} candidate pairs "
-                 "(work-vetoed pairs excluded — vetoes are constraints, "
-                 "not evidence).")
+                 "(fitted over ALL candidate pairs — vetoes apply at "
+                 "decision time, not as an EM filter).")
     lines.append("")
     header = "| Witness | " + " | ".join(
         lvl for _n, lvls in FIELDS for lvl in []) + ""
