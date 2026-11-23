@@ -324,11 +324,16 @@ def main(argv=None) -> int:
         except Exception:  # noqa: BLE001 - caveat is conditional only
             m_upper, m_lower = "unknown", None
         if m_upper is None:
+            # pathb._fmt is None-safe (renders "—"), matching the
+            # renderer's version of this caveat: m_lower is None
+            # when the calibration pool was empty, and a bare
+            # ``{m_lower:.3f}`` would raise TypeError there (Lily
+            # round 2, finding 10).
             band_note = (
                 " Note what \"band\" means in the propose-only "
                 "outcome: with the upper threshold None and the lower "
                 f"threshold at the observed score floor "
-                f"({m_lower:.3f}), the exported band holds "
+                f"({pathb._fmt(m_lower, 3)}), the exported band holds "
                 "effectively every scored pair — it is not a "
                 "selective band, so this is a sample of scored pairs "
                 "generally, not of a narrow review queue.")

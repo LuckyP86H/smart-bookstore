@@ -1472,7 +1472,21 @@ def _second_opinion_lines(result: dict, data_dir: Path) -> list:
         so = json.loads(so_path.read_text(encoding="utf-8"))
         js = so["jev"]["summary"]
         ws = so["workers_ai"]["summary"]
-    except (ValueError, KeyError):
+        # Validate every field the section build below indexes
+        # directly, inside the guard: a schema-mismatched file (valid
+        # JSON, summaries present, count fields missing) must degrade
+        # to PENDING, not raise KeyError mid-render (Lily round 2,
+        # finding 10).
+        band_available = so["band_pairs_available"]
+        n_sampled = so["sampled"]
+        n_sampled_vetoed = so["sampled_vetoed"]
+        n_sampled_non_vetoed = so["sampled_non_vetoed"]
+        for _summary in (js, ws):
+            for _stratum in ("vetoed", "non_vetoed", "all"):
+                _ = _summary[_stratum]["accuracy_decided"]
+            _ = _summary["vetoed"]["veto_violations"]
+            _ = _summary["vetoed"]["n"]
+    except (ValueError, KeyError, TypeError):
         return pending
 
     def acc(summary, key):
@@ -1495,9 +1509,9 @@ def _second_opinion_lines(result: dict, data_dir: Path) -> list:
             "— it is not a selective band, so this is a sample of "
             "scored pairs generally, not of a narrow review queue.")
     lines = [
-        f"Band pairs available: {so['band_pairs_available']}; "
-        f"sampled {so['sampled']} ({so['sampled_vetoed']} vetoed / "
-        f"{so['sampled_non_vetoed']} non-vetoed), first-attempt, "
+        f"Band pairs available: {band_available}; "
+        f"sampled {n_sampled} ({n_sampled_vetoed} vetoed / "
+        f"{n_sampled_non_vetoed} non-vetoed), first-attempt, "
         "veto-bound (a judge 'link' on a vetoed pair counts as a "
         f"veto violation, never a link). Sample provenance: "
         f"{prov}.{band_note}",

@@ -218,6 +218,97 @@ def test_threshold_selection_helper() -> None:
 
 
 
+def test_renderer_bullets_and_second_opinion_pending() -> None:
+    # Renderer regressions (Lily round 2, findings 9+10). No earlier
+    # test covered render_pathb_md / _second_opinion_lines, so this
+    # is a new test function rather than an in-function extension.
+    import json
+    import tempfile
+    from pathlib import Path
+
+    from pathb import FIELDS, _second_opinion_lines, render_pathb_md
+
+    weights = {name: {lvl: 0.0 for lvl in lvls}
+               for name, lvls in FIELDS}
+    suite = {"n_cases": 2, "candidate_recall": 1.0, "n_auto_links": 0,
+             "auto_link_precision": None, "n_band": 2,
+             "band_share": 1.0}
+    evaluation = {
+        "gates": {
+            "candidate_recall": {"value": 1.0, "gate": 0.98,
+                                 "pass": True,
+                                 "source": "B-mask eval half"},
+            "auto_link_precision": {"value": None, "gate": 0.99,
+                                    "pass": False, "n_links": 0,
+                                    "source": "full_bmask"},
+            "bopen_false_link": {"value": 0.0, "gate": 0.01,
+                                 "pass": True, "source": "B-open"},
+            "band_share_tripwire": {"value": 1.0, "gate": 0.1,
+                                    "pass": False,
+                                    "source": "B-mask eval half"},
+            "all_pass": False,
+        },
+        "eval_half": dict(suite), "full_bmask": dict(suite),
+        "b_open": {**suite, "false_link_rate": 0.0},
+        "b_enzh": dict(suite),
+        "bpairs_strata": {}, "eval_case_strata": {},
+        "calibration_bins": [], "band_pairs_exported": 0,
+    }
+
+    def make_result(round_label):
+        return {"generated_at": "2026-01-01T00:00:00Z",
+                "round": round_label, "ann_enabled": True,
+                "mirror_check": {"checked": 3, "agree": 3},
+                "em": {"p_match": 0.5, "iterations": 2, "n_pairs": 10},
+                "weights": weights,
+                "thresholds": {"upper": None, "lower": -1.5,
+                               "calibration_pairs": 1234}}
+
+    with tempfile.TemporaryDirectory() as td:
+        data_dir = Path(td)
+        # Finding 9: the calibration bullet keeps its lead-in (bullet
+        # marker + subject) on BOTH round branches; the round-1 else
+        # branch previously emitted a mid-sentence fragment.
+        for round_label in ("round1", "round2"):
+            md = render_pathb_md(make_result(round_label), evaluation,
+                                 data_dir, None)
+            bullet = next(
+                line for line in md.splitlines()
+                if "Calibration pairs used" in line)
+            assert bullet.startswith(
+                "- Thresholds were chosen **only** on the calibration "
+                "split: B-pairs (40,000 labelled pairs)"), bullet
+            assert "sha256(case_id) parity), pooled at pair level." \
+                in bullet, bullet
+
+        # Finding 10: a schema-mismatched results file (valid JSON,
+        # both summaries present, count fields missing) degrades to
+        # PENDING instead of raising KeyError.
+        summary = {s: {"n": 2, "accuracy_decided": 1.0,
+                       "veto_violations": 0}
+                   for s in ("vetoed", "non_vetoed", "all")}
+        mismatched = {
+            "jev": {"available": True, "model_echo": "jev-test",
+                    "summary": summary},
+            "workers_ai": {"model": "m", "summary": summary},
+            "records": [],
+        }
+        out_dir = data_dir / "out"
+        out_dir.mkdir()
+        (out_dir / "second_opinion_results.json").write_text(
+            json.dumps(mismatched), encoding="utf-8")
+        lines = _second_opinion_lines(make_result("round2"), data_dir)
+        assert lines[0].startswith("PENDING"), lines
+        # A complete file still renders its counts (no over-degrading).
+        complete = {**mismatched, "band_pairs_available": 5,
+                    "sampled": 4, "sampled_vetoed": 2,
+                    "sampled_non_vetoed": 2}
+        (out_dir / "second_opinion_results.json").write_text(
+            json.dumps(complete), encoding="utf-8")
+        lines = _second_opinion_lines(make_result("round2"), data_dir)
+        assert lines[0].startswith("Band pairs available: 5;"), lines
+
+
 # ---------------------------------------------------------------------------
 # EM on blocking-selected pools -- the rounds 1-2 failure, reproduced
 # data-free, and the anchored estimator that avoids it (diagnostic
