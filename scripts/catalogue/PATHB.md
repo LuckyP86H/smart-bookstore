@@ -7,10 +7,11 @@ Generated: 2026-11-23T00:03:12Z · fitting round: round2 · ANN blocking enabled
 ## Protocol (anti-leakage)
 
 - EM weight fitting is **unsupervised**: it sees candidate-pair comparison bands only, never labels. u-probabilities come from 20,000 random pairs (10,000 edition-edition from different works + 10,000 fit-case vs random-edition).
-- Thresholds were chosen **only** on the calibration split: B-pairs (40,000 labelled pairs) + the deterministic fit half of B-mask (split by sha256(case_id) parity), pooled at pair level. Calibration pairs used: 69891.
+- Thresholds were chosen **only** on the calibration split: B-pairs (40,000 labelled pairs) + the deterministic fit half of B-mask (split by sha256(case_id) parity), pooled at pair level. Calibration pairs used: 69,891 — all non-vetoed (the round-2 calibration pool is filtered to non-vetoed pairs with true labels).
 - Gate metrics are reported on the **held-out eval half** of B-mask and on **full B-open** (never threshold-tuned). If eval-half auto-links < 1,000, precision is reported on full B-mask with thresholds frozen from the fit half — the gate table says which source each number came from.
+- **Across-rounds disclosure**: the eval half is held out *within* each round — no threshold ever saw it — but it is **adaptive across rounds**: round 1's eval-half results (candidate recall 0.0457) were read and motivated round 2's model changes, reference completion above all. Round 2's eval-half numbers are therefore not measured on a pristine held-out set untouched by design decisions; read them as the second measurement of an iterated design, not as a final untouched test.
 - No threshold was picked by looking at eval-half results. A failed round changes the MODEL (bands / weights / features), never the eval protocol. Max two fitting rounds (§3.4 pre-written fallback).
-- **Reference construction**: B-mask / B-enzh were sampled from the full catalogue (only 232/5,000 B-mask true works sit in the Postgres slice), so a slice-only reference makes the recall gate unreachable by construction and contradicts the suites' contract (BASELINES.md: B-mask = 'answer present in the reference'). The fitted reference is the slice PLUS every edition (cap 25/work) of each B-mask / B-enzh true work, with B-open's excluded works kept out (verified disjoint). Read the recall gate as conditioned on the answer being present, exactly as B-open conditions the false-link gate on its absence. PR 1's trigram 'candidate recall 0.0464' measured slice membership more than blocking; this report's blocking numbers are not comparable to it.
+- **Reference construction**: B-mask / B-enzh were sampled from the full catalogue (only 232 of 5,000 B-mask cases — 189 distinct true works — have their true work in the Postgres slice), so a slice-only reference makes the recall gate unreachable by construction and contradicts the suites' contract (BASELINES.md: B-mask = 'answer present in the reference'). The fitted reference is the slice PLUS every edition (cap 25/work) of each B-mask / B-enzh true work, with B-open's excluded works kept out (verified disjoint). Read the recall gate as conditioned on the answer being present, exactly as B-open conditions the false-link gate on its absence. PR 1's trigram 'candidate recall 0.0464' measured slice membership more than blocking; this report's blocking numbers are not comparable to it.
 - Comparison bands for every scored pair were assigned by the one SQL implementation (`pathb_compare.sql`, loaded into scratch Postgres); the Python mirror of `pathb_title_band` was cross-checked against it on 6000 pairs: 6000 agreed.
 - Embedding design decision: embeddings enter the comparison as a **precomputed cosine input** to the SQL banding (the fitting cluster has pg_trgm but no pgvector; ANN neighbours are computed Python-side with numpy over the 4,993 work vectors). Fit and serve share the band logic in `pathb_compare.sql` either way — a serving deployment with pgvector computes the same cosine in SQL and feeds the same input column. The embedding witness is work-level: for edition-edition pairs (B-pairs) it is 'missing' by construction, since both editions of a work share one work vector.
 
@@ -18,12 +19,14 @@ Generated: 2026-11-23T00:03:12Z · fitting round: round2 · ANN blocking enabled
 
 | Measure | Gate | Measured | Source | Verdict |
 |---|---|---|---|---|
-| Candidate recall | 0.98 | 1.0000 | B-mask eval half | PASS |
+| Candidate recall | 0.98 | 1.0000 — **conditioned**: measured after label-based reference completion, so each case's answer is present in the reference by construction (near-tautological as an end-to-end recall figure; it certifies blocking given presence) | B-mask eval half | PASS |
 | Auto-link precision | 0.99 | — on 0 links | full_bmask_frozen_thresholds | FAIL |
-| B-open false-link rate | 0.01 | 0.0000 | B-open full (never tuned) | PASS |
+| B-open false-link rate | 0.01 | 0.0000 — **vacuous**: the upper threshold is None, so nothing can auto-link and the false-link rate is 0 by construction | B-open full (never tuned) | PASS |
 | Review-band share (decision-6 tripwire) | 0.10 | 1.0000 | B-mask eval half (decision 6 tripwire) | FAIL |
 
 **Verdict: GATES NOT ALL MET — Path B ships PROPOSE-ONLY per the §3.4 pre-written fallback (it ranks; a person confirms every link), with the numbers above as the record.**
+
+How to read this table: the two PASSes carry their conditions with them. The recall PASS is conditioned on reference completion (Protocol, above): it shows blocking finds the answer *when the answer is in the reference*, not that Path B recalls 100% against the raw slice. The B-open PASS is vacuous in the propose-only outcome: with no upper threshold there are no auto-links at all, so a false-link rate of 0 certifies nothing about discrimination — the same fact appears from the other side as the band-share FAIL (with the upper threshold None and the lower threshold at the observed score floor, effectively every scored pair waits in the band; there is no operative auto-link band). The binding results are the two FAILs: no threshold reaches 0.99 precision, so nothing may auto-link.
 
 ## Fitted weights (Fellegi–Sunter, log2 m/u)
 
@@ -48,6 +51,8 @@ Term-frequency adjustment (§3.2 rule 2): when the title band is high/mid, the p
 - Between the thresholds a pair is **proposed** and waits in the review band (singleton-by-default is the resting state, §3.2).
 
 ## Suite results
+
+Recall figures below carry the gate table's condition with them: all are measured after reference completion (each case's answer present in the reference by construction), and the eval half is the adaptive-across-rounds split disclosed in the Protocol.
 
 - **B-mask eval half**: 2473 cases · candidate recall 1.0000 · auto-links 0 · precision — · band 2473 (1.0000 share)
 - **B-mask full (frozen thresholds)**: 5000 cases · candidate recall 1.0000 · auto-links 0 · precision — · band 4998 (0.9996 share)
@@ -103,10 +108,10 @@ Bins over B-pairs scored pairs (posterior from the fitted prior + weights). Plot
 
 ## Second opinion (§12 decision 6 — measurement only)
 
-Band pairs available: 748106; sampled 120 (60 vetoed / 60 non-vetoed), first-attempt, veto-bound (a judge 'link' on a vetoed pair counts as a veto violation, never a link).
+Band pairs available: 748106; sampled 120 (60 vetoed / 60 non-vetoed), first-attempt, veto-bound (a judge 'link' on a vetoed pair counts as a veto violation, never a link). Sample provenance: 46 pairs from the B-mask fit half, 46 from the B-mask eval half, 28 from B-pairs. Note what "band" means in the propose-only outcome: with the upper threshold None and the lower threshold at the observed score floor (-27.759), the exported band holds effectively every scored pair — it is not a selective band, so this is a sample of scored pairs generally, not of a narrow review queue.
 
-- Jev (jev-1.14.0): available, model echo jev-1.14.0. Decided accuracy — vetoed: 1.000 (veto violations 0), non-vetoed: 0.967, all: 0.983.
-- Workers AI (@cf/meta/llama-3.1-8b-instruct): decided accuracy — vetoed: 0.807 (veto violations 11), non-vetoed: 0.700, all: 0.752.
+- Jev (jev-1.14.0): available, model echo jev-1.14.0. Headline: **0 veto violations** in 60 vetoed pairs. Decided accuracy — vetoed: 1.000, non-vetoed: 0.967, all: 0.983. Read the vetoed figure with its caveat: it is tautological post-veto — every vetoed pair in the sample is a true non-match and the veto already forbids the link, so vetoed accuracy is fixed by the veto rather than earned by the judge; the judge's real signal on vetoed pairs is the violation count.
+- Workers AI (@cf/meta/llama-3.1-8b-instruct): headline: **11 veto violations** in 60 vetoed pairs. Decided accuracy — vetoed: 0.807 (same post-veto caveat), non-vetoed: 0.700, all: 0.752.
 
 The feature stays **OFF** (§12 decision 6): this is the prescribed measurement for the owner's decision, not a shipped behaviour. Full records: `out/second_opinion_results.json` in the data dir.
 
@@ -119,6 +124,7 @@ The feature stays **OFF** (§12 decision 6): this is the prescribed measurement 
 
 - Scratch Postgres for fitting runs on 127.0.0.1:54331 from /tmp/pg-pr4 (the data-dir filesystem denies the ownership change initdb requires); the cluster is scratch either way.
 - The v3 分册 position is untouched: VOLUME_RE is imported as-is and part extraction never widens it.
+- Observed nondeterminism, recorded and not chased: the round-2 run's calibration pool held 69,891 pairs; the post-gate diagnostic run over the same inputs recorded 69,895 — a 4-pair difference between runs with no identified cause. No gate outcome depends on it (both runs produced upper threshold None and identical gate verdicts); it is documented here as an observation for whoever runs the next round.
 
 ## Post-gate diagnostic experiment (NOT a fitting round)
 
@@ -149,17 +155,25 @@ remaining fields and the prior. On the synthetic pool it separates
 
 - EM converged without collapse: **p_match = 0.0233**, 9 iterations,
   358,672 pairs.
-- Calibration (B-pairs, same split discipline) is **monotone**:
-  empirical match rate rises 0.049 → 0.296 → 0.714 → 0.849 → 0.918 →
-  0.928 across score bins — but the top bin **plateaus at 0.928**,
-  below the 0.99 the auto-link gate needs, so the upper threshold
-  is again None and the experiment's gate-shaped numbers match the
-  rounds': recall 1.0, 0 auto-links, B-open false-link 0.0.
-- Known artefact, disclosed: anchoring identifier from seeds gives
+- Calibration (B-pairs, same split discipline) is **near-monotone**:
+  across the ten bins the empirical match rate rises 0.049 → 0.052 →
+  0.088 → 0.183 → 0.296 → 0.714 → 0.849 → 0.918 → 0.928, then the
+  final bin **dips to 0.923** — not strictly monotone. The top of
+  the range **plateaus at ≈0.93**, below the 0.99 the auto-link
+  gate needs, so the upper threshold is again None and the
+  experiment's gate-shaped numbers match the rounds': recall 1.0,
+  0 auto-links, B-open false-link 0.0.
+- Known artefacts, disclosed: anchoring identifier from seeds gives
   identifier *disjoint* a positive weight (+5.80) — seed pairs
   admitted on title+author often carry disjoint ISBNs, and the
   pool-marginal u for disjoint is tiny. The anchor set should not
-  have included identifier.
+  have included identifier. A second artefact comes from the same
+  anchor: title *missing* also carries a positive weight (+5.79) —
+  seed pairs admitted on identifier or author evidence often have
+  no comparable title on one side, while the pool-marginal rate of
+  the missing band is smaller still, so the anchored m stands
+  above it. Anchored fields' non-agree bands inherit the seed
+  rules' blind spots.
 
 **Conclusion.** The estimator was a real defect and is now
 understood and reproduced in tests; but even with a sound
