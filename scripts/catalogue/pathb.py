@@ -1141,7 +1141,7 @@ def run_fitting(data_dir: Path, round_label: str = "round1",
         u_probs.append({lvl: (counts.get(lvl, 0) + 0.5) / (n + 0.5 * len(
             FIELDS[f][1])) for lvl in FIELDS[f][1]})
 
-    # --- EM over fit-half candidate pairs (work-vetoed excluded) ---
+    # --- EM over fit-half candidate pairs (ALL pairs; vetoes are decision-time only) ---
     # EM sees ALL candidate pairs: vetoes are decision-time
     # constraints, not an EM filter (round 1's veto-filtered pool was
     # a same-author residue on which EM collapsed to p_match = 1).
