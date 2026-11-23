@@ -28,7 +28,14 @@ into the run record (``out/embed_run.json``).
 
 Checkpointing: one Parquet file per batch under
 ``$DATA_DIR/out/embed_ckpt/``; a re-run skips finished batches, so a
-partial run resumes instead of restarting.
+partial run resumes instead of restarting. Each batch's measured
+usage is persisted in a sidecar (``batch_NNNNN.usage.json``) next
+to its checkpoint and summed back in on resume, so a resumed run's
+``embed_run.json`` reports the full cost, not only the cost of the
+batches the resumed process ran itself. Checkpoints written before
+the sidecar existed carry no usage record: a resume over one of
+those marks the token total unmeasured rather than understating it
+silently.
 
 Usage:
     $DATA_DIR/venv/bin/python embed_works.py [--limit N] [--batch-size N]
@@ -200,6 +207,44 @@ def load_work_recipes(data_dir: Path) -> list:
     return rows
 
 
+def usage_sidecar_path(ckpt_dir: Path, batch_idx: int) -> Path:
+    return ckpt_dir / f"batch_{batch_idx:05d}.usage.json"
+
+
+def record_batch_usage(ckpt_dir: Path, batch_idx: int,
+                       usage: dict) -> None:
+    """Persist one batch's measured usage next to its checkpoint."""
+    usage_sidecar_path(ckpt_dir, batch_idx).write_text(
+        json.dumps({"input_tokens": usage.get("input_tokens"),
+                    "neurons": usage.get("neurons")},
+                   indent=2) + "\n", encoding="utf-8")
+
+
+def load_batch_usage(ckpt_dir: Path, batch_idx: int) -> dict | None:
+    """Read a checkpointed batch's usage sidecar, or None when the
+    checkpoint predates usage sidecars (usage unknown, not zero)."""
+    path = usage_sidecar_path(ckpt_dir, batch_idx)
+    if not path.exists():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def accumulate_usage(usage: dict | None, total_tokens: int,
+                     total_neurons: float, tokens_measured: bool):
+    """Fold one batch's usage into the run totals. A missing record
+    (legacy checkpoint) or a missing token count marks the token
+    total unmeasured instead of silently understating it."""
+    if usage is None:
+        return total_tokens, total_neurons, False
+    if usage.get("input_tokens") is None:
+        tokens_measured = False
+    else:
+        total_tokens += int(usage["input_tokens"])
+    if usage.get("neurons") is not None:
+        total_neurons += float(usage["neurons"])
+    return total_tokens, total_neurons, tokens_measured
+
+
 EMBED_SCHEMA = pa.schema([
     ("work_key", pa.string()),
     ("embedding", pa.list_(pa.float32())),
@@ -239,6 +284,13 @@ def main(argv=None) -> int:
     for batch_idx in range(n_batches):
         ckpt_path = ckpt_dir / f"batch_{batch_idx:05d}.parquet"
         if ckpt_path.exists():
+            # Resume: the batch's vectors are already checkpointed;
+            # fold its persisted usage back into the run totals so
+            # the resumed run's record is the full cost.
+            total_tokens, total_neurons, tokens_measured = \
+                accumulate_usage(load_batch_usage(ckpt_dir, batch_idx),
+                                 total_tokens, total_neurons,
+                                 tokens_measured)
             continue
         batch = rows[batch_idx * args.batch_size:
                      (batch_idx + 1) * args.batch_size]
@@ -257,12 +309,10 @@ def main(argv=None) -> int:
                 raise
         if vectors is None:
             raise RuntimeError(f"batch {batch_idx} failed: {last_err}")
-        if usage.get("input_tokens") is None:
-            tokens_measured = False
-        else:
-            total_tokens += int(usage["input_tokens"])
-        if usage.get("neurons") is not None:
-            total_neurons += float(usage["neurons"])
+        total_tokens, total_neurons, tokens_measured = \
+            accumulate_usage(usage, total_tokens, total_neurons,
+                             tokens_measured)
+        record_batch_usage(ckpt_dir, batch_idx, usage)
         stamp = utc_now()
         table = pa.table({
             "work_key": [r["work_key"] for r in batch],
