@@ -873,7 +873,9 @@ export async function assertIdentity(
   input: AssertionInput,
 ): Promise<DerivationSummary & { assertionId: bigint }> {
   let assertionId = 0n;
-  let summary: DerivationSummary | null = null;
+  // Holder object: a plain `let` assigned inside the transaction
+  // callback defeats TS control-flow narrowing at the return site.
+  const holder: { summary: DerivationSummary | null } = { summary: null };
   await deps.begin(async (tx) => {
     const rows = await tx(
       `INSERT INTO public.assertions
@@ -892,7 +894,7 @@ export async function assertIdentity(
     );
     assertionId = toBigIntOrNull(rows[0]?.["id"]) ?? 0n;
     const derived = await deriveListingInTx(tx, input.listingId, input.assertedBy);
-    summary = derived;
+    holder.summary = derived;
     if (
       input.relation === "same" &&
       derived.recoveredIsbn13 !== null &&
@@ -908,9 +910,18 @@ export async function assertIdentity(
       );
     }
   });
-  const result: DerivationSummary | null = summary;
+  const result: DerivationSummary | null = holder.summary;
   if (result === null) throw new Error("assertIdentity: no summary");
-  return { ...result, assertionId };
+  return {
+    listingId: result.listingId,
+    linkStatus: result.linkStatus,
+    workRefId: result.workRefId,
+    editionRefId: result.editionRefId,
+    localWorkId: result.localWorkId,
+    suppressedProposals: result.suppressedProposals,
+    recoveredIsbn13: result.recoveredIsbn13,
+    assertionId,
+  };
 }
 
 /** The review band: proposed evidence, best score first, with bands. */
