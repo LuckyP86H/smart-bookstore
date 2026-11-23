@@ -846,9 +846,9 @@ def render_calibration_svg(bins: list, path: Path) -> None:
         for b in bins)
     ticks = "\n".join(
         f'<text x="{x(v):.0f}" y="{H - PAD + 18}" font-size="10" '
-        f'text-anchor="middle" fill="currentColor">{v:.1f}</text>'
+        f'text-anchor="middle" fill="currentColor">{v:.2f}</text>'
         f'<text x="{PAD - 8}" y="{y(v) + 3:.0f}" font-size="10" '
-        f'text-anchor="end" fill="currentColor">{v:.1f}</text>'
+        f'text-anchor="end" fill="currentColor">{v:.2f}</text>'
         f'<line x1="{x(v):.0f}" y1="{PAD}" x2="{x(v):.0f}" '
         f'y2="{H - PAD}" stroke="currentColor" opacity="0.12"/>'
         f'<line x1="{PAD}" y1="{y(v):.0f}" x2="{W - PAD}" '
