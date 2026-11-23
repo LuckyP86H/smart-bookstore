@@ -304,26 +304,68 @@ def main(argv=None) -> int:
             return "—" if v is None else f"{v:.3f}"
         js = result["jev"]["summary"]
         ws = result["workers_ai"]["summary"]
-        jev_line = (
-            f"Jev ({JEV_MODEL}): available, model echo "
-            f"{result['jev'].get('model_echo')}"
-            if result["jev"]["available"] else
-            f"Jev: UNAVAILABLE — {result['jev'].get('error')}")
+        # Reframed format (the format PATHB.md's renderer also
+        # emits from second_opinion_results.json): veto violations
+        # are the headline, the sample's provenance is stated, and
+        # the band caveat appears when the upper threshold is None.
+        from collections import Counter
+        prov_counts = Counter(r.get("source") for r in records)
+        prov_labels = (("b_mask_fit", "pairs from the B-mask fit half"), ("b_mask_eval", "from the B-mask eval half"), ("bpairs", "from B-pairs"))
+        prov = ", ".join(f"{prov_counts[k]} {label}"
+                         for k, label in prov_labels
+                         if prov_counts.get(k))
+        band_note = ""
+        try:
+            model_rec = json.loads(
+                (data_dir / "out" / "pathb_model.json").read_text(
+                    encoding="utf-8"))
+            m_upper = model_rec["thresholds"]["upper"]
+            m_lower = model_rec["thresholds"]["lower"]
+        except Exception:  # noqa: BLE001 - caveat is conditional only
+            m_upper, m_lower = "unknown", None
+        if m_upper is None:
+            band_note = (
+                " Note what \"band\" means in the propose-only "
+                "outcome: with the upper threshold None and the lower "
+                f"threshold at the observed score floor "
+                f"({m_lower:.3f}), the exported band holds "
+                "effectively every scored pair — it is not a "
+                "selective band, so this is a sample of scored pairs "
+                "generally, not of a narrow review queue.")
+        if result["jev"]["available"]:
+            jev_bullet = (
+                f"- Jev ({result['jev'].get('model_echo')}): "
+                f"available, model echo "
+                f"{result['jev'].get('model_echo')}. Headline: "
+                f"**{js['vetoed']['veto_violations']} veto "
+                f"violations** in {js['vetoed']['n']} vetoed pairs. "
+                f"Decided accuracy — vetoed: {acc(js, 'vetoed')}, "
+                f"non-vetoed: {acc(js, 'non_vetoed')}, all: "
+                f"{acc(js, 'all')}. Read the vetoed figure with its "
+                "caveat: it is tautological post-veto — every vetoed "
+                "pair in the sample is a true non-match and the veto "
+                "already forbids the link, so vetoed accuracy is "
+                "fixed by the veto rather than earned by the judge; "
+                "the judge's real signal on vetoed pairs is the "
+                "violation count.\n")
+        else:
+            jev_bullet = (f"- Jev: UNAVAILABLE — "
+                          f"{result['jev'].get('error')}\n")
         section = (
             f"Band pairs available: {result['band_pairs_available']}; "
             f"sampled {result['sampled']} "
             f"({result['sampled_vetoed']} vetoed / "
             f"{result['sampled_non_vetoed']} non-vetoed), first-attempt, "
             f"veto-bound (a judge 'link' on a vetoed pair counts as a "
-            f"veto violation, never a link).\n\n"
-            f"- {jev_line}. Decided accuracy — vetoed: "
-            f"{acc(js, 'vetoed')} (veto violations "
-            f"{js['vetoed']['veto_violations']}), non-vetoed: "
-            f"{acc(js, 'non_vetoed')}, all: {acc(js, 'all')}.\n"
-            f"- Workers AI ({WORKERS_MODEL}): decided accuracy — "
-            f"vetoed: {acc(ws, 'vetoed')} (veto violations "
-            f"{ws['vetoed']['veto_violations']}), non-vetoed: "
-            f"{acc(ws, 'non_vetoed')}, all: {acc(ws, 'all')}.\n\n"
+            f"veto violation, never a link). Sample provenance: "
+            f"{prov}.{band_note}\n\n"
+            f"{jev_bullet}"
+            f"- Workers AI ({WORKERS_MODEL}): headline: "
+            f"**{ws['vetoed']['veto_violations']} veto violations** "
+            f"in {ws['vetoed']['n']} vetoed pairs. Decided accuracy "
+            f"— vetoed: {acc(ws, 'vetoed')} (same post-veto caveat), "
+            f"non-vetoed: {acc(ws, 'non_vetoed')}, all: "
+            f"{acc(ws, 'all')}.\n\n"
             "The feature stays **OFF** (§12 decision 6): this is the "
             "prescribed measurement for the owner's decision, not a "
             "shipped behaviour. Full records: "

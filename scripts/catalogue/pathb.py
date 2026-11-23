@@ -1227,6 +1227,10 @@ def run_fitting(data_dir: Path, round_label: str = "round1",
     result = {
         "round": round_label,
         "estimator": estimator,
+        # Reference completion is applied unconditionally above
+        # (load_reference_completion); the report renderer conditions
+        # its recall annotation on this flag.
+        "reference_completion": True,
         "generated_at": utc_now(),
         "ann_enabled": ann_enabled,
         "mirror_check": mirror_check,
@@ -1453,10 +1457,156 @@ def _fmt(v, digits=4):
     return str(v)
 
 
+def _second_opinion_lines(result: dict, data_dir: Path) -> list:
+    """The second-opinion section, rendered from the measured
+    ``out/second_opinion_results.json`` when it exists (the same
+    reframed format second_opinion.py fills in: veto violations as
+    the headline, sample provenance, band caveat when the upper
+    threshold is None). PENDING only when no measurement exists."""
+    pending = ["PENDING — filled in after second_opinion.py runs; the "
+               "feature stays OFF regardless of the numbers."]
+    so_path = data_dir / "out" / "second_opinion_results.json"
+    if not so_path.exists():
+        return pending
+    try:
+        so = json.loads(so_path.read_text(encoding="utf-8"))
+        js = so["jev"]["summary"]
+        ws = so["workers_ai"]["summary"]
+    except (ValueError, KeyError):
+        return pending
+
+    def acc(summary, key):
+        v = summary[key]["accuracy_decided"]
+        return "—" if v is None else f"{v:.3f}"
+
+    from collections import Counter
+    prov_counts = Counter(r.get("source") for r in so.get("records", []))
+    prov_labels = (("b_mask_fit", "pairs from the B-mask fit half"), ("b_mask_eval", "from the B-mask eval half"), ("bpairs", "from B-pairs"))
+    prov = ", ".join(f"{prov_counts[k]} {label}"
+                     for k, label in prov_labels if prov_counts.get(k))
+    th = result["thresholds"]
+    band_note = ""
+    if th.get("upper") is None:
+        band_note = (
+            " Note what \"band\" means in the propose-only outcome: "
+            "with the upper threshold None and the lower threshold at "
+            f"the observed score floor ({_fmt(th.get('lower'), 3)}), "
+            "the exported band holds effectively every scored pair "
+            "— it is not a selective band, so this is a sample of "
+            "scored pairs generally, not of a narrow review queue.")
+    lines = [
+        f"Band pairs available: {so['band_pairs_available']}; "
+        f"sampled {so['sampled']} ({so['sampled_vetoed']} vetoed / "
+        f"{so['sampled_non_vetoed']} non-vetoed), first-attempt, "
+        "veto-bound (a judge 'link' on a vetoed pair counts as a "
+        f"veto violation, never a link). Sample provenance: "
+        f"{prov}.{band_note}",
+        "",
+    ]
+    if so["jev"].get("available"):
+        lines.append(
+            f"- Jev ({so['jev'].get('model_echo')}): available, model "
+            f"echo {so['jev'].get('model_echo')}. Headline: "
+            f"**{js['vetoed']['veto_violations']} veto violations** "
+            f"in {js['vetoed']['n']} vetoed pairs. Decided accuracy "
+            f"— vetoed: {acc(js, 'vetoed')}, non-vetoed: "
+            f"{acc(js, 'non_vetoed')}, all: {acc(js, 'all')}. Read "
+            "the vetoed figure with its caveat: it is tautological "
+            "post-veto — every vetoed pair in the sample is a true "
+            "non-match and the veto already forbids the link, so "
+            "vetoed accuracy is fixed by the veto rather than earned "
+            "by the judge; the judge's real signal on vetoed pairs "
+            "is the violation count.")
+    else:
+        lines.append(f"- Jev: UNAVAILABLE — {so['jev'].get('error')}")
+    lines.append(
+        f"- Workers AI ({so['workers_ai'].get('model')}): headline: "
+        f"**{ws['vetoed']['veto_violations']} veto violations** in "
+        f"{ws['vetoed']['n']} vetoed pairs. Decided accuracy — "
+        f"vetoed: {acc(ws, 'vetoed')} (same post-veto caveat), "
+        f"non-vetoed: {acc(ws, 'non_vetoed')}, all: "
+        f"{acc(ws, 'all')}.")
+    lines.append("")
+    lines.append("The feature stays **OFF** (§12 decision 6): this "
+                 "is the prescribed measurement for the owner's "
+                 "decision, not a shipped behaviour. Full records: "
+                 "`out/second_opinion_results.json` in the data dir.")
+    return lines
+
+
+# The post-gate diagnostic appendix is a static record of the
+# experiment run after round 2 (it changes no gate number); it lives
+# in the template so a regenerated report keeps it instead of
+# silently dropping it, exactly like the other disclosures.
+_DIAGNOSTIC_APPENDIX = """## Post-gate diagnostic experiment (NOT a fitting round)
+
+The two gate rounds above stand as the §3.4 measurement. Under the
+owner's latitude, one further **diagnostic experiment** was run to
+identify why EM collapsed in both rounds; it changes no gate number.
+
+**Diagnosis (reproduced data-free, now unit tests in
+`test_pathb.py`).** Vanilla Fellegi–Sunter EM with u-probabilities
+from *unconditional* random pairs is misspecified on a
+blocking-selected candidate pool: blocking conditions the pool's
+non-match distribution (a pair is present *because* it shares an
+identifier, an author key, title tokens, trigram or embedding
+neighbourhood), so the degenerate solution p_match = 1 — the free
+m-component absorbing the whole pool — beats the truth in
+likelihood. On a synthetic blocking-selected pool (2 fields, 2.3%
+matches in-pool), marginal init, informative init and seed init all
+collapse to p_match = 1.0 with identical mush weights; the same
+code recovers the truth exactly on an unblocked pool.
+
+**Anchored variant** (`pathb.py --estimator anchored`): fixed
+component = the pool's own per-field marginals (independence
+baseline); m for identifier/title/author seeded from deterministic
+high-precision pairs (identifier agree, or title high + author
+agree — rules, never labels) and anchored; EM free on the
+remaining fields and the prior. On the synthetic pool it separates
+(median match score 0.0 vs non-match −24.1). On the real fit pool:
+
+- EM converged without collapse: **p_match = 0.0233**, 9 iterations,
+  358,672 pairs.
+- Calibration (B-pairs, same split discipline) is **near-monotone**:
+  across the ten bins the empirical match rate rises 0.049 → 0.052 →
+  0.088 → 0.183 → 0.296 → 0.714 → 0.849 → 0.918 → 0.928, then the
+  final bin **dips to 0.923** — not strictly monotone. The top of
+  the range **plateaus at ≈0.93**, below the 0.99 the auto-link
+  gate needs, so the upper threshold is again None and the
+  experiment's gate-shaped numbers match the rounds': recall 1.0,
+  0 auto-links, B-open false-link 0.0.
+- Known artefacts, disclosed: anchoring identifier from seeds gives
+  identifier *disjoint* a positive weight (+5.80) — seed pairs
+  admitted on title+author often carry disjoint ISBNs, and the
+  pool-marginal u for disjoint is tiny. The anchor set should not
+  have included identifier. A second artefact comes from the same
+  anchor: title *missing* also carries a positive weight (+5.79) —
+  seed pairs admitted on identifier or author evidence often have
+  no comparable title on one side, while the pool-marginal rate of
+  the missing band is smaller still, so the anchored m stands
+  above it. Anchored fields' non-agree bands inherit the seed
+  rules' blind spots.
+
+**Conclusion.** The estimator was a real defect and is now
+understood and reproduced in tests; but even with a sound
+estimator, top-end pair precision plateaus ≈0.93 with this witness
+set — the binding constraint is top-end ambiguity (near-identical
+distinct works, Open Library label noise), not the fitting method.
+Propose-only is therefore the correct PR 4 outcome on the merits,
+not only on the fallback rule. A future round (owner's call) would
+start from: anchored EM without the identifier anchor, plus
+top-end features aimed at the 0.93 plateau."""
+
+
 def render_pathb_md(result: dict, evaluation: dict, data_dir: Path,
                     embed_record: dict | None) -> str:
     g = evaluation["gates"]
     th = result["thresholds"]
+    # Reference completion was introduced with round 2 and is now
+    # applied unconditionally by run_fitting (which records the
+    # flag); older result dicts fall back to the round label.
+    completion_applied = bool(result.get(
+        "reference_completion", result.get("round") != "round1"))
     lines = []
     lines.append("# PR 4 — Path B offline: fitted report")
     lines.append("")
@@ -1480,20 +1630,41 @@ def render_pathb_md(result: dict, evaluation: dict, data_dir: Path,
                  "split: B-pairs (40,000 labelled pairs) + the "
                  "deterministic fit half of B-mask (split by "
                  "sha256(case_id) parity), pooled at pair level. "
-                 f"Calibration pairs used: {th['calibration_pairs']}.")
+                 f"Calibration pairs used: {th['calibration_pairs']:,} "
+                 "— all non-vetoed (the round-2 calibration pool is "
+                 "filtered to non-vetoed pairs with true labels)."
+                 if result.get("round") == "round2" else
+                 "sha256(case_id) parity), pooled at pair level. "
+                 f"Calibration pairs used: {th['calibration_pairs']:,} "
+                 "— all non-vetoed (the calibration pool is filtered "
+                 "to non-vetoed pairs with true labels).")
     lines.append("- Gate metrics are reported on the **held-out eval "
                  "half** of B-mask and on **full B-open** (never "
                  "threshold-tuned). If eval-half auto-links < 1,000, "
                  "precision is reported on full B-mask with thresholds "
                  "frozen from the fit half — the gate table says which "
                  "source each number came from.")
+    if result.get("round") != "round1":
+        lines.append("- **Across-rounds disclosure**: the eval half "
+                     "is held out *within* each round — no threshold "
+                     "ever saw it — but it is **adaptive across "
+                     "rounds**: round 1's eval-half results "
+                     "(candidate recall 0.0457) were read and "
+                     "motivated round 2's model changes, reference "
+                     "completion above all. Round 2's eval-half "
+                     "numbers are therefore not measured on a "
+                     "pristine held-out set untouched by design "
+                     "decisions; read them as the second measurement "
+                     "of an iterated design, not as a final untouched "
+                     "test.")
     lines.append("- No threshold was picked by looking at eval-half "
                  "results. A failed round changes the MODEL (bands / "
                  "weights / features), never the eval protocol. Max "
                  "two fitting rounds (§3.4 pre-written fallback).")
     lines.append("- **Reference construction**: B-mask / B-enzh were "
-                 "sampled from the full catalogue (only 232/5,000 "
-                 "B-mask true works sit in the Postgres slice), so a "
+                 "sampled from the full catalogue (only 232 of "
+                 "5,000 B-mask cases — 189 distinct true works — "
+                 "have their true work in the Postgres slice), so a "
                  "slice-only reference makes the recall gate "
                  "unreachable by construction and contradicts the "
                  "suites' contract (BASELINES.md: B-mask = 'answer "
@@ -1540,8 +1711,24 @@ def render_pathb_md(result: dict, evaluation: dict, data_dir: Path,
     for label, key in rows:
         item = g[key]
         extra = f" on {item['n_links']} links" if "n_links" in item else ""
+        measured = f"{_fmt(item['value'])}{extra}"
+        # Conditioning / vacuity annotations, emitted from the
+        # values themselves: the recall PASS is conditioned on
+        # reference completion, and a B-open PASS is vacuous when
+        # no upper threshold exists (nothing can auto-link).
+        if key == "candidate_recall" and completion_applied:
+            measured += (" — **conditioned**: measured after "
+                         "label-based reference completion, so each "
+                         "case's answer is present in the reference "
+                         "by construction (near-tautological as an "
+                         "end-to-end recall figure; it certifies "
+                         "blocking given presence)")
+        if key == "bopen_false_link" and th.get("upper") is None:
+            measured += (" — **vacuous**: the upper threshold is "
+                         "None, so nothing can auto-link and the "
+                         "false-link rate is 0 by construction")
         lines.append(f"| {label} | {_fmt(item['gate'], 2)} | "
-                     f"{_fmt(item['value'])}{extra} | {item['source']} | "
+                     f"{measured} | {item['source']} | "
                      f"{'PASS' if item['pass'] else 'FAIL'} |")
     lines.append("")
     verdict = ("ALL GATES PASS" if g["all_pass"] else
@@ -1550,6 +1737,26 @@ def render_pathb_md(result: dict, evaluation: dict, data_dir: Path,
                "every link), with the numbers above as the record.")
     lines.append(f"**Verdict: {verdict}**")
     lines.append("")
+    if th.get("upper") is None:
+        lines.append("How to read this table: the two PASSes carry "
+                     "their conditions with them. The recall PASS is "
+                     "conditioned on reference completion (Protocol, "
+                     "above): it shows blocking finds the answer "
+                     "*when the answer is in the reference*, not that "
+                     "Path B recalls 100% against the raw slice. The "
+                     "B-open PASS is vacuous in the propose-only "
+                     "outcome: with no upper threshold there are no "
+                     "auto-links at all, so a false-link rate of 0 "
+                     "certifies nothing about discrimination — the "
+                     "same fact appears from the other side as the "
+                     "band-share FAIL (with the upper threshold None "
+                     "and the lower threshold at the observed score "
+                     "floor, effectively every scored pair waits in "
+                     "the band; there is no operative auto-link "
+                     "band). The binding results are the two FAILs: "
+                     "no threshold reaches 0.99 precision, so nothing "
+                     "may auto-link.")
+        lines.append("")
     lines.append("## Fitted weights (Fellegi–Sunter, log2 m/u)")
     lines.append("")
     lines.append(f"EM: match prior p = {_fmt(result['em']['p_match'])}, "
@@ -1595,6 +1802,14 @@ def render_pathb_md(result: dict, evaluation: dict, data_dir: Path,
     lines.append("")
     lines.append("## Suite results")
     lines.append("")
+    if completion_applied:
+        lines.append("Recall figures below carry the gate table's "
+                     "condition with them: all are measured after "
+                     "reference completion (each case's answer "
+                     "present in the reference by construction), and "
+                     "the eval half is the adaptive-across-rounds "
+                     "split disclosed in the Protocol.")
+        lines.append("")
     for label, key in (("B-mask eval half", "eval_half"),
                        ("B-mask full (frozen thresholds)", "full_bmask"),
                        ("B-open (answer absent)", "b_open"),
@@ -1669,8 +1884,7 @@ def render_pathb_md(result: dict, evaluation: dict, data_dir: Path,
     lines.append("")
     lines.append("## Second opinion (§12 decision 6 — measurement only)")
     lines.append("")
-    lines.append("PENDING — filled in after second_opinion.py runs; the "
-                 "feature stays OFF regardless of the numbers.")
+    lines.extend(_second_opinion_lines(result, data_dir))
     lines.append("")
     lines.append("## Fitting rounds")
     lines.append("")
@@ -1697,7 +1911,26 @@ def render_pathb_md(result: dict, evaluation: dict, data_dir: Path,
                  "requires); the cluster is scratch either way.")
     lines.append("- The v3 分册 position is untouched: VOLUME_RE is "
                  "imported as-is and part extraction never widens it.")
+    if result.get("round") == "round2":
+        # Recorded observation from the round-2 run and its post-gate
+        # diagnostic re-run; kept in the template so regeneration
+        # does not silently drop it. (Item 7 of Lily's round 1 —
+        # the missing KNN tie-break — is a plausible mechanism for
+        # a future run; this recorded note is history and is not
+        # rewritten.)
+        lines.append("- Observed nondeterminism, recorded and not "
+                     "chased: the round-2 run's calibration pool held "
+                     "69,891 pairs; the post-gate diagnostic run over "
+                     "the same inputs recorded 69,895 — a 4-pair "
+                     "difference between runs with no identified "
+                     "cause. No gate outcome depends on it (both runs "
+                     "produced upper threshold None and identical "
+                     "gate verdicts); it is documented here as an "
+                     "observation for whoever runs the next round.")
     lines.append("")
+    if result.get("round") == "round2":
+        lines.extend(_DIAGNOSTIC_APPENDIX.splitlines())
+        lines.append("")
     return "\n".join(lines)
 
 
