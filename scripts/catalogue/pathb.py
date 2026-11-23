@@ -599,7 +599,7 @@ def pg_trgm_neighbours(conn, cases: list, editions: list,
             CROSS JOIN LATERAL (
                 SELECT key, norm FROM pathb_ed_titles e
                 WHERE e.norm %% c.norm
-                ORDER BY e.norm <-> c.norm
+                ORDER BY e.norm <-> c.norm, e.key
                 LIMIT %s
             ) e
         """, (per_case,))
@@ -706,8 +706,6 @@ def embed_case_texts(data_dir: Path, cases: list) -> dict:
     """Embed case recipe texts (title + author names), checkpointed
     per batch under out/case_embed_ckpt/. Returns {case_key: vector}
     or {} when the Workers AI call is unavailable."""
-    import embed_works
-
     ckpt_dir = data_dir / "out" / "case_embed_ckpt"
     ckpt_dir.mkdir(parents=True, exist_ok=True)
     out_path = data_dir / "out" / "case_embeddings.parquet"
@@ -720,6 +718,13 @@ def embed_case_texts(data_dir: Path, cases: list) -> dict:
     pending = [c for c in cases if c["key"] not in done]
     if pending:
         try:
+            # The import lives inside the try: on a machine without
+            # the surrogate path embed_works cannot be imported at
+            # all, and that must degrade to {} exactly like a failed
+            # Workers AI call (the docstring's promise), not crash
+            # run_fitting.
+            import embed_works
+
             embed_works.verify_token()
             embed_works.assert_model_identity()
         except Exception as err:  # noqa: BLE001 - ANN off, disclosed
