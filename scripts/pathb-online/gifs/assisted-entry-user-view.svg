@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="440" viewBox="0 0 720 440" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect x="10" y="10" width="700" height="420" rx="12" fill="#14181f" stroke="#3a4356" stroke-width="1.5"/>
+  <text x="34" y="52" font-size="21" font-weight="bold" fill="#e8ecf3">Add a book — assisted entry</text>
+  <text x="34" y="80" font-size="12.5" fill="#aeb8c8">ISBN left blank (the merchant did not type it). Title: Effective Java · Author: Joshua Bloch</text>
+
+  <rect x="34" y="100" width="652" height="212" rx="8" fill="#1d232e" stroke="#3a4356"/>
+  <text x="52" y="128" font-size="15" font-weight="bold" fill="#e8ecf3">Is it one of these?</text>
+  <text x="52" y="150" font-size="11.5" fill="#8b96a9">Ranked candidates in one round trip (SuggestIdentityCandidates)</text>
+
+  <circle cx="62" cy="182" r="7" fill="none" stroke="#7cc4ff" stroke-width="2"/>
+  <text x="80" y="187" font-size="13.5" fill="#c6cedd">None of these — a new / separate work</text>
+
+  <circle cx="62" cy="218" r="7" fill="#7cc4ff"/>
+  <text x="80" y="223" font-size="13.5" fill="#e8ecf3"><tspan font-weight="bold">Effective Java</tspan><tspan fill="#aeb8c8"> · Joshua Bloch · ISBN 9780134685991 · score 18.00</tspan></text>
+  <text x="80" y="245" font-size="12" fill="#c6cedd">title high · author agree · year exact · publisher agree · language same · pages exact</text>
+
+  <circle cx="62" cy="276" r="7" fill="none" stroke="#5a6577" stroke-width="2"/>
+  <text x="80" y="281" font-size="13.5" fill="#8b96a9">Effective Java — Study Guide · cannot be proposed (work veto: companion_vs_parent)</text>
+
+  <rect x="34" y="328" width="652" height="52" rx="8" fill="#1d232e" stroke="#3a4356"/>
+  <text x="52" y="350" font-size="12.5" fill="#c6cedd">Picking a candidate recovers its ISBN into the listing's canonical facet only.</text>
+  <text x="52" y="370" font-size="12.5" fill="#c6cedd">The stored ISBN and the upsert key stay exactly as typed (blank).</text>
+
+  <text x="34" y="412" font-size="11" fill="#8b96a9">Fixture as in review-band-user-view.svg; form layout follows AddBookForm.tsx.</text>
+</svg>
