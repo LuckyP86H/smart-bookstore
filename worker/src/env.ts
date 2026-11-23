@@ -40,6 +40,12 @@ export interface Env {
   // never hardcoded). worker/src/ai/embeddings.ts throws when unset.
   EMBEDDING_MODEL?: string;
 
+  // Optional plain setting: Path B online serving feature flag
+  // (PR 5). Ships DARK: unset or anything but "true" disables Path B
+  // serving (candidates, review band, assertions) — enabling is a
+  // deliberate operator action, never a default.
+  PATHB_ONLINE_ENABLED?: string;
+
   // Secrets (Cloudflare dashboard → Settings → Variables and Secrets). Never commit these.
   DB_PASSWORD: string;
   OLLAMA_API_KEY: string;

@@ -76,6 +76,13 @@ export interface ServeConnectOptions {
    * Books). Tests inject a stub; production uses the global fetch.
    */
   fetchFn?: typeof fetch;
+  /**
+   * P4 PR 5 Path B online: feature flag (env PATHB_ONLINE_ENABLED).
+   * Ships dark — handleConnectRequest passes the env value; tests may
+   * inject. When false/absent the merchant service still wires the
+   * begin runner but reports Path B disabled.
+   */
+  pathbEnabled?: boolean;
 }
 
 /** The begin used when no transaction runner was wired: always fails. */
@@ -117,6 +124,10 @@ export async function serveConnectRequest(
           : undefined,
       fetchFn: options.fetchFn,
       lookupBookInfo: options.bookInfoLookup,
+      pathb: {
+        begin: options.begin ?? unavailableBegin,
+        enabled: options.pathbEnabled ?? false,
+      },
     }),
   );
   router.service(
@@ -165,6 +176,7 @@ export async function handleConnectRequest(
       begin: db.begin,
       pathA: { lookupEdition: sharedOpenLibraryLookup },
       bookInfoLookup: sharedOpenLibraryBookInfoLookup,
+      pathbEnabled: env.PATHB_ONLINE_ENABLED === "true",
     });
   } finally {
     await db.close().catch(() => undefined);

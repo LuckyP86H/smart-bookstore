@@ -908,8 +908,9 @@ export async function assertIdentity(
       );
     }
   });
-  if (summary === null) throw new Error("assertIdentity: no summary");
-  return { ...summary, assertionId };
+  const result: DerivationSummary | null = summary;
+  if (result === null) throw new Error("assertIdentity: no summary");
+  return { ...result, assertionId };
 }
 
 /** The review band: proposed evidence, best score first, with bands. */

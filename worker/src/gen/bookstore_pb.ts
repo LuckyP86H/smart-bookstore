@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file bookstore.proto.
  */
 export const file_bookstore: GenFile = /*@__PURE__*/
-  fileDesc("Cg9ib29rc3RvcmUucHJvdG8SDGJvb2tzdG9yZS52MSKZAwoEQm9vaxIKCgJpZBgBIAEoAxIQCghzdG9yZV9pZBgCIAEoAxIMCgRpc2JuGAMgASgJEg0KBXRpdGxlGAQgASgJEg4KBmF1dGhvchgFIAEoCRIiCgVnZW5yZRgGIAEoDjITLmJvb2tzdG9yZS52MS5HZW5yZRIRCglwdWJsaXNoZXIYByABKAkSGAoQcHVibGljYXRpb25feWVhchgIIAEoBRISCgpwYWdlX2NvdW50GAkgASgFEhAKCGxhbmd1YWdlGAogASgJEhcKD2NvdmVyX2ltYWdlX3VybBgLIAEoCRITCgtkZXNjcmlwdGlvbhgMIAEoCRINCgVwcmljZRgNIAEoARIWCg5zdG9ja19xdWFudGl0eRgOIAEoBRISCgp0b3RhbF9zb2xkGA8gASgFEhYKDmF2ZXJhZ2VfcmF0aW5nGBAgASgBEhIKCmNyZWF0ZWRfYXQYESABKAkSEgoKc3RvcmVfbmFtZRgSIAEoCRIUCgxpc19zeW50aGV0aWMYEyABKAgSEAoIaGFzX3dvcmsYFCABKAgiigEKBlJldmlldxIKCgJpZBgBIAEoAxIPCgdib29rX2lkGAIgASgDEhMKC2N1c3RvbWVyX2lkGAMgASgDEhUKDWN1c3RvbWVyX25hbWUYBCABKAkSDgoGcmF0aW5nGAUgASgFEhMKC3Jldmlld190ZXh0GAYgASgJEhIKCmNyZWF0ZWRfYXQYByABKAkipgEKBFNhbGUSCgoCaWQYASABKAMSDwoHYm9va19pZBgCIAEoAxISCgpib29rX3RpdGxlGAMgASgJEhMKC2N1c3RvbWVyX2lkGAQgASgDEhUKDWN1c3RvbWVyX25hbWUYBSABKAkSEAoIcXVhbnRpdHkYBiABKAUSGQoRcHJpY2VfYXRfcHVyY2hhc2UYByABKAESFAoMcHVyY2hhc2VkX2F0GAggASgJIokCCg5BZGRCb29rUmVxdWVzdBIMCgRpc2JuGAEgASgJEg0KBXRpdGxlGAIgASgJEg4KBmF1dGhvchgDIAEoCRIiCgVnZW5yZRgEIAEoDjITLmJvb2tzdG9yZS52MS5HZW5yZRIRCglwdWJsaXNoZXIYBSABKAkSGAoQcHVibGljYXRpb25feWVhchgGIAEoBRISCgpwYWdlX2NvdW50GAcgASgFEhAKCGxhbmd1YWdlGAggASgJEhcKD2NvdmVyX2ltYWdlX3VybBgJIAEoCRITCgtkZXNjcmlwdGlvbhgKIAEoCRINCgVwcmljZRgLIAEoARIWCg5zdG9ja19xdWFudGl0eRgMIAEoBSIzCg9BZGRCb29rUmVzcG9uc2USIAoEYm9vaxgBIAEoCzISLmJvb2tzdG9yZS52MS5Cb29rIiQKEVJlbW92ZUJvb2tSZXF1ZXN0Eg8KB2Jvb2tfaWQYASABKAMiJQoSUmVtb3ZlQm9va1Jlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkiPgoSVXBkYXRlU3RvY2tSZXF1ZXN0Eg8KB2Jvb2tfaWQYASABKAMSFwoPcXVhbnRpdHlfdG9fYWRkGAIgASgFIjcKE1VwZGF0ZVN0b2NrUmVzcG9uc2USIAoEYm9vaxgBIAEoCzISLmJvb2tzdG9yZS52MS5Cb29rIjMKF0dldE1lcmNoYW50Qm9va3NSZXF1ZXN0EhgKEGluY2x1ZGVfc29sZF9vdXQYASABKAgiPQoYR2V0TWVyY2hhbnRCb29rc1Jlc3BvbnNlEiEKBWJvb2tzGAEgAygLMhIuYm9va3N0b3JlLnYxLkJvb2siOwoTR2V0U29sZEJvb2tzUmVxdWVzdBISCgpzdGFydF9kYXRlGAEgASgJEhAKCGVuZF9kYXRlGAIgASgJIjkKFEdldFNvbGRCb29rc1Jlc3BvbnNlEiEKBXNhbGVzGAEgAygLMhIuYm9va3N0b3JlLnYxLlNhbGUiLAoXR2V0TG93U3RvY2tCb29rc1JlcXVlc3QSEQoJdGhyZXNob2xkGAEgASgFIj0KGEdldExvd1N0b2NrQm9va3NSZXNwb25zZRIhCgVib29rcxgBIAMoCzISLmJvb2tzdG9yZS52MS5Cb29rIuYBChhHZXRBdmFpbGFibGVCb29rc1JlcXVlc3QSFAoMc2VhcmNoX3F1ZXJ5GAEgASgJEikKDGdlbnJlX2ZpbHRlchgCIAEoDjITLmJvb2tzdG9yZS52MS5HZW5yZRIVCg1hdXRob3JfZmlsdGVyGAMgASgJEhEKCW1pbl9wcmljZRgEIAEoARIRCgltYXhfcHJpY2UYBSABKAESKwoKc29ydF9vcmRlchgGIAEoDjIXLmJvb2tzdG9yZS52MS5Tb3J0T3JkZXISDAoEcGFnZRgHIAEoBRIRCglwYWdlX3NpemUYCCABKAUidAoZR2V0QXZhaWxhYmxlQm9va3NSZXNwb25zZRIhCgVib29rcxgBIAMoCzISLmJvb2tzdG9yZS52MS5Cb29rEhMKC3RvdGFsX2NvdW50GAIgASgFEgwKBHBhZ2UYAyABKAUSEQoJcGFnZV9zaXplGAQgASgFIigKFUdldEJvb2tEZXRhaWxzUmVxdWVzdBIPCgdib29rX2lkGAEgASgDIjoKFkdldEJvb2tEZXRhaWxzUmVzcG9uc2USIAoEYm9vaxgBIAEoCzISLmJvb2tzdG9yZS52MS5Cb29rIjgKE1B1cmNoYXNlQm9va1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAxIQCghxdWFudGl0eRgCIAEoBSJJChRQdXJjaGFzZUJvb2tSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJEiAKBHNhbGUYAiABKAsyEi5ib29rc3RvcmUudjEuU2FsZSItCghDYXJ0SXRlbRIPCgdib29rX2lkGAEgASgDEhAKCHF1YW50aXR5GAIgASgFIjwKE0NoZWNrb3V0Q2FydFJlcXVlc3QSJQoFaXRlbXMYASADKAsyFi5ib29rc3RvcmUudjEuQ2FydEl0ZW0iSgoUQ2hlY2tvdXRDYXJ0UmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCRIhCgVzYWxlcxgCIAMoCzISLmJvb2tzdG9yZS52MS5TYWxlIkgKEEFkZFJldmlld1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAxIOCgZyYXRpbmcYAiABKAUSEwoLcmV2aWV3X3RleHQYAyABKAkiOQoRQWRkUmV2aWV3UmVzcG9uc2USJAoGcmV2aWV3GAEgASgLMhQuYm9va3N0b3JlLnYxLlJldmlldyIoChVHZXRCb29rUmV2aWV3c1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAyI/ChZHZXRCb29rUmV2aWV3c1Jlc3BvbnNlEiUKB3Jldmlld3MYASADKAsyFC5ib29rc3RvcmUudjEuUmV2aWV3IhsKGUdldFB1cmNoYXNlSGlzdG9yeVJlcXVlc3QiQwoaR2V0UHVyY2hhc2VIaXN0b3J5UmVzcG9uc2USJQoJcHVyY2hhc2VzGAEgAygLMhIuYm9va3N0b3JlLnYxLlNhbGUiMgoOR2V0V29ya1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAxIPCgd3b3JrX2lkGAIgASgDItABCglXb3JrT2ZmZXISEgoKbGlzdGluZ19pZBgBIAEoAxIQCghzdG9yZV9pZBgCIAEoAxISCgpzdG9yZV9uYW1lGAMgASgJEgwKBGlzYm4YBCABKAkSDQoFcHJpY2UYBSABKAESFgoOc3RvY2tfcXVhbnRpdHkYBiABKAUSFgoOYXZlcmFnZV9yYXRpbmcYByABKAESEgoKdG90YWxfc29sZBgIIAEoBRISCgplZGl0aW9uX2lkGAkgASgDEhQKDGlzX3N5bnRoZXRpYxgKIAEoCCKPAQoLV29ya0VkaXRpb24SEgoKZWRpdGlvbl9pZBgBIAEoAxINCgV0aXRsZRgCIAEoCRIRCglwdWJsaXNoZXIYAyABKAkSFAoMcHVibGlzaF95ZWFyGAQgASgFEhAKCGxhbmd1YWdlGAUgASgJEhIKCnBhZ2VfY291bnQYBiABKAUSDgoGaXNibjEzGAcgASgJIoQBCgpXb3JrUmV2aWV3EiQKBnJldmlldxgBIAEoCzIULmJvb2tzdG9yZS52MS5SZXZpZXcSEgoKbGlzdGluZ19pZBgCIAEoAxISCgpzdG9yZV9uYW1lGAMgASgJEhIKCmVkaXRpb25faWQYBCABKAMSFAoMaXNfc3ludGhldGljGAUgASgIIqMDCg9HZXRXb3JrUmVzcG9uc2USDwoHd29ya19pZBgBIAEoAxITCgt3b3JrX3JlZl9pZBgCIAEoAxIVCg1sb2NhbF93b3JrX2lkGAMgASgDEg0KBXRpdGxlGAQgASgJEhYKDmF1dGhvcl9kaXNwbGF5GAUgASgJEhIKCmNhdGVnb3JpZXMYBiADKAkSEgoKc3VtbWFyeV9lbhgHIAEoCRISCgpzdW1tYXJ5X3poGAggASgJEicKBm9mZmVycxgJIAMoCzIXLmJvb2tzdG9yZS52MS5Xb3JrT2ZmZXISKwoIZWRpdGlvbnMYCiADKAsyGS5ib29rc3RvcmUudjEuV29ya0VkaXRpb24SKQoHcmV2aWV3cxgLIAMoCzIYLmJvb2tzdG9yZS52MS5Xb3JrUmV2aWV3EhQKDHJldmlld19jb3VudBgMIAEoBRITCgttZWFuX3JhdGluZxgNIAEoARIRCgltaW5fcHJpY2UYDiABKAESEQoJbWF4X3ByaWNlGA8gASgBEh4KFmhhc19zeW50aGV0aWNfbGlzdGluZ3MYECABKAgiJwoXTG9va3VwQm9va0J5SVNCTlJlcXVlc3QSDAoEaXNibhgBIAEoCSKZAgoYTG9va3VwQm9va0J5SVNCTlJlc3BvbnNlEg0KBXRpdGxlGAEgASgJEg4KBmF1dGhvchgCIAEoCRIRCglwdWJsaXNoZXIYAyABKAkSGAoQcHVibGljYXRpb25feWVhchgEIAEoBRISCgpwYWdlX2NvdW50GAUgASgFEhMKC2Rlc2NyaXB0aW9uGAYgASgJEhcKD2NvdmVyX2ltYWdlX3VybBgHIAEoCRISCgpjYXRlZ29yaWVzGAggAygJEg4KBnNvdXJjZRgJIAEoCRITCgthdHRyaWJ1dGlvbhgKIAEoCRIdChVkZXNjcmlwdGlvbl90cmFuc2llbnQYCyABKAgSFwoPY292ZXJfdHJhbnNpZW50GAwgASgIKvYBCgVHZW5yZRIVChFHRU5SRV9VTlNQRUNJRklFRBAAEgsKB0ZJQ1RJT04QARIPCgtOT05fRklDVElPThACEgsKB1NDSUVOQ0UQAxILCgdISVNUT1JZEAQSDQoJQklPR1JBUEhZEAUSCwoHTVlTVEVSWRAGEgsKB1JPTUFOQ0UQBxILCgdGQU5UQVNZEAgSEwoPU0NJRU5DRV9GSUNUSU9OEAkSDAoIVEhSSUxMRVIQChIKCgZIT1JST1IQCxINCglTRUxGX0hFTFAQDBIMCghCVVNJTkVTUxANEg4KClRFQ0hOT0xPR1kQDhIMCghDSElMRFJFThAPKpEBCglTb3J0T3JkZXISGgoWU09SVF9PUkRFUl9VTlNQRUNJRklFRBAAEg0KCVBSSUNFX0FTQxABEg4KClBSSUNFX0RFU0MQAhINCglUSVRMRV9BU0MQAxIOCgpUSVRMRV9ERVNDEAQSDwoLUkFUSU5HX0RFU0MQBRIZChVQVUJMSUNBVElPTl9ZRUFSX0RFU0MQBjL+BAoPTWVyY2hhbnRTZXJ2aWNlEkYKB0FkZEJvb2sSHC5ib29rc3RvcmUudjEuQWRkQm9va1JlcXVlc3QaHS5ib29rc3RvcmUudjEuQWRkQm9va1Jlc3BvbnNlEk8KClJlbW92ZUJvb2sSHy5ib29rc3RvcmUudjEuUmVtb3ZlQm9va1JlcXVlc3QaIC5ib29rc3RvcmUudjEuUmVtb3ZlQm9va1Jlc3BvbnNlElIKC1VwZGF0ZVN0b2NrEiAuYm9va3N0b3JlLnYxLlVwZGF0ZVN0b2NrUmVxdWVzdBohLmJvb2tzdG9yZS52MS5VcGRhdGVTdG9ja1Jlc3BvbnNlEmEKEEdldE1lcmNoYW50Qm9va3MSJS5ib29rc3RvcmUudjEuR2V0TWVyY2hhbnRCb29rc1JlcXVlc3QaJi5ib29rc3RvcmUudjEuR2V0TWVyY2hhbnRCb29rc1Jlc3BvbnNlElUKDEdldFNvbGRCb29rcxIhLmJvb2tzdG9yZS52MS5HZXRTb2xkQm9va3NSZXF1ZXN0GiIuYm9va3N0b3JlLnYxLkdldFNvbGRCb29rc1Jlc3BvbnNlEmEKEEdldExvd1N0b2NrQm9va3MSJS5ib29rc3RvcmUudjEuR2V0TG93U3RvY2tCb29rc1JlcXVlc3QaJi5ib29rc3RvcmUudjEuR2V0TG93U3RvY2tCb29rc1Jlc3BvbnNlEmEKEExvb2t1cEJvb2tCeUlTQk4SJS5ib29rc3RvcmUudjEuTG9va3VwQm9va0J5SVNCTlJlcXVlc3QaJi5ib29rc3RvcmUudjEuTG9va3VwQm9va0J5SVNCTlJlc3BvbnNlMt4FCg9DdXN0b21lclNlcnZpY2USZAoRR2V0QXZhaWxhYmxlQm9va3MSJi5ib29rc3RvcmUudjEuR2V0QXZhaWxhYmxlQm9va3NSZXF1ZXN0GicuYm9va3N0b3JlLnYxLkdldEF2YWlsYWJsZUJvb2tzUmVzcG9uc2USWwoOR2V0Qm9va0RldGFpbHMSIy5ib29rc3RvcmUudjEuR2V0Qm9va0RldGFpbHNSZXF1ZXN0GiQuYm9va3N0b3JlLnYxLkdldEJvb2tEZXRhaWxzUmVzcG9uc2USVQoMUHVyY2hhc2VCb29rEiEuYm9va3N0b3JlLnYxLlB1cmNoYXNlQm9va1JlcXVlc3QaIi5ib29rc3RvcmUudjEuUHVyY2hhc2VCb29rUmVzcG9uc2USVQoMQ2hlY2tvdXRDYXJ0EiEuYm9va3N0b3JlLnYxLkNoZWNrb3V0Q2FydFJlcXVlc3QaIi5ib29rc3RvcmUudjEuQ2hlY2tvdXRDYXJ0UmVzcG9uc2USTAoJQWRkUmV2aWV3Eh4uYm9va3N0b3JlLnYxLkFkZFJldmlld1JlcXVlc3QaHy5ib29rc3RvcmUudjEuQWRkUmV2aWV3UmVzcG9uc2USWwoOR2V0Qm9va1Jldmlld3MSIy5ib29rc3RvcmUudjEuR2V0Qm9va1Jldmlld3NSZXF1ZXN0GiQuYm9va3N0b3JlLnYxLkdldEJvb2tSZXZpZXdzUmVzcG9uc2USZwoSR2V0UHVyY2hhc2VIaXN0b3J5EicuYm9va3N0b3JlLnYxLkdldFB1cmNoYXNlSGlzdG9yeVJlcXVlc3QaKC5ib29rc3RvcmUudjEuR2V0UHVyY2hhc2VIaXN0b3J5UmVzcG9uc2USRgoHR2V0V29yaxIcLmJvb2tzdG9yZS52MS5HZXRXb3JrUmVxdWVzdBodLmJvb2tzdG9yZS52MS5HZXRXb3JrUmVzcG9uc2VCNlo0Z2l0aHViLmNvbS9MdWNreVA4Nkgvc21hcnQtYm9va3N0b3JlL2dlbjtib29rc3RvcmV2MWIGcHJvdG8z");
+  fileDesc("Cg9ib29rc3RvcmUucHJvdG8SDGJvb2tzdG9yZS52MSKZAwoEQm9vaxIKCgJpZBgBIAEoAxIQCghzdG9yZV9pZBgCIAEoAxIMCgRpc2JuGAMgASgJEg0KBXRpdGxlGAQgASgJEg4KBmF1dGhvchgFIAEoCRIiCgVnZW5yZRgGIAEoDjITLmJvb2tzdG9yZS52MS5HZW5yZRIRCglwdWJsaXNoZXIYByABKAkSGAoQcHVibGljYXRpb25feWVhchgIIAEoBRISCgpwYWdlX2NvdW50GAkgASgFEhAKCGxhbmd1YWdlGAogASgJEhcKD2NvdmVyX2ltYWdlX3VybBgLIAEoCRITCgtkZXNjcmlwdGlvbhgMIAEoCRINCgVwcmljZRgNIAEoARIWCg5zdG9ja19xdWFudGl0eRgOIAEoBRISCgp0b3RhbF9zb2xkGA8gASgFEhYKDmF2ZXJhZ2VfcmF0aW5nGBAgASgBEhIKCmNyZWF0ZWRfYXQYESABKAkSEgoKc3RvcmVfbmFtZRgSIAEoCRIUCgxpc19zeW50aGV0aWMYEyABKAgSEAoIaGFzX3dvcmsYFCABKAgiigEKBlJldmlldxIKCgJpZBgBIAEoAxIPCgdib29rX2lkGAIgASgDEhMKC2N1c3RvbWVyX2lkGAMgASgDEhUKDWN1c3RvbWVyX25hbWUYBCABKAkSDgoGcmF0aW5nGAUgASgFEhMKC3Jldmlld190ZXh0GAYgASgJEhIKCmNyZWF0ZWRfYXQYByABKAkipgEKBFNhbGUSCgoCaWQYASABKAMSDwoHYm9va19pZBgCIAEoAxISCgpib29rX3RpdGxlGAMgASgJEhMKC2N1c3RvbWVyX2lkGAQgASgDEhUKDWN1c3RvbWVyX25hbWUYBSABKAkSEAoIcXVhbnRpdHkYBiABKAUSGQoRcHJpY2VfYXRfcHVyY2hhc2UYByABKAESFAoMcHVyY2hhc2VkX2F0GAggASgJIokCCg5BZGRCb29rUmVxdWVzdBIMCgRpc2JuGAEgASgJEg0KBXRpdGxlGAIgASgJEg4KBmF1dGhvchgDIAEoCRIiCgVnZW5yZRgEIAEoDjITLmJvb2tzdG9yZS52MS5HZW5yZRIRCglwdWJsaXNoZXIYBSABKAkSGAoQcHVibGljYXRpb25feWVhchgGIAEoBRISCgpwYWdlX2NvdW50GAcgASgFEhAKCGxhbmd1YWdlGAggASgJEhcKD2NvdmVyX2ltYWdlX3VybBgJIAEoCRITCgtkZXNjcmlwdGlvbhgKIAEoCRINCgVwcmljZRgLIAEoARIWCg5zdG9ja19xdWFudGl0eRgMIAEoBSIzCg9BZGRCb29rUmVzcG9uc2USIAoEYm9vaxgBIAEoCzISLmJvb2tzdG9yZS52MS5Cb29rIiQKEVJlbW92ZUJvb2tSZXF1ZXN0Eg8KB2Jvb2tfaWQYASABKAMiJQoSUmVtb3ZlQm9va1Jlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkiPgoSVXBkYXRlU3RvY2tSZXF1ZXN0Eg8KB2Jvb2tfaWQYASABKAMSFwoPcXVhbnRpdHlfdG9fYWRkGAIgASgFIjcKE1VwZGF0ZVN0b2NrUmVzcG9uc2USIAoEYm9vaxgBIAEoCzISLmJvb2tzdG9yZS52MS5Cb29rIjMKF0dldE1lcmNoYW50Qm9va3NSZXF1ZXN0EhgKEGluY2x1ZGVfc29sZF9vdXQYASABKAgiPQoYR2V0TWVyY2hhbnRCb29rc1Jlc3BvbnNlEiEKBWJvb2tzGAEgAygLMhIuYm9va3N0b3JlLnYxLkJvb2siOwoTR2V0U29sZEJvb2tzUmVxdWVzdBISCgpzdGFydF9kYXRlGAEgASgJEhAKCGVuZF9kYXRlGAIgASgJIjkKFEdldFNvbGRCb29rc1Jlc3BvbnNlEiEKBXNhbGVzGAEgAygLMhIuYm9va3N0b3JlLnYxLlNhbGUiLAoXR2V0TG93U3RvY2tCb29rc1JlcXVlc3QSEQoJdGhyZXNob2xkGAEgASgFIj0KGEdldExvd1N0b2NrQm9va3NSZXNwb25zZRIhCgVib29rcxgBIAMoCzISLmJvb2tzdG9yZS52MS5Cb29rIuYBChhHZXRBdmFpbGFibGVCb29rc1JlcXVlc3QSFAoMc2VhcmNoX3F1ZXJ5GAEgASgJEikKDGdlbnJlX2ZpbHRlchgCIAEoDjITLmJvb2tzdG9yZS52MS5HZW5yZRIVCg1hdXRob3JfZmlsdGVyGAMgASgJEhEKCW1pbl9wcmljZRgEIAEoARIRCgltYXhfcHJpY2UYBSABKAESKwoKc29ydF9vcmRlchgGIAEoDjIXLmJvb2tzdG9yZS52MS5Tb3J0T3JkZXISDAoEcGFnZRgHIAEoBRIRCglwYWdlX3NpemUYCCABKAUidAoZR2V0QXZhaWxhYmxlQm9va3NSZXNwb25zZRIhCgVib29rcxgBIAMoCzISLmJvb2tzdG9yZS52MS5Cb29rEhMKC3RvdGFsX2NvdW50GAIgASgFEgwKBHBhZ2UYAyABKAUSEQoJcGFnZV9zaXplGAQgASgFIigKFUdldEJvb2tEZXRhaWxzUmVxdWVzdBIPCgdib29rX2lkGAEgASgDIjoKFkdldEJvb2tEZXRhaWxzUmVzcG9uc2USIAoEYm9vaxgBIAEoCzISLmJvb2tzdG9yZS52MS5Cb29rIjgKE1B1cmNoYXNlQm9va1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAxIQCghxdWFudGl0eRgCIAEoBSJJChRQdXJjaGFzZUJvb2tSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJEiAKBHNhbGUYAiABKAsyEi5ib29rc3RvcmUudjEuU2FsZSItCghDYXJ0SXRlbRIPCgdib29rX2lkGAEgASgDEhAKCHF1YW50aXR5GAIgASgFIjwKE0NoZWNrb3V0Q2FydFJlcXVlc3QSJQoFaXRlbXMYASADKAsyFi5ib29rc3RvcmUudjEuQ2FydEl0ZW0iSgoUQ2hlY2tvdXRDYXJ0UmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCRIhCgVzYWxlcxgCIAMoCzISLmJvb2tzdG9yZS52MS5TYWxlIkgKEEFkZFJldmlld1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAxIOCgZyYXRpbmcYAiABKAUSEwoLcmV2aWV3X3RleHQYAyABKAkiOQoRQWRkUmV2aWV3UmVzcG9uc2USJAoGcmV2aWV3GAEgASgLMhQuYm9va3N0b3JlLnYxLlJldmlldyIoChVHZXRCb29rUmV2aWV3c1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAyI/ChZHZXRCb29rUmV2aWV3c1Jlc3BvbnNlEiUKB3Jldmlld3MYASADKAsyFC5ib29rc3RvcmUudjEuUmV2aWV3IhsKGUdldFB1cmNoYXNlSGlzdG9yeVJlcXVlc3QiQwoaR2V0UHVyY2hhc2VIaXN0b3J5UmVzcG9uc2USJQoJcHVyY2hhc2VzGAEgAygLMhIuYm9va3N0b3JlLnYxLlNhbGUiMgoOR2V0V29ya1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAxIPCgd3b3JrX2lkGAIgASgDItABCglXb3JrT2ZmZXISEgoKbGlzdGluZ19pZBgBIAEoAxIQCghzdG9yZV9pZBgCIAEoAxISCgpzdG9yZV9uYW1lGAMgASgJEgwKBGlzYm4YBCABKAkSDQoFcHJpY2UYBSABKAESFgoOc3RvY2tfcXVhbnRpdHkYBiABKAUSFgoOYXZlcmFnZV9yYXRpbmcYByABKAESEgoKdG90YWxfc29sZBgIIAEoBRISCgplZGl0aW9uX2lkGAkgASgDEhQKDGlzX3N5bnRoZXRpYxgKIAEoCCKPAQoLV29ya0VkaXRpb24SEgoKZWRpdGlvbl9pZBgBIAEoAxINCgV0aXRsZRgCIAEoCRIRCglwdWJsaXNoZXIYAyABKAkSFAoMcHVibGlzaF95ZWFyGAQgASgFEhAKCGxhbmd1YWdlGAUgASgJEhIKCnBhZ2VfY291bnQYBiABKAUSDgoGaXNibjEzGAcgASgJIoQBCgpXb3JrUmV2aWV3EiQKBnJldmlldxgBIAEoCzIULmJvb2tzdG9yZS52MS5SZXZpZXcSEgoKbGlzdGluZ19pZBgCIAEoAxISCgpzdG9yZV9uYW1lGAMgASgJEhIKCmVkaXRpb25faWQYBCABKAMSFAoMaXNfc3ludGhldGljGAUgASgIIqMDCg9HZXRXb3JrUmVzcG9uc2USDwoHd29ya19pZBgBIAEoAxITCgt3b3JrX3JlZl9pZBgCIAEoAxIVCg1sb2NhbF93b3JrX2lkGAMgASgDEg0KBXRpdGxlGAQgASgJEhYKDmF1dGhvcl9kaXNwbGF5GAUgASgJEhIKCmNhdGVnb3JpZXMYBiADKAkSEgoKc3VtbWFyeV9lbhgHIAEoCRISCgpzdW1tYXJ5X3poGAggASgJEicKBm9mZmVycxgJIAMoCzIXLmJvb2tzdG9yZS52MS5Xb3JrT2ZmZXISKwoIZWRpdGlvbnMYCiADKAsyGS5ib29rc3RvcmUudjEuV29ya0VkaXRpb24SKQoHcmV2aWV3cxgLIAMoCzIYLmJvb2tzdG9yZS52MS5Xb3JrUmV2aWV3EhQKDHJldmlld19jb3VudBgMIAEoBRITCgttZWFuX3JhdGluZxgNIAEoARIRCgltaW5fcHJpY2UYDiABKAESEQoJbWF4X3ByaWNlGA8gASgBEh4KFmhhc19zeW50aGV0aWNfbGlzdGluZ3MYECABKAgiJwoXTG9va3VwQm9va0J5SVNCTlJlcXVlc3QSDAoEaXNibhgBIAEoCSKZAgoYTG9va3VwQm9va0J5SVNCTlJlc3BvbnNlEg0KBXRpdGxlGAEgASgJEg4KBmF1dGhvchgCIAEoCRIRCglwdWJsaXNoZXIYAyABKAkSGAoQcHVibGljYXRpb25feWVhchgEIAEoBRISCgpwYWdlX2NvdW50GAUgASgFEhMKC2Rlc2NyaXB0aW9uGAYgASgJEhcKD2NvdmVyX2ltYWdlX3VybBgHIAEoCRISCgpjYXRlZ29yaWVzGAggAygJEg4KBnNvdXJjZRgJIAEoCRITCgthdHRyaWJ1dGlvbhgKIAEoCRIdChVkZXNjcmlwdGlvbl90cmFuc2llbnQYCyABKAgSFwoPY292ZXJfdHJhbnNpZW50GAwgASgIIqQDChFJZGVudGl0eUNhbmRpZGF0ZRISCgplZGl0aW9uX2lkGAEgASgDEg8KB3dvcmtfaWQYAiABKAMSFQoNZWRpdGlvbl90aXRsZRgDIAEoCRISCgp3b3JrX3RpdGxlGAQgASgJEhYKDmF1dGhvcl9kaXNwbGF5GAUgASgJEg4KBmlzYm4xMxgGIAEoCRINCgVzY29yZRgHIAEoARIPCgdvdXRjb21lGAggASgJEhUKDXJlamVjdF9yZWFzb24YCSABKAkSFwoPaWRlbnRpZmllcl9iYW5kGAogASgJEhIKCnRpdGxlX2JhbmQYCyABKAkSEwoLYXV0aG9yX2JhbmQYDCABKAkSEQoJeWVhcl9iYW5kGA0gASgJEhYKDnB1Ymxpc2hlcl9iYW5kGA4gASgJEhUKDWxhbmd1YWdlX2JhbmQYDyABKAkSEgoKcGFnZXNfYmFuZBgQIAEoCRIRCgl3b3JrX3ZldG8YESADKAkSFAoMZWRpdGlvbl92ZXRvGBIgAygJEh8KF3N1cHByZXNzZWRfYnlfYXNzZXJ0aW9uGBMgASgIIrgBCiBTdWdnZXN0SWRlbnRpdHlDYW5kaWRhdGVzUmVxdWVzdBISCgpsaXN0aW5nX2lkGAEgASgDEg0KBXRpdGxlGAIgASgJEg4KBmF1dGhvchgDIAEoCRIRCglwdWJsaXNoZXIYBCABKAkSGAoQcHVibGljYXRpb25feWVhchgFIAEoBRISCgpwYWdlX2NvdW50GAYgASgFEhAKCGxhbmd1YWdlGAcgASgJEg4KBmlzYm4xMxgIIAEoCSJpCiFTdWdnZXN0SWRlbnRpdHlDYW5kaWRhdGVzUmVzcG9uc2USDwoHZW5hYmxlZBgBIAEoCBIzCgpjYW5kaWRhdGVzGAIgAygLMh8uYm9va3N0b3JlLnYxLklkZW50aXR5Q2FuZGlkYXRlIsQBCg5SZXZpZXdQcm9wb3NhbBITCgtldmlkZW5jZV9pZBgBIAEoAxISCgpsaXN0aW5nX2lkGAIgASgDEhUKDWxpc3RpbmdfdGl0bGUYAyABKAkSFgoObGlzdGluZ19hdXRob3IYBCABKAkSEgoKZWRpdGlvbl9pZBgFIAEoAxIPCgd3b3JrX2lkGAYgASgDEhIKCndvcmtfdGl0bGUYByABKAkSDQoFc2NvcmUYCCABKAESEgoKYmFuZHNfanNvbhgJIAEoCSImChVMaXN0UmV2aWV3QmFuZFJlcXVlc3QSDQoFbGltaXQYASABKAUiWgoWTGlzdFJldmlld0JhbmRSZXNwb25zZRIPCgdlbmFibGVkGAEgASgIEi8KCXByb3Bvc2FscxgCIAMoCzIcLmJvb2tzdG9yZS52MS5SZXZpZXdQcm9wb3NhbCKKAQoVQXNzZXJ0SWRlbnRpdHlSZXF1ZXN0EhIKCmxpc3RpbmdfaWQYASABKAMSFgoOY2FuZGlkYXRlX2tpbmQYAiABKAkSFAoMY2FuZGlkYXRlX2lkGAMgASgDEhAKCHJlbGF0aW9uGAQgASgJEg0KBWxldmVsGAUgASgJEg4KBnJlYXNvbhgGIAEoCSK/AQoWQXNzZXJ0SWRlbnRpdHlSZXNwb25zZRIUCgxhc3NlcnRpb25faWQYASABKAMSEwoLbGlua19zdGF0dXMYAiABKAkSEwoLd29ya19yZWZfaWQYAyABKAMSFgoOZWRpdGlvbl9yZWZfaWQYBCABKAMSFQoNbG9jYWxfd29ya19pZBgFIAEoAxIcChRzdXBwcmVzc2VkX3Byb3Bvc2FscxgGIAEoBRIYChByZWNvdmVyZWRfaXNibjEzGAcgASgJKvYBCgVHZW5yZRIVChFHRU5SRV9VTlNQRUNJRklFRBAAEgsKB0ZJQ1RJT04QARIPCgtOT05fRklDVElPThACEgsKB1NDSUVOQ0UQAxILCgdISVNUT1JZEAQSDQoJQklPR1JBUEhZEAUSCwoHTVlTVEVSWRAGEgsKB1JPTUFOQ0UQBxILCgdGQU5UQVNZEAgSEwoPU0NJRU5DRV9GSUNUSU9OEAkSDAoIVEhSSUxMRVIQChIKCgZIT1JST1IQCxINCglTRUxGX0hFTFAQDBIMCghCVVNJTkVTUxANEg4KClRFQ0hOT0xPR1kQDhIMCghDSElMRFJFThAPKpEBCglTb3J0T3JkZXISGgoWU09SVF9PUkRFUl9VTlNQRUNJRklFRBAAEg0KCVBSSUNFX0FTQxABEg4KClBSSUNFX0RFU0MQAhINCglUSVRMRV9BU0MQAxIOCgpUSVRMRV9ERVNDEAQSDwoLUkFUSU5HX0RFU0MQBRIZChVQVUJMSUNBVElPTl9ZRUFSX0RFU0MQBjK2BwoPTWVyY2hhbnRTZXJ2aWNlEkYKB0FkZEJvb2sSHC5ib29rc3RvcmUudjEuQWRkQm9va1JlcXVlc3QaHS5ib29rc3RvcmUudjEuQWRkQm9va1Jlc3BvbnNlEk8KClJlbW92ZUJvb2sSHy5ib29rc3RvcmUudjEuUmVtb3ZlQm9va1JlcXVlc3QaIC5ib29rc3RvcmUudjEuUmVtb3ZlQm9va1Jlc3BvbnNlElIKC1VwZGF0ZVN0b2NrEiAuYm9va3N0b3JlLnYxLlVwZGF0ZVN0b2NrUmVxdWVzdBohLmJvb2tzdG9yZS52MS5VcGRhdGVTdG9ja1Jlc3BvbnNlEmEKEEdldE1lcmNoYW50Qm9va3MSJS5ib29rc3RvcmUudjEuR2V0TWVyY2hhbnRCb29rc1JlcXVlc3QaJi5ib29rc3RvcmUudjEuR2V0TWVyY2hhbnRCb29rc1Jlc3BvbnNlElUKDEdldFNvbGRCb29rcxIhLmJvb2tzdG9yZS52MS5HZXRTb2xkQm9va3NSZXF1ZXN0GiIuYm9va3N0b3JlLnYxLkdldFNvbGRCb29rc1Jlc3BvbnNlEmEKEEdldExvd1N0b2NrQm9va3MSJS5ib29rc3RvcmUudjEuR2V0TG93U3RvY2tCb29rc1JlcXVlc3QaJi5ib29rc3RvcmUudjEuR2V0TG93U3RvY2tCb29rc1Jlc3BvbnNlEmEKEExvb2t1cEJvb2tCeUlTQk4SJS5ib29rc3RvcmUudjEuTG9va3VwQm9va0J5SVNCTlJlcXVlc3QaJi5ib29rc3RvcmUudjEuTG9va3VwQm9va0J5SVNCTlJlc3BvbnNlEnwKGVN1Z2dlc3RJZGVudGl0eUNhbmRpZGF0ZXMSLi5ib29rc3RvcmUudjEuU3VnZ2VzdElkZW50aXR5Q2FuZGlkYXRlc1JlcXVlc3QaLy5ib29rc3RvcmUudjEuU3VnZ2VzdElkZW50aXR5Q2FuZGlkYXRlc1Jlc3BvbnNlElsKDkxpc3RSZXZpZXdCYW5kEiMuYm9va3N0b3JlLnYxLkxpc3RSZXZpZXdCYW5kUmVxdWVzdBokLmJvb2tzdG9yZS52MS5MaXN0UmV2aWV3QmFuZFJlc3BvbnNlElsKDkFzc2VydElkZW50aXR5EiMuYm9va3N0b3JlLnYxLkFzc2VydElkZW50aXR5UmVxdWVzdBokLmJvb2tzdG9yZS52MS5Bc3NlcnRJZGVudGl0eVJlc3BvbnNlMt4FCg9DdXN0b21lclNlcnZpY2USZAoRR2V0QXZhaWxhYmxlQm9va3MSJi5ib29rc3RvcmUudjEuR2V0QXZhaWxhYmxlQm9va3NSZXF1ZXN0GicuYm9va3N0b3JlLnYxLkdldEF2YWlsYWJsZUJvb2tzUmVzcG9uc2USWwoOR2V0Qm9va0RldGFpbHMSIy5ib29rc3RvcmUudjEuR2V0Qm9va0RldGFpbHNSZXF1ZXN0GiQuYm9va3N0b3JlLnYxLkdldEJvb2tEZXRhaWxzUmVzcG9uc2USVQoMUHVyY2hhc2VCb29rEiEuYm9va3N0b3JlLnYxLlB1cmNoYXNlQm9va1JlcXVlc3QaIi5ib29rc3RvcmUudjEuUHVyY2hhc2VCb29rUmVzcG9uc2USVQoMQ2hlY2tvdXRDYXJ0EiEuYm9va3N0b3JlLnYxLkNoZWNrb3V0Q2FydFJlcXVlc3QaIi5ib29rc3RvcmUudjEuQ2hlY2tvdXRDYXJ0UmVzcG9uc2USTAoJQWRkUmV2aWV3Eh4uYm9va3N0b3JlLnYxLkFkZFJldmlld1JlcXVlc3QaHy5ib29rc3RvcmUudjEuQWRkUmV2aWV3UmVzcG9uc2USWwoOR2V0Qm9va1Jldmlld3MSIy5ib29rc3RvcmUudjEuR2V0Qm9va1Jldmlld3NSZXF1ZXN0GiQuYm9va3N0b3JlLnYxLkdldEJvb2tSZXZpZXdzUmVzcG9uc2USZwoSR2V0UHVyY2hhc2VIaXN0b3J5EicuYm9va3N0b3JlLnYxLkdldFB1cmNoYXNlSGlzdG9yeVJlcXVlc3QaKC5ib29rc3RvcmUudjEuR2V0UHVyY2hhc2VIaXN0b3J5UmVzcG9uc2USRgoHR2V0V29yaxIcLmJvb2tzdG9yZS52MS5HZXRXb3JrUmVxdWVzdBodLmJvb2tzdG9yZS52MS5HZXRXb3JrUmVzcG9uc2VCNlo0Z2l0aHViLmNvbS9MdWNreVA4Nkgvc21hcnQtYm9va3N0b3JlL2dlbjtib29rc3RvcmV2MWIGcHJvdG8z");
 
 /**
  * @generated from message bookstore.v1.Book
@@ -1233,6 +1233,404 @@ export const LookupBookByISBNResponseSchema: GenMessage<LookupBookByISBNResponse
   messageDesc(file_bookstore, 36);
 
 /**
+ * One ranked candidate for a listing, with the evidence a reviewer
+ * reads: per-field comparison bands and any vetoes, exactly as the
+ * shared SQL comparison (public.pathb_bands) produced them.
+ *
+ * @generated from message bookstore.v1.IdentityCandidate
+ */
+export type IdentityCandidate = Message<"bookstore.v1.IdentityCandidate"> & {
+  /**
+   * @generated from field: int64 edition_id = 1;
+   */
+  editionId: bigint;
+
+  /**
+   * @generated from field: int64 work_id = 2;
+   */
+  workId: bigint;
+
+  /**
+   * @generated from field: string edition_title = 3;
+   */
+  editionTitle: string;
+
+  /**
+   * @generated from field: string work_title = 4;
+   */
+  workTitle: string;
+
+  /**
+   * @generated from field: string author_display = 5;
+   */
+  authorDisplay: string;
+
+  /**
+   * @generated from field: string isbn13 = 6;
+   */
+  isbn13: string;
+
+  /**
+   * @generated from field: double score = 7;
+   */
+  score: number;
+
+  /**
+   * "proposed" or "rejected" — never an auto-link outcome.
+   *
+   * @generated from field: string outcome = 8;
+   */
+  outcome: string;
+
+  /**
+   * @generated from field: string reject_reason = 9;
+   */
+  rejectReason: string;
+
+  /**
+   * @generated from field: string identifier_band = 10;
+   */
+  identifierBand: string;
+
+  /**
+   * @generated from field: string title_band = 11;
+   */
+  titleBand: string;
+
+  /**
+   * @generated from field: string author_band = 12;
+   */
+  authorBand: string;
+
+  /**
+   * @generated from field: string year_band = 13;
+   */
+  yearBand: string;
+
+  /**
+   * @generated from field: string publisher_band = 14;
+   */
+  publisherBand: string;
+
+  /**
+   * @generated from field: string language_band = 15;
+   */
+  languageBand: string;
+
+  /**
+   * @generated from field: string pages_band = 16;
+   */
+  pagesBand: string;
+
+  /**
+   * @generated from field: repeated string work_veto = 17;
+   */
+  workVeto: string[];
+
+  /**
+   * @generated from field: repeated string edition_veto = 18;
+   */
+  editionVeto: string[];
+
+  /**
+   * @generated from field: bool suppressed_by_assertion = 19;
+   */
+  suppressedByAssertion: boolean;
+};
+
+/**
+ * Describes the message bookstore.v1.IdentityCandidate.
+ * Use `create(IdentityCandidateSchema)` to create a new message.
+ */
+export const IdentityCandidateSchema: GenMessage<IdentityCandidate> = /*@__PURE__*/
+  messageDesc(file_bookstore, 37);
+
+/**
+ * @generated from message bookstore.v1.SuggestIdentityCandidatesRequest
+ */
+export type SuggestIdentityCandidatesRequest = Message<"bookstore.v1.SuggestIdentityCandidatesRequest"> & {
+  /**
+   * 0 when the listing does not exist yet (the add-book form's
+   * pre-add preview); otherwise the listing to resolve.
+   *
+   * @generated from field: int64 listing_id = 1;
+   */
+  listingId: bigint;
+
+  /**
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string author = 3;
+   */
+  author: string;
+
+  /**
+   * @generated from field: string publisher = 4;
+   */
+  publisher: string;
+
+  /**
+   * @generated from field: int32 publication_year = 5;
+   */
+  publicationYear: number;
+
+  /**
+   * @generated from field: int32 page_count = 6;
+   */
+  pageCount: number;
+
+  /**
+   * @generated from field: string language = 7;
+   */
+  language: string;
+
+  /**
+   * Canonical ISBN-13 from the listing's facet, when one is known.
+   *
+   * @generated from field: string isbn13 = 8;
+   */
+  isbn13: string;
+};
+
+/**
+ * Describes the message bookstore.v1.SuggestIdentityCandidatesRequest.
+ * Use `create(SuggestIdentityCandidatesRequestSchema)` to create a new message.
+ */
+export const SuggestIdentityCandidatesRequestSchema: GenMessage<SuggestIdentityCandidatesRequest> = /*@__PURE__*/
+  messageDesc(file_bookstore, 38);
+
+/**
+ * @generated from message bookstore.v1.SuggestIdentityCandidatesResponse
+ */
+export type SuggestIdentityCandidatesResponse = Message<"bookstore.v1.SuggestIdentityCandidatesResponse"> & {
+  /**
+   * @generated from field: bool enabled = 1;
+   */
+  enabled: boolean;
+
+  /**
+   * @generated from field: repeated bookstore.v1.IdentityCandidate candidates = 2;
+   */
+  candidates: IdentityCandidate[];
+};
+
+/**
+ * Describes the message bookstore.v1.SuggestIdentityCandidatesResponse.
+ * Use `create(SuggestIdentityCandidatesResponseSchema)` to create a new message.
+ */
+export const SuggestIdentityCandidatesResponseSchema: GenMessage<SuggestIdentityCandidatesResponse> = /*@__PURE__*/
+  messageDesc(file_bookstore, 39);
+
+/**
+ * One proposed evidence row in the review band.
+ *
+ * @generated from message bookstore.v1.ReviewProposal
+ */
+export type ReviewProposal = Message<"bookstore.v1.ReviewProposal"> & {
+  /**
+   * @generated from field: int64 evidence_id = 1;
+   */
+  evidenceId: bigint;
+
+  /**
+   * @generated from field: int64 listing_id = 2;
+   */
+  listingId: bigint;
+
+  /**
+   * @generated from field: string listing_title = 3;
+   */
+  listingTitle: string;
+
+  /**
+   * @generated from field: string listing_author = 4;
+   */
+  listingAuthor: string;
+
+  /**
+   * @generated from field: int64 edition_id = 5;
+   */
+  editionId: bigint;
+
+  /**
+   * @generated from field: int64 work_id = 6;
+   */
+  workId: bigint;
+
+  /**
+   * @generated from field: string work_title = 7;
+   */
+  workTitle: string;
+
+  /**
+   * @generated from field: double score = 8;
+   */
+  score: number;
+
+  /**
+   * The evidence bands as a JSON object (the review screen renders
+   * the bands from it; the stored evidence row is the truth).
+   *
+   * @generated from field: string bands_json = 9;
+   */
+  bandsJson: string;
+};
+
+/**
+ * Describes the message bookstore.v1.ReviewProposal.
+ * Use `create(ReviewProposalSchema)` to create a new message.
+ */
+export const ReviewProposalSchema: GenMessage<ReviewProposal> = /*@__PURE__*/
+  messageDesc(file_bookstore, 40);
+
+/**
+ * @generated from message bookstore.v1.ListReviewBandRequest
+ */
+export type ListReviewBandRequest = Message<"bookstore.v1.ListReviewBandRequest"> & {
+  /**
+   * @generated from field: int32 limit = 1;
+   */
+  limit: number;
+};
+
+/**
+ * Describes the message bookstore.v1.ListReviewBandRequest.
+ * Use `create(ListReviewBandRequestSchema)` to create a new message.
+ */
+export const ListReviewBandRequestSchema: GenMessage<ListReviewBandRequest> = /*@__PURE__*/
+  messageDesc(file_bookstore, 41);
+
+/**
+ * @generated from message bookstore.v1.ListReviewBandResponse
+ */
+export type ListReviewBandResponse = Message<"bookstore.v1.ListReviewBandResponse"> & {
+  /**
+   * @generated from field: bool enabled = 1;
+   */
+  enabled: boolean;
+
+  /**
+   * @generated from field: repeated bookstore.v1.ReviewProposal proposals = 2;
+   */
+  proposals: ReviewProposal[];
+};
+
+/**
+ * Describes the message bookstore.v1.ListReviewBandResponse.
+ * Use `create(ListReviewBandResponseSchema)` to create a new message.
+ */
+export const ListReviewBandResponseSchema: GenMessage<ListReviewBandResponse> = /*@__PURE__*/
+  messageDesc(file_bookstore, 42);
+
+/**
+ * The ONE assertions write path, shared by assisted entry (the
+ * merchant picking a candidate at the add-book form) and the review
+ * screen (the reviewer confirming or rejecting a proposal).
+ *
+ * @generated from message bookstore.v1.AssertIdentityRequest
+ */
+export type AssertIdentityRequest = Message<"bookstore.v1.AssertIdentityRequest"> & {
+  /**
+   * @generated from field: int64 listing_id = 1;
+   */
+  listingId: bigint;
+
+  /**
+   * "ref_work", "ref_edition" or "local_work".
+   *
+   * @generated from field: string candidate_kind = 2;
+   */
+  candidateKind: string;
+
+  /**
+   * @generated from field: int64 candidate_id = 3;
+   */
+  candidateId: bigint;
+
+  /**
+   * "same" or "not_same".
+   *
+   * @generated from field: string relation = 4;
+   */
+  relation: string;
+
+  /**
+   * "work" or "edition".
+   *
+   * @generated from field: string level = 5;
+   */
+  level: string;
+
+  /**
+   * @generated from field: string reason = 6;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message bookstore.v1.AssertIdentityRequest.
+ * Use `create(AssertIdentityRequestSchema)` to create a new message.
+ */
+export const AssertIdentityRequestSchema: GenMessage<AssertIdentityRequest> = /*@__PURE__*/
+  messageDesc(file_bookstore, 43);
+
+/**
+ * @generated from message bookstore.v1.AssertIdentityResponse
+ */
+export type AssertIdentityResponse = Message<"bookstore.v1.AssertIdentityResponse"> & {
+  /**
+   * @generated from field: int64 assertion_id = 1;
+   */
+  assertionId: bigint;
+
+  /**
+   * "linked", "unlinked" or "unchanged" after re-derivation.
+   *
+   * @generated from field: string link_status = 2;
+   */
+  linkStatus: string;
+
+  /**
+   * @generated from field: int64 work_ref_id = 3;
+   */
+  workRefId: bigint;
+
+  /**
+   * @generated from field: int64 edition_ref_id = 4;
+   */
+  editionRefId: bigint;
+
+  /**
+   * @generated from field: int64 local_work_id = 5;
+   */
+  localWorkId: bigint;
+
+  /**
+   * @generated from field: int32 suppressed_proposals = 6;
+   */
+  suppressedProposals: number;
+
+  /**
+   * Omitted-ISBN recovery: the ISBN recovered into the listing's
+   * canonical facet (listing_facets.isbn13). The stored books.isbn
+   * and the (store_id, isbn) upsert key are never changed by this RPC.
+   *
+   * @generated from field: string recovered_isbn13 = 7;
+   */
+  recoveredIsbn13: string;
+};
+
+/**
+ * Describes the message bookstore.v1.AssertIdentityResponse.
+ * Use `create(AssertIdentityResponseSchema)` to create a new message.
+ */
+export const AssertIdentityResponseSchema: GenMessage<AssertIdentityResponse> = /*@__PURE__*/
+  messageDesc(file_bookstore, 44);
+
+/**
  * @generated from enum bookstore.v1.Genre
  */
 export enum Genre {
@@ -1435,6 +1833,34 @@ export const MerchantService: GenService<{
     methodKind: "unary";
     input: typeof LookupBookByISBNRequestSchema;
     output: typeof LookupBookByISBNResponseSchema;
+  },
+  /**
+   * Path B online (PR 5, Worker-only): assisted entry candidates, the
+   * review band, and the shared assertions write path. Authenticated
+   * merchant procedures (the role gate in the interceptor applies).
+   *
+   * @generated from rpc bookstore.v1.MerchantService.SuggestIdentityCandidates
+   */
+  suggestIdentityCandidates: {
+    methodKind: "unary";
+    input: typeof SuggestIdentityCandidatesRequestSchema;
+    output: typeof SuggestIdentityCandidatesResponseSchema;
+  },
+  /**
+   * @generated from rpc bookstore.v1.MerchantService.ListReviewBand
+   */
+  listReviewBand: {
+    methodKind: "unary";
+    input: typeof ListReviewBandRequestSchema;
+    output: typeof ListReviewBandResponseSchema;
+  },
+  /**
+   * @generated from rpc bookstore.v1.MerchantService.AssertIdentity
+   */
+  assertIdentity: {
+    methodKind: "unary";
+    input: typeof AssertIdentityRequestSchema;
+    output: typeof AssertIdentityResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_bookstore, 0);
