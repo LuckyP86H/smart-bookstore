@@ -343,3 +343,88 @@ stands unaffected).
 Toolchain: node 24, bun 1.4.4, vitest 3.2.7, Python 3.12.3
 (data venv), pip 26.3, uv 0.13.4, certifi absent in the data
 venv (as recorded before).
+
+## Polish round — Lily round 2 (review 6033785122, APPROVED)
+
+Lily approved the PR and left two small non-blocker follow-ups;
+the owner additionally approved closing three disclosed residuals
+(F1, F4, F3) and running the catalogue selftest to completion.
+All items addressed:
+
+1. **AddBookForm silent edit-drop (Lily follow-up 1).**
+   `frontend/src/components/AddBookForm.tsx`: after a failed
+   AssertIdentity, editing title/author cleared the candidate pick
+   but kept `createdBookId`, so a resubmit skipped AddBook, showed
+   "Added", and silently dropped the edited title/author. Now the
+   same edit also discards the pending creation (`createdBookId`)
+   and shows a visible note (new `pendingNote` state, rendered in
+   the form) that the pending add was discarded and will be
+   created fresh on submit. Round-1 behaviour otherwise kept:
+   stale candidates/pick still cleared on edit, and a retry
+   without edits still reuses the created listing id. No frontend
+   test suite exists — verified by close reading of the three
+   state flows (edit-after-failed-assert, retry-without-edit,
+   fresh submit) in adversarial review, plus the frontend build.
+2. **Build log main tally (Lily follow-up 2).** The main "Test
+   tallies" table no longer presents npm 217/217 as the final-head
+   figure. It is now labelled the original-build record, its npm
+   row carries the superseded-by note (255/255 at the Lily
+   round-1 fix head), and a pointer above the table directs
+   readers to the latest round section (this one) for the current
+   final-head tallies — so the table cannot silently go stale
+   again when a later round changes the count.
+3. **F1 — `extractEditionStatementLite` leftmost semantics
+   (closed).** `worker/src/db/pathb.ts`: the TS lite extractor
+   tried the 第X版 pattern before the English patterns globally;
+   Python's `_EDITION_NUM_RE` is a single regex whose search is
+   leftmost across all forms. TS is now a single combined regex
+   with the same alternation. Regression tests in
+   `pathb.test.ts`: "Edition 3 第2版" → ed:3 and "第2版 Edition 3"
+   → ed:2 (leftmost wins in both orders). A fresh Python-vs-TS
+   probe over 26 edition statements (Python expectations produced
+   by running `facets.extract_edition_statement` in the data venv)
+   agreed on **24/26**; the only differences were 修訂版 and
+   增訂版 (Python ed:revised / ed:expanded, TS null) — the
+   sanctioned OpenCC traditional→simplified residue, which is the
+   only remaining sanctioned divergence and stays out of scope.
+   An adversarial re-probe with fresh cases (Edition 7 第9版,
+   第9版 Edition 7, 5th edition 第1版, 第1版 5th edition, and the
+   same-number pairs) agreed 6/6.
+4. **F4 — NULL-work 'same' refusal test (closed).**
+   `worker/src/services/merchant-pr5.test.ts`: the test double's
+   edition lookup can now carry a null work id
+   (`editionWorkRefId` option), and a dedicated test pins the
+   merchant-path behaviour: a 'same' assertion on a NULL-work
+   edition returns `InvalidArgument`, and no assertion, link, or
+   identity-event writes occur.
+5. **F3 — label punctuation alignment (closed).** The F2
+   migration header's canonical form is `OPEN DECISION
+   (re-embed timing, owner)`. Every other quotation is now
+   aligned to that exact form: deviation 4 and the Lily round-1
+   fix-round section (item 5) in this log; the plan's §12
+   candidate-additions entry (heading + quoted label) in BOTH
+   copies — repo `docs/P4-BOOKS-FINAL-PLAN.md` and the pr51
+   scratch copy, sha256-verified byte-identical after the edit
+   (`c6cd8446…`); and the PR body's section heading. The
+   migration file itself was NOT edited.
+6. **Catalogue selftest — run to completion.** Full run over the
+   data dir this round: **27 PASS / 1 WARN / 0 FAIL**, identical
+   to the baseline (the 1 WARN is the known
+   `stratum_collisions` availability warning). This closes the
+   previous round's partial run (10 PASS before its window
+   closed). `scripts/catalogue/` is untouched again this round
+   (0 bytes of diff).
+
+**Tallies after this polish round** (copied from run logs):
+npm test **258/258** (22 files; +3 over the 255 baseline —
+`pathb.test.ts` +2 F1 regression cases (39 → 41),
+`merchant-pr5.test.ts` +1 F4 test (7 → 8); no other suite
+changed); worker typecheck clean; frontend `tsc -b && vite
+build` green; `test_pathb.py` **23/23**; `test_benchmarks.py`
+**8/8**; `test_reembed_books.py` **9/9**; catalogue selftest
+**27 PASS / 1 WARN / 0 FAIL** (complete run, see item 6).
+Postgres gate NOT re-run this round: no migration and no
+gate-script changes, so the round-1 re-run's 17/17 stands as
+the gate record for this head's unchanged SQL surface.
+Toolchain unchanged from the fix round (node 24, vitest 3.2.7,
+Python 3.12.3 data venv, pip 26.3, uv 0.13.4, certifi absent).
