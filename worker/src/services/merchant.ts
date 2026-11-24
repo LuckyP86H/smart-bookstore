@@ -461,10 +461,12 @@ export function createMerchantService(
         });
       }
       try {
-        const proposals = await listReviewBand(
-          run,
-          req.limit === 0 ? 50 : req.limit,
-        );
+        // Clamp the caller's limit to [1, 100]: passed through raw,
+        // -1 would reach Postgres as LIMIT ALL and a huge value is a
+        // self-inflicted scan. 0 keeps its proto3 meaning: default.
+        const limit =
+          req.limit === 0 ? 50 : Math.min(100, Math.max(1, req.limit));
+        const proposals = await listReviewBand(run, limit);
         return create(ListReviewBandResponseSchema, {
           enabled: true,
           proposals: proposals.map((p) =>
@@ -519,7 +521,70 @@ export function createMerchantService(
           Code.InvalidArgument,
         );
       }
+      if (req.listingId <= 0n) {
+        throw new ConnectError(
+          "listing_id must be a positive id",
+          Code.InvalidArgument,
+        );
+      }
+      if (req.candidateId <= 0n) {
+        throw new ConnectError(
+          "candidate_id must be a positive id",
+          Code.InvalidArgument,
+        );
+      }
       try {
+        // Candidate existence, checked before any write: without it a
+        // mistyped candidate id writes an assertion that links
+        // nothing, silently. An edition candidate whose work is NULL
+        // (ref_editions.work_ref_id is nullable) can never derive a
+        // link either — asserting 'same' on it would surface later as
+        // an FK violation or a silent no-op, so it is refused here
+        // with a clean InvalidArgument.
+        if (req.candidateKind === "ref_edition") {
+          const rows = await run(
+            `SELECT work_ref_id FROM public.ref_editions WHERE id = $1`,
+            [req.candidateId],
+          );
+          if (rows.length === 0) {
+            throw new ConnectError(
+              `candidate edition ${req.candidateId} does not exist`,
+              Code.InvalidArgument,
+            );
+          }
+          const workRef = rows[0]["work_ref_id"];
+          if (
+            req.relation === "same" &&
+            (workRef === null || workRef === undefined || BigInt(String(workRef)) === 0n)
+          ) {
+            throw new ConnectError(
+              `candidate edition ${req.candidateId} has no work to link to`,
+              Code.InvalidArgument,
+            );
+          }
+        } else if (req.candidateKind === "ref_work") {
+          const rows = await run(
+            `SELECT id FROM public.ref_works WHERE id = $1`,
+            [req.candidateId],
+          );
+          if (rows.length === 0) {
+            throw new ConnectError(
+              `candidate work ${req.candidateId} does not exist`,
+              Code.InvalidArgument,
+            );
+          }
+        } else {
+          const rows = await run(
+            `SELECT id FROM public.local_works WHERE id = $1`,
+            [req.candidateId],
+          );
+          if (rows.length === 0) {
+            throw new ConnectError(
+              `candidate local work ${req.candidateId} does not exist`,
+              Code.InvalidArgument,
+            );
+          }
+        }
         const out = await assertIdentity(
           { run, begin: pathb.begin, enabled: true },
           {
@@ -542,6 +607,9 @@ export function createMerchantService(
           recoveredIsbn13: out.recoveredIsbn13 ?? "",
         });
       } catch (err) {
+        // Validation ConnectErrors keep their code; only genuine
+        // DB-layer failures map to Internal (the Go-parity rule).
+        if (err instanceof ConnectError) throw err;
         throw internal(err);
       }
     },

@@ -75,6 +75,9 @@ function makeRun(calls: { text: string; values: QueryValue[] }[]) {
         },
       ] as never;
     }
+    if (text.includes("SELECT work_ref_id FROM public.ref_editions WHERE id")) {
+      return [{ work_ref_id: 21n }] as never;
+    }
     if (text.includes("INSERT INTO ai_runs")) return [{ id: 42 }] as never;
     if (text.includes("UPDATE ai_runs")) return [{ id: 42 }] as never;
     if (text.includes("INSERT INTO public.evidence")) {
@@ -159,6 +162,85 @@ describe("Path B RPCs — enabled", () => {
     // Preview (listing_id 0) writes no evidence.
     expect(
       calls.some((c) => c.text.includes("INSERT INTO public.evidence")),
+    ).toBe(false);
+  });
+
+  it("ListReviewBand clamps the limit into [1, 100] (a raw -1 would be LIMIT ALL)", async () => {
+    for (const [given, expected] of [[-1, 1], [5000, 100], [7, 7]] as const) {
+      const calls: { text: string; values: QueryValue[] }[] = [];
+      const run = makeRun(calls);
+      const response = await serveConnectRequest(
+        rpc("ListReviewBand", { limit: given }),
+        ENV,
+        run,
+        {
+          checker: createTestDoubleCredentialChecker(),
+          begin: async (fn) => fn(run),
+          pathbEnabled: true,
+        },
+      );
+      expect(response.status).toBe(200);
+      const bandCall = calls.find((c) =>
+        c.text.includes("FROM public.evidence ev"),
+      );
+      expect(bandCall?.values[0]).toBe(expected);
+    }
+  });
+
+  it("AssertIdentity rejects non-positive listing/candidate ids as invalid_argument", async () => {
+    for (const body of [
+      { listingId: "0", candidateKind: "ref_edition", candidateId: "11", relation: "same", level: "edition" },
+      { listingId: "55", candidateKind: "ref_edition", candidateId: "0", relation: "same", level: "edition" },
+      { listingId: "55", candidateKind: "ref_work", candidateId: "-3", relation: "same", level: "work" },
+    ]) {
+      const calls: { text: string; values: QueryValue[] }[] = [];
+      const run = makeRun(calls);
+      const response = await serveConnectRequest(
+        rpc("AssertIdentity", body),
+        ENV,
+        run,
+        {
+          checker: createTestDoubleCredentialChecker(),
+          begin: async (fn) => fn(run),
+          pathbEnabled: true,
+        },
+      );
+      expect(response.status).toBe(400);
+      const json = (await response.json()) as { [key: string]: any };
+      expect(json.code).toBe("invalid_argument");
+      expect(
+        calls.some((c) => c.text.includes("INSERT INTO public.assertions")),
+      ).toBe(false);
+    }
+  });
+
+  it("AssertIdentity rejects a candidate that does not exist, before writing", async () => {
+    const calls: { text: string; values: QueryValue[] }[] = [];
+    const run: QueryRunner = async (text, values) => {
+      calls.push({ text, values });
+      return [] as never; // every lookup misses
+    };
+    const response = await serveConnectRequest(
+      rpc("AssertIdentity", {
+        listingId: "55",
+        candidateKind: "ref_work",
+        candidateId: "999",
+        relation: "same",
+        level: "work",
+      }),
+      ENV,
+      run,
+      {
+        checker: createTestDoubleCredentialChecker(),
+        begin: async (fn) => fn(run),
+        pathbEnabled: true,
+      },
+    );
+    expect(response.status).toBe(400);
+    const json = (await response.json()) as { [key: string]: any };
+    expect(json.code).toBe("invalid_argument");
+    expect(
+      calls.some((c) => c.text.includes("INSERT INTO public.assertions")),
     ).toBe(false);
   });
 
