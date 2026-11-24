@@ -6,7 +6,7 @@
 # databases:
 #
 #   sb_p4_fresh — scaffolding -> all 12 migrations -> assertions.sql
-#   sb_p4_live  — the live-equivalent rehearsal: scaffolding -> all 11
+#   sb_p4_live  — the live-equivalent rehearsal: scaffolding -> all 12
 #                 migrations in filename order (the 3 existing ones ARE
 #                 the live schema; live tables hold 0 rows, so applying
 #                 the new ones on top in the same order is the honest

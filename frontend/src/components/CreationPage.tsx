@@ -163,10 +163,14 @@ function CreationPage({ client, creationId, onBack }: CreationPageProps) {
             />
             <button
               onClick={() => {
-                if (addId.trim() !== '') {
-                  void edit([BigInt(addId.trim())], []);
-                  setAddId('');
+                const trimmed = addId.trim();
+                if (trimmed === '') return;
+                if (!/^\d+$/.test(trimmed)) {
+                  setEditMessage('Enter a numeric listing id.');
+                  return;
                 }
+                void edit([BigInt(trimmed)], []);
+                setAddId('');
               }}
               disabled={addId.trim() === ''}
             >

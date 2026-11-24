@@ -50,6 +50,7 @@ function WorkPage({ client, bookId, onBack, onShowCreation }: WorkPageProps) {
   const [shelfTitle, setShelfTitle] = useState('');
   const [shelfKind, setShelfKind] = useState('shelf');
   const [shelfMessage, setShelfMessage] = useState<string | null>(null);
+  const [creatingShelf, setCreatingShelf] = useState(false);
 
   const reload = useCallback(() => setReloadTick((t) => t + 1), []);
 
@@ -89,7 +90,8 @@ function WorkPage({ client, bookId, onBack, onShowCreation }: WorkPageProps) {
   };
 
   const createShelf = async () => {
-    if (!work || shelfTitle.trim() === '') return;
+    if (!work || shelfTitle.trim() === '' || creatingShelf) return;
+    setCreatingShelf(true);
     setShelfMessage(null);
     try {
       const response = await client.createCreation({
@@ -107,6 +109,8 @@ function WorkPage({ client, bookId, onBack, onShowCreation }: WorkPageProps) {
       }
     } catch (err) {
       setShelfMessage(err instanceof Error ? err.message : 'Could not create the shelf');
+    } finally {
+      setCreatingShelf(false);
     }
   };
 
@@ -310,7 +314,10 @@ function WorkPage({ client, bookId, onBack, onShowCreation }: WorkPageProps) {
                   value={shelfTitle}
                   onChange={(e) => setShelfTitle(e.target.value)}
                 />
-                <button onClick={createShelf} disabled={shelfTitle.trim() === ''}>
+                <button
+                  onClick={createShelf}
+                  disabled={shelfTitle.trim() === '' || creatingShelf}
+                >
                   Create
                 </button>
               </div>
