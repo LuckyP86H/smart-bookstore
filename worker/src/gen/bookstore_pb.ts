@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file bookstore.proto.
  */
 export const file_bookstore: GenFile = /*@__PURE__*/
-  fileDesc("Cg9ib29rc3RvcmUucHJvdG8SDGJvb2tzdG9yZS52MSKZAwoEQm9vaxIKCgJpZBgBIAEoAxIQCghzdG9yZV9pZBgCIAEoAxIMCgRpc2JuGAMgASgJEg0KBXRpdGxlGAQgASgJEg4KBmF1dGhvchgFIAEoCRIiCgVnZW5yZRgGIAEoDjITLmJvb2tzdG9yZS52MS5HZW5yZRIRCglwdWJsaXNoZXIYByABKAkSGAoQcHVibGljYXRpb25feWVhchgIIAEoBRISCgpwYWdlX2NvdW50GAkgASgFEhAKCGxhbmd1YWdlGAogASgJEhcKD2NvdmVyX2ltYWdlX3VybBgLIAEoCRITCgtkZXNjcmlwdGlvbhgMIAEoCRINCgVwcmljZRgNIAEoARIWCg5zdG9ja19xdWFudGl0eRgOIAEoBRISCgp0b3RhbF9zb2xkGA8gASgFEhYKDmF2ZXJhZ2VfcmF0aW5nGBAgASgBEhIKCmNyZWF0ZWRfYXQYESABKAkSEgoKc3RvcmVfbmFtZRgSIAEoCRIUCgxpc19zeW50aGV0aWMYEyABKAgSEAoIaGFzX3dvcmsYFCABKAgiigEKBlJldmlldxIKCgJpZBgBIAEoAxIPCgdib29rX2lkGAIgASgDEhMKC2N1c3RvbWVyX2lkGAMgASgDEhUKDWN1c3RvbWVyX25hbWUYBCABKAkSDgoGcmF0aW5nGAUgASgFEhMKC3Jldmlld190ZXh0GAYgASgJEhIKCmNyZWF0ZWRfYXQYByABKAkipgEKBFNhbGUSCgoCaWQYASABKAMSDwoHYm9va19pZBgCIAEoAxISCgpib29rX3RpdGxlGAMgASgJEhMKC2N1c3RvbWVyX2lkGAQgASgDEhUKDWN1c3RvbWVyX25hbWUYBSABKAkSEAoIcXVhbnRpdHkYBiABKAUSGQoRcHJpY2VfYXRfcHVyY2hhc2UYByABKAESFAoMcHVyY2hhc2VkX2F0GAggASgJIokCCg5BZGRCb29rUmVxdWVzdBIMCgRpc2JuGAEgASgJEg0KBXRpdGxlGAIgASgJEg4KBmF1dGhvchgDIAEoCRIiCgVnZW5yZRgEIAEoDjITLmJvb2tzdG9yZS52MS5HZW5yZRIRCglwdWJsaXNoZXIYBSABKAkSGAoQcHVibGljYXRpb25feWVhchgGIAEoBRISCgpwYWdlX2NvdW50GAcgASgFEhAKCGxhbmd1YWdlGAggASgJEhcKD2NvdmVyX2ltYWdlX3VybBgJIAEoCRITCgtkZXNjcmlwdGlvbhgKIAEoCRINCgVwcmljZRgLIAEoARIWCg5zdG9ja19xdWFudGl0eRgMIAEoBSIzCg9BZGRCb29rUmVzcG9uc2USIAoEYm9vaxgBIAEoCzISLmJvb2tzdG9yZS52MS5Cb29rIiQKEVJlbW92ZUJvb2tSZXF1ZXN0Eg8KB2Jvb2tfaWQYASABKAMiJQoSUmVtb3ZlQm9va1Jlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkiPgoSVXBkYXRlU3RvY2tSZXF1ZXN0Eg8KB2Jvb2tfaWQYASABKAMSFwoPcXVhbnRpdHlfdG9fYWRkGAIgASgFIjcKE1VwZGF0ZVN0b2NrUmVzcG9uc2USIAoEYm9vaxgBIAEoCzISLmJvb2tzdG9yZS52MS5Cb29rIjMKF0dldE1lcmNoYW50Qm9va3NSZXF1ZXN0EhgKEGluY2x1ZGVfc29sZF9vdXQYASABKAgiPQoYR2V0TWVyY2hhbnRCb29rc1Jlc3BvbnNlEiEKBWJvb2tzGAEgAygLMhIuYm9va3N0b3JlLnYxLkJvb2siOwoTR2V0U29sZEJvb2tzUmVxdWVzdBISCgpzdGFydF9kYXRlGAEgASgJEhAKCGVuZF9kYXRlGAIgASgJIjkKFEdldFNvbGRCb29rc1Jlc3BvbnNlEiEKBXNhbGVzGAEgAygLMhIuYm9va3N0b3JlLnYxLlNhbGUiLAoXR2V0TG93U3RvY2tCb29rc1JlcXVlc3QSEQoJdGhyZXNob2xkGAEgASgFIj0KGEdldExvd1N0b2NrQm9va3NSZXNwb25zZRIhCgVib29rcxgBIAMoCzISLmJvb2tzdG9yZS52MS5Cb29rIuYBChhHZXRBdmFpbGFibGVCb29rc1JlcXVlc3QSFAoMc2VhcmNoX3F1ZXJ5GAEgASgJEikKDGdlbnJlX2ZpbHRlchgCIAEoDjITLmJvb2tzdG9yZS52MS5HZW5yZRIVCg1hdXRob3JfZmlsdGVyGAMgASgJEhEKCW1pbl9wcmljZRgEIAEoARIRCgltYXhfcHJpY2UYBSABKAESKwoKc29ydF9vcmRlchgGIAEoDjIXLmJvb2tzdG9yZS52MS5Tb3J0T3JkZXISDAoEcGFnZRgHIAEoBRIRCglwYWdlX3NpemUYCCABKAUidAoZR2V0QXZhaWxhYmxlQm9va3NSZXNwb25zZRIhCgVib29rcxgBIAMoCzISLmJvb2tzdG9yZS52MS5Cb29rEhMKC3RvdGFsX2NvdW50GAIgASgFEgwKBHBhZ2UYAyABKAUSEQoJcGFnZV9zaXplGAQgASgFIigKFUdldEJvb2tEZXRhaWxzUmVxdWVzdBIPCgdib29rX2lkGAEgASgDIjoKFkdldEJvb2tEZXRhaWxzUmVzcG9uc2USIAoEYm9vaxgBIAEoCzISLmJvb2tzdG9yZS52MS5Cb29rIjgKE1B1cmNoYXNlQm9va1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAxIQCghxdWFudGl0eRgCIAEoBSJJChRQdXJjaGFzZUJvb2tSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJEiAKBHNhbGUYAiABKAsyEi5ib29rc3RvcmUudjEuU2FsZSItCghDYXJ0SXRlbRIPCgdib29rX2lkGAEgASgDEhAKCHF1YW50aXR5GAIgASgFIjwKE0NoZWNrb3V0Q2FydFJlcXVlc3QSJQoFaXRlbXMYASADKAsyFi5ib29rc3RvcmUudjEuQ2FydEl0ZW0iSgoUQ2hlY2tvdXRDYXJ0UmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCRIhCgVzYWxlcxgCIAMoCzISLmJvb2tzdG9yZS52MS5TYWxlIkgKEEFkZFJldmlld1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAxIOCgZyYXRpbmcYAiABKAUSEwoLcmV2aWV3X3RleHQYAyABKAkiOQoRQWRkUmV2aWV3UmVzcG9uc2USJAoGcmV2aWV3GAEgASgLMhQuYm9va3N0b3JlLnYxLlJldmlldyIoChVHZXRCb29rUmV2aWV3c1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAyI/ChZHZXRCb29rUmV2aWV3c1Jlc3BvbnNlEiUKB3Jldmlld3MYASADKAsyFC5ib29rc3RvcmUudjEuUmV2aWV3IhsKGUdldFB1cmNoYXNlSGlzdG9yeVJlcXVlc3QiQwoaR2V0UHVyY2hhc2VIaXN0b3J5UmVzcG9uc2USJQoJcHVyY2hhc2VzGAEgAygLMhIuYm9va3N0b3JlLnYxLlNhbGUiMgoOR2V0V29ya1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAxIPCgd3b3JrX2lkGAIgASgDItABCglXb3JrT2ZmZXISEgoKbGlzdGluZ19pZBgBIAEoAxIQCghzdG9yZV9pZBgCIAEoAxISCgpzdG9yZV9uYW1lGAMgASgJEgwKBGlzYm4YBCABKAkSDQoFcHJpY2UYBSABKAESFgoOc3RvY2tfcXVhbnRpdHkYBiABKAUSFgoOYXZlcmFnZV9yYXRpbmcYByABKAESEgoKdG90YWxfc29sZBgIIAEoBRISCgplZGl0aW9uX2lkGAkgASgDEhQKDGlzX3N5bnRoZXRpYxgKIAEoCCKPAQoLV29ya0VkaXRpb24SEgoKZWRpdGlvbl9pZBgBIAEoAxINCgV0aXRsZRgCIAEoCRIRCglwdWJsaXNoZXIYAyABKAkSFAoMcHVibGlzaF95ZWFyGAQgASgFEhAKCGxhbmd1YWdlGAUgASgJEhIKCnBhZ2VfY291bnQYBiABKAUSDgoGaXNibjEzGAcgASgJIoQBCgpXb3JrUmV2aWV3EiQKBnJldmlldxgBIAEoCzIULmJvb2tzdG9yZS52MS5SZXZpZXcSEgoKbGlzdGluZ19pZBgCIAEoAxISCgpzdG9yZV9uYW1lGAMgASgJEhIKCmVkaXRpb25faWQYBCABKAMSFAoMaXNfc3ludGhldGljGAUgASgIIqMDCg9HZXRXb3JrUmVzcG9uc2USDwoHd29ya19pZBgBIAEoAxITCgt3b3JrX3JlZl9pZBgCIAEoAxIVCg1sb2NhbF93b3JrX2lkGAMgASgDEg0KBXRpdGxlGAQgASgJEhYKDmF1dGhvcl9kaXNwbGF5GAUgASgJEhIKCmNhdGVnb3JpZXMYBiADKAkSEgoKc3VtbWFyeV9lbhgHIAEoCRISCgpzdW1tYXJ5X3poGAggASgJEicKBm9mZmVycxgJIAMoCzIXLmJvb2tzdG9yZS52MS5Xb3JrT2ZmZXISKwoIZWRpdGlvbnMYCiADKAsyGS5ib29rc3RvcmUudjEuV29ya0VkaXRpb24SKQoHcmV2aWV3cxgLIAMoCzIYLmJvb2tzdG9yZS52MS5Xb3JrUmV2aWV3EhQKDHJldmlld19jb3VudBgMIAEoBRITCgttZWFuX3JhdGluZxgNIAEoARIRCgltaW5fcHJpY2UYDiABKAESEQoJbWF4X3ByaWNlGA8gASgBEh4KFmhhc19zeW50aGV0aWNfbGlzdGluZ3MYECABKAgiJwoXTG9va3VwQm9va0J5SVNCTlJlcXVlc3QSDAoEaXNibhgBIAEoCSKZAgoYTG9va3VwQm9va0J5SVNCTlJlc3BvbnNlEg0KBXRpdGxlGAEgASgJEg4KBmF1dGhvchgCIAEoCRIRCglwdWJsaXNoZXIYAyABKAkSGAoQcHVibGljYXRpb25feWVhchgEIAEoBRISCgpwYWdlX2NvdW50GAUgASgFEhMKC2Rlc2NyaXB0aW9uGAYgASgJEhcKD2NvdmVyX2ltYWdlX3VybBgHIAEoCRISCgpjYXRlZ29yaWVzGAggAygJEg4KBnNvdXJjZRgJIAEoCRITCgthdHRyaWJ1dGlvbhgKIAEoCRIdChVkZXNjcmlwdGlvbl90cmFuc2llbnQYCyABKAgSFwoPY292ZXJfdHJhbnNpZW50GAwgASgIIqQDChFJZGVudGl0eUNhbmRpZGF0ZRISCgplZGl0aW9uX2lkGAEgASgDEg8KB3dvcmtfaWQYAiABKAMSFQoNZWRpdGlvbl90aXRsZRgDIAEoCRISCgp3b3JrX3RpdGxlGAQgASgJEhYKDmF1dGhvcl9kaXNwbGF5GAUgASgJEg4KBmlzYm4xMxgGIAEoCRINCgVzY29yZRgHIAEoARIPCgdvdXRjb21lGAggASgJEhUKDXJlamVjdF9yZWFzb24YCSABKAkSFwoPaWRlbnRpZmllcl9iYW5kGAogASgJEhIKCnRpdGxlX2JhbmQYCyABKAkSEwoLYXV0aG9yX2JhbmQYDCABKAkSEQoJeWVhcl9iYW5kGA0gASgJEhYKDnB1Ymxpc2hlcl9iYW5kGA4gASgJEhUKDWxhbmd1YWdlX2JhbmQYDyABKAkSEgoKcGFnZXNfYmFuZBgQIAEoCRIRCgl3b3JrX3ZldG8YESADKAkSFAoMZWRpdGlvbl92ZXRvGBIgAygJEh8KF3N1cHByZXNzZWRfYnlfYXNzZXJ0aW9uGBMgASgIIrgBCiBTdWdnZXN0SWRlbnRpdHlDYW5kaWRhdGVzUmVxdWVzdBISCgpsaXN0aW5nX2lkGAEgASgDEg0KBXRpdGxlGAIgASgJEg4KBmF1dGhvchgDIAEoCRIRCglwdWJsaXNoZXIYBCABKAkSGAoQcHVibGljYXRpb25feWVhchgFIAEoBRISCgpwYWdlX2NvdW50GAYgASgFEhAKCGxhbmd1YWdlGAcgASgJEg4KBmlzYm4xMxgIIAEoCSJpCiFTdWdnZXN0SWRlbnRpdHlDYW5kaWRhdGVzUmVzcG9uc2USDwoHZW5hYmxlZBgBIAEoCBIzCgpjYW5kaWRhdGVzGAIgAygLMh8uYm9va3N0b3JlLnYxLklkZW50aXR5Q2FuZGlkYXRlIsQBCg5SZXZpZXdQcm9wb3NhbBITCgtldmlkZW5jZV9pZBgBIAEoAxISCgpsaXN0aW5nX2lkGAIgASgDEhUKDWxpc3RpbmdfdGl0bGUYAyABKAkSFgoObGlzdGluZ19hdXRob3IYBCABKAkSEgoKZWRpdGlvbl9pZBgFIAEoAxIPCgd3b3JrX2lkGAYgASgDEhIKCndvcmtfdGl0bGUYByABKAkSDQoFc2NvcmUYCCABKAESEgoKYmFuZHNfanNvbhgJIAEoCSImChVMaXN0UmV2aWV3QmFuZFJlcXVlc3QSDQoFbGltaXQYASABKAUiWgoWTGlzdFJldmlld0JhbmRSZXNwb25zZRIPCgdlbmFibGVkGAEgASgIEi8KCXByb3Bvc2FscxgCIAMoCzIcLmJvb2tzdG9yZS52MS5SZXZpZXdQcm9wb3NhbCKKAQoVQXNzZXJ0SWRlbnRpdHlSZXF1ZXN0EhIKCmxpc3RpbmdfaWQYASABKAMSFgoOY2FuZGlkYXRlX2tpbmQYAiABKAkSFAoMY2FuZGlkYXRlX2lkGAMgASgDEhAKCHJlbGF0aW9uGAQgASgJEg0KBWxldmVsGAUgASgJEg4KBnJlYXNvbhgGIAEoCSK/AQoWQXNzZXJ0SWRlbnRpdHlSZXNwb25zZRIUCgxhc3NlcnRpb25faWQYASABKAMSEwoLbGlua19zdGF0dXMYAiABKAkSEwoLd29ya19yZWZfaWQYAyABKAMSFgoOZWRpdGlvbl9yZWZfaWQYBCABKAMSFQoNbG9jYWxfd29ya19pZBgFIAEoAxIcChRzdXBwcmVzc2VkX3Byb3Bvc2FscxgGIAEoBRIYChByZWNvdmVyZWRfaXNibjEzGAcgASgJKvYBCgVHZW5yZRIVChFHRU5SRV9VTlNQRUNJRklFRBAAEgsKB0ZJQ1RJT04QARIPCgtOT05fRklDVElPThACEgsKB1NDSUVOQ0UQAxILCgdISVNUT1JZEAQSDQoJQklPR1JBUEhZEAUSCwoHTVlTVEVSWRAGEgsKB1JPTUFOQ0UQBxILCgdGQU5UQVNZEAgSEwoPU0NJRU5DRV9GSUNUSU9OEAkSDAoIVEhSSUxMRVIQChIKCgZIT1JST1IQCxINCglTRUxGX0hFTFAQDBIMCghCVVNJTkVTUxANEg4KClRFQ0hOT0xPR1kQDhIMCghDSElMRFJFThAPKpEBCglTb3J0T3JkZXISGgoWU09SVF9PUkRFUl9VTlNQRUNJRklFRBAAEg0KCVBSSUNFX0FTQxABEg4KClBSSUNFX0RFU0MQAhINCglUSVRMRV9BU0MQAxIOCgpUSVRMRV9ERVNDEAQSDwoLUkFUSU5HX0RFU0MQBRIZChVQVUJMSUNBVElPTl9ZRUFSX0RFU0MQBjK2BwoPTWVyY2hhbnRTZXJ2aWNlEkYKB0FkZEJvb2sSHC5ib29rc3RvcmUudjEuQWRkQm9va1JlcXVlc3QaHS5ib29rc3RvcmUudjEuQWRkQm9va1Jlc3BvbnNlEk8KClJlbW92ZUJvb2sSHy5ib29rc3RvcmUudjEuUmVtb3ZlQm9va1JlcXVlc3QaIC5ib29rc3RvcmUudjEuUmVtb3ZlQm9va1Jlc3BvbnNlElIKC1VwZGF0ZVN0b2NrEiAuYm9va3N0b3JlLnYxLlVwZGF0ZVN0b2NrUmVxdWVzdBohLmJvb2tzdG9yZS52MS5VcGRhdGVTdG9ja1Jlc3BvbnNlEmEKEEdldE1lcmNoYW50Qm9va3MSJS5ib29rc3RvcmUudjEuR2V0TWVyY2hhbnRCb29rc1JlcXVlc3QaJi5ib29rc3RvcmUudjEuR2V0TWVyY2hhbnRCb29rc1Jlc3BvbnNlElUKDEdldFNvbGRCb29rcxIhLmJvb2tzdG9yZS52MS5HZXRTb2xkQm9va3NSZXF1ZXN0GiIuYm9va3N0b3JlLnYxLkdldFNvbGRCb29rc1Jlc3BvbnNlEmEKEEdldExvd1N0b2NrQm9va3MSJS5ib29rc3RvcmUudjEuR2V0TG93U3RvY2tCb29rc1JlcXVlc3QaJi5ib29rc3RvcmUudjEuR2V0TG93U3RvY2tCb29rc1Jlc3BvbnNlEmEKEExvb2t1cEJvb2tCeUlTQk4SJS5ib29rc3RvcmUudjEuTG9va3VwQm9va0J5SVNCTlJlcXVlc3QaJi5ib29rc3RvcmUudjEuTG9va3VwQm9va0J5SVNCTlJlc3BvbnNlEnwKGVN1Z2dlc3RJZGVudGl0eUNhbmRpZGF0ZXMSLi5ib29rc3RvcmUudjEuU3VnZ2VzdElkZW50aXR5Q2FuZGlkYXRlc1JlcXVlc3QaLy5ib29rc3RvcmUudjEuU3VnZ2VzdElkZW50aXR5Q2FuZGlkYXRlc1Jlc3BvbnNlElsKDkxpc3RSZXZpZXdCYW5kEiMuYm9va3N0b3JlLnYxLkxpc3RSZXZpZXdCYW5kUmVxdWVzdBokLmJvb2tzdG9yZS52MS5MaXN0UmV2aWV3QmFuZFJlc3BvbnNlElsKDkFzc2VydElkZW50aXR5EiMuYm9va3N0b3JlLnYxLkFzc2VydElkZW50aXR5UmVxdWVzdBokLmJvb2tzdG9yZS52MS5Bc3NlcnRJZGVudGl0eVJlc3BvbnNlMt4FCg9DdXN0b21lclNlcnZpY2USZAoRR2V0QXZhaWxhYmxlQm9va3MSJi5ib29rc3RvcmUudjEuR2V0QXZhaWxhYmxlQm9va3NSZXF1ZXN0GicuYm9va3N0b3JlLnYxLkdldEF2YWlsYWJsZUJvb2tzUmVzcG9uc2USWwoOR2V0Qm9va0RldGFpbHMSIy5ib29rc3RvcmUudjEuR2V0Qm9va0RldGFpbHNSZXF1ZXN0GiQuYm9va3N0b3JlLnYxLkdldEJvb2tEZXRhaWxzUmVzcG9uc2USVQoMUHVyY2hhc2VCb29rEiEuYm9va3N0b3JlLnYxLlB1cmNoYXNlQm9va1JlcXVlc3QaIi5ib29rc3RvcmUudjEuUHVyY2hhc2VCb29rUmVzcG9uc2USVQoMQ2hlY2tvdXRDYXJ0EiEuYm9va3N0b3JlLnYxLkNoZWNrb3V0Q2FydFJlcXVlc3QaIi5ib29rc3RvcmUudjEuQ2hlY2tvdXRDYXJ0UmVzcG9uc2USTAoJQWRkUmV2aWV3Eh4uYm9va3N0b3JlLnYxLkFkZFJldmlld1JlcXVlc3QaHy5ib29rc3RvcmUudjEuQWRkUmV2aWV3UmVzcG9uc2USWwoOR2V0Qm9va1Jldmlld3MSIy5ib29rc3RvcmUudjEuR2V0Qm9va1Jldmlld3NSZXF1ZXN0GiQuYm9va3N0b3JlLnYxLkdldEJvb2tSZXZpZXdzUmVzcG9uc2USZwoSR2V0UHVyY2hhc2VIaXN0b3J5EicuYm9va3N0b3JlLnYxLkdldFB1cmNoYXNlSGlzdG9yeVJlcXVlc3QaKC5ib29rc3RvcmUudjEuR2V0UHVyY2hhc2VIaXN0b3J5UmVzcG9uc2USRgoHR2V0V29yaxIcLmJvb2tzdG9yZS52MS5HZXRXb3JrUmVxdWVzdBodLmJvb2tzdG9yZS52MS5HZXRXb3JrUmVzcG9uc2VCNlo0Z2l0aHViLmNvbS9MdWNreVA4Nkgvc21hcnQtYm9va3N0b3JlL2dlbjtib29rc3RvcmV2MWIGcHJvdG8z");
+  fileDesc("Cg9ib29rc3RvcmUucHJvdG8SDGJvb2tzdG9yZS52MSKZAwoEQm9vaxIKCgJpZBgBIAEoAxIQCghzdG9yZV9pZBgCIAEoAxIMCgRpc2JuGAMgASgJEg0KBXRpdGxlGAQgASgJEg4KBmF1dGhvchgFIAEoCRIiCgVnZW5yZRgGIAEoDjITLmJvb2tzdG9yZS52MS5HZW5yZRIRCglwdWJsaXNoZXIYByABKAkSGAoQcHVibGljYXRpb25feWVhchgIIAEoBRISCgpwYWdlX2NvdW50GAkgASgFEhAKCGxhbmd1YWdlGAogASgJEhcKD2NvdmVyX2ltYWdlX3VybBgLIAEoCRITCgtkZXNjcmlwdGlvbhgMIAEoCRINCgVwcmljZRgNIAEoARIWCg5zdG9ja19xdWFudGl0eRgOIAEoBRISCgp0b3RhbF9zb2xkGA8gASgFEhYKDmF2ZXJhZ2VfcmF0aW5nGBAgASgBEhIKCmNyZWF0ZWRfYXQYESABKAkSEgoKc3RvcmVfbmFtZRgSIAEoCRIUCgxpc19zeW50aGV0aWMYEyABKAgSEAoIaGFzX3dvcmsYFCABKAgiigEKBlJldmlldxIKCgJpZBgBIAEoAxIPCgdib29rX2lkGAIgASgDEhMKC2N1c3RvbWVyX2lkGAMgASgDEhUKDWN1c3RvbWVyX25hbWUYBCABKAkSDgoGcmF0aW5nGAUgASgFEhMKC3Jldmlld190ZXh0GAYgASgJEhIKCmNyZWF0ZWRfYXQYByABKAkipgEKBFNhbGUSCgoCaWQYASABKAMSDwoHYm9va19pZBgCIAEoAxISCgpib29rX3RpdGxlGAMgASgJEhMKC2N1c3RvbWVyX2lkGAQgASgDEhUKDWN1c3RvbWVyX25hbWUYBSABKAkSEAoIcXVhbnRpdHkYBiABKAUSGQoRcHJpY2VfYXRfcHVyY2hhc2UYByABKAESFAoMcHVyY2hhc2VkX2F0GAggASgJIokCCg5BZGRCb29rUmVxdWVzdBIMCgRpc2JuGAEgASgJEg0KBXRpdGxlGAIgASgJEg4KBmF1dGhvchgDIAEoCRIiCgVnZW5yZRgEIAEoDjITLmJvb2tzdG9yZS52MS5HZW5yZRIRCglwdWJsaXNoZXIYBSABKAkSGAoQcHVibGljYXRpb25feWVhchgGIAEoBRISCgpwYWdlX2NvdW50GAcgASgFEhAKCGxhbmd1YWdlGAggASgJEhcKD2NvdmVyX2ltYWdlX3VybBgJIAEoCRITCgtkZXNjcmlwdGlvbhgKIAEoCRINCgVwcmljZRgLIAEoARIWCg5zdG9ja19xdWFudGl0eRgMIAEoBSIzCg9BZGRCb29rUmVzcG9uc2USIAoEYm9vaxgBIAEoCzISLmJvb2tzdG9yZS52MS5Cb29rIiQKEVJlbW92ZUJvb2tSZXF1ZXN0Eg8KB2Jvb2tfaWQYASABKAMiJQoSUmVtb3ZlQm9va1Jlc3BvbnNlEg8KB21lc3NhZ2UYASABKAkiPgoSVXBkYXRlU3RvY2tSZXF1ZXN0Eg8KB2Jvb2tfaWQYASABKAMSFwoPcXVhbnRpdHlfdG9fYWRkGAIgASgFIjcKE1VwZGF0ZVN0b2NrUmVzcG9uc2USIAoEYm9vaxgBIAEoCzISLmJvb2tzdG9yZS52MS5Cb29rIjMKF0dldE1lcmNoYW50Qm9va3NSZXF1ZXN0EhgKEGluY2x1ZGVfc29sZF9vdXQYASABKAgiPQoYR2V0TWVyY2hhbnRCb29rc1Jlc3BvbnNlEiEKBWJvb2tzGAEgAygLMhIuYm9va3N0b3JlLnYxLkJvb2siOwoTR2V0U29sZEJvb2tzUmVxdWVzdBISCgpzdGFydF9kYXRlGAEgASgJEhAKCGVuZF9kYXRlGAIgASgJIjkKFEdldFNvbGRCb29rc1Jlc3BvbnNlEiEKBXNhbGVzGAEgAygLMhIuYm9va3N0b3JlLnYxLlNhbGUiLAoXR2V0TG93U3RvY2tCb29rc1JlcXVlc3QSEQoJdGhyZXNob2xkGAEgASgFIj0KGEdldExvd1N0b2NrQm9va3NSZXNwb25zZRIhCgVib29rcxgBIAMoCzISLmJvb2tzdG9yZS52MS5Cb29rIuYBChhHZXRBdmFpbGFibGVCb29rc1JlcXVlc3QSFAoMc2VhcmNoX3F1ZXJ5GAEgASgJEikKDGdlbnJlX2ZpbHRlchgCIAEoDjITLmJvb2tzdG9yZS52MS5HZW5yZRIVCg1hdXRob3JfZmlsdGVyGAMgASgJEhEKCW1pbl9wcmljZRgEIAEoARIRCgltYXhfcHJpY2UYBSABKAESKwoKc29ydF9vcmRlchgGIAEoDjIXLmJvb2tzdG9yZS52MS5Tb3J0T3JkZXISDAoEcGFnZRgHIAEoBRIRCglwYWdlX3NpemUYCCABKAUidAoZR2V0QXZhaWxhYmxlQm9va3NSZXNwb25zZRIhCgVib29rcxgBIAMoCzISLmJvb2tzdG9yZS52MS5Cb29rEhMKC3RvdGFsX2NvdW50GAIgASgFEgwKBHBhZ2UYAyABKAUSEQoJcGFnZV9zaXplGAQgASgFIigKFUdldEJvb2tEZXRhaWxzUmVxdWVzdBIPCgdib29rX2lkGAEgASgDIjoKFkdldEJvb2tEZXRhaWxzUmVzcG9uc2USIAoEYm9vaxgBIAEoCzISLmJvb2tzdG9yZS52MS5Cb29rIjgKE1B1cmNoYXNlQm9va1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAxIQCghxdWFudGl0eRgCIAEoBSJJChRQdXJjaGFzZUJvb2tSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJEiAKBHNhbGUYAiABKAsyEi5ib29rc3RvcmUudjEuU2FsZSItCghDYXJ0SXRlbRIPCgdib29rX2lkGAEgASgDEhAKCHF1YW50aXR5GAIgASgFIjwKE0NoZWNrb3V0Q2FydFJlcXVlc3QSJQoFaXRlbXMYASADKAsyFi5ib29rc3RvcmUudjEuQ2FydEl0ZW0iSgoUQ2hlY2tvdXRDYXJ0UmVzcG9uc2USDwoHbWVzc2FnZRgBIAEoCRIhCgVzYWxlcxgCIAMoCzISLmJvb2tzdG9yZS52MS5TYWxlIkgKEEFkZFJldmlld1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAxIOCgZyYXRpbmcYAiABKAUSEwoLcmV2aWV3X3RleHQYAyABKAkiOQoRQWRkUmV2aWV3UmVzcG9uc2USJAoGcmV2aWV3GAEgASgLMhQuYm9va3N0b3JlLnYxLlJldmlldyIoChVHZXRCb29rUmV2aWV3c1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAyI/ChZHZXRCb29rUmV2aWV3c1Jlc3BvbnNlEiUKB3Jldmlld3MYASADKAsyFC5ib29rc3RvcmUudjEuUmV2aWV3IhsKGUdldFB1cmNoYXNlSGlzdG9yeVJlcXVlc3QiQwoaR2V0UHVyY2hhc2VIaXN0b3J5UmVzcG9uc2USJQoJcHVyY2hhc2VzGAEgAygLMhIuYm9va3N0b3JlLnYxLlNhbGUiMgoOR2V0V29ya1JlcXVlc3QSDwoHYm9va19pZBgBIAEoAxIPCgd3b3JrX2lkGAIgASgDIuYBCglXb3JrT2ZmZXISEgoKbGlzdGluZ19pZBgBIAEoAxIQCghzdG9yZV9pZBgCIAEoAxISCgpzdG9yZV9uYW1lGAMgASgJEgwKBGlzYm4YBCABKAkSDQoFcHJpY2UYBSABKAESFgoOc3RvY2tfcXVhbnRpdHkYBiABKAUSFgoOYXZlcmFnZV9yYXRpbmcYByABKAESEgoKdG90YWxfc29sZBgIIAEoBRISCgplZGl0aW9uX2lkGAkgASgDEhQKDGlzX3N5bnRoZXRpYxgKIAEoCBIUCgxyZXZpZXdfY291bnQYCyABKAUijwEKC1dvcmtFZGl0aW9uEhIKCmVkaXRpb25faWQYASABKAMSDQoFdGl0bGUYAiABKAkSEQoJcHVibGlzaGVyGAMgASgJEhQKDHB1Ymxpc2hfeWVhchgEIAEoBRIQCghsYW5ndWFnZRgFIAEoCRISCgpwYWdlX2NvdW50GAYgASgFEg4KBmlzYm4xMxgHIAEoCSL/AQoKV29ya1JldmlldxIkCgZyZXZpZXcYASABKAsyFC5ib29rc3RvcmUudjEuUmV2aWV3EhIKCmxpc3RpbmdfaWQYAiABKAMSEgoKc3RvcmVfbmFtZRgDIAEoCRISCgplZGl0aW9uX2lkGAQgASgDEhQKDGlzX3N5bnRoZXRpYxgFIAEoCBIZChF2ZXJpZmllZF9wdXJjaGFzZRgGIAEoCBIVCg1lZGl0aW9uX3RpdGxlGAcgASgJEhkKEWVkaXRpb25fcHVibGlzaGVyGAggASgJEhQKDGVkaXRpb25feWVhchgJIAEoBRIWCg5lZGl0aW9uX2lzYm4xMxgKIAEoCSL2AwoPR2V0V29ya1Jlc3BvbnNlEg8KB3dvcmtfaWQYASABKAMSEwoLd29ya19yZWZfaWQYAiABKAMSFQoNbG9jYWxfd29ya19pZBgDIAEoAxINCgV0aXRsZRgEIAEoCRIWCg5hdXRob3JfZGlzcGxheRgFIAEoCRISCgpjYXRlZ29yaWVzGAYgAygJEhIKCnN1bW1hcnlfZW4YByABKAkSEgoKc3VtbWFyeV96aBgIIAEoCRInCgZvZmZlcnMYCSADKAsyFy5ib29rc3RvcmUudjEuV29ya09mZmVyEisKCGVkaXRpb25zGAogAygLMhkuYm9va3N0b3JlLnYxLldvcmtFZGl0aW9uEikKB3Jldmlld3MYCyADKAsyGC5ib29rc3RvcmUudjEuV29ya1JldmlldxIUCgxyZXZpZXdfY291bnQYDCABKAUSEwoLbWVhbl9yYXRpbmcYDSABKAESEQoJbWluX3ByaWNlGA4gASgBEhEKCW1heF9wcmljZRgPIAEoARIeChZoYXNfc3ludGhldGljX2xpc3RpbmdzGBAgASgIEh0KFXZlcmlmaWVkX3Jldmlld19jb3VudBgRIAEoBRIcChR2ZXJpZmllZF9tZWFuX3JhdGluZxgSIAEoARIUCgxkZW1vX2VuYWJsZWQYEyABKAgiJwoXTG9va3VwQm9va0J5SVNCTlJlcXVlc3QSDAoEaXNibhgBIAEoCSKZAgoYTG9va3VwQm9va0J5SVNCTlJlc3BvbnNlEg0KBXRpdGxlGAEgASgJEg4KBmF1dGhvchgCIAEoCRIRCglwdWJsaXNoZXIYAyABKAkSGAoQcHVibGljYXRpb25feWVhchgEIAEoBRISCgpwYWdlX2NvdW50GAUgASgFEhMKC2Rlc2NyaXB0aW9uGAYgASgJEhcKD2NvdmVyX2ltYWdlX3VybBgHIAEoCRISCgpjYXRlZ29yaWVzGAggAygJEg4KBnNvdXJjZRgJIAEoCRITCgthdHRyaWJ1dGlvbhgKIAEoCRIdChVkZXNjcmlwdGlvbl90cmFuc2llbnQYCyABKAgSFwoPY292ZXJfdHJhbnNpZW50GAwgASgIIqQDChFJZGVudGl0eUNhbmRpZGF0ZRISCgplZGl0aW9uX2lkGAEgASgDEg8KB3dvcmtfaWQYAiABKAMSFQoNZWRpdGlvbl90aXRsZRgDIAEoCRISCgp3b3JrX3RpdGxlGAQgASgJEhYKDmF1dGhvcl9kaXNwbGF5GAUgASgJEg4KBmlzYm4xMxgGIAEoCRINCgVzY29yZRgHIAEoARIPCgdvdXRjb21lGAggASgJEhUKDXJlamVjdF9yZWFzb24YCSABKAkSFwoPaWRlbnRpZmllcl9iYW5kGAogASgJEhIKCnRpdGxlX2JhbmQYCyABKAkSEwoLYXV0aG9yX2JhbmQYDCABKAkSEQoJeWVhcl9iYW5kGA0gASgJEhYKDnB1Ymxpc2hlcl9iYW5kGA4gASgJEhUKDWxhbmd1YWdlX2JhbmQYDyABKAkSEgoKcGFnZXNfYmFuZBgQIAEoCRIRCgl3b3JrX3ZldG8YESADKAkSFAoMZWRpdGlvbl92ZXRvGBIgAygJEh8KF3N1cHByZXNzZWRfYnlfYXNzZXJ0aW9uGBMgASgIIrgBCiBTdWdnZXN0SWRlbnRpdHlDYW5kaWRhdGVzUmVxdWVzdBISCgpsaXN0aW5nX2lkGAEgASgDEg0KBXRpdGxlGAIgASgJEg4KBmF1dGhvchgDIAEoCRIRCglwdWJsaXNoZXIYBCABKAkSGAoQcHVibGljYXRpb25feWVhchgFIAEoBRISCgpwYWdlX2NvdW50GAYgASgFEhAKCGxhbmd1YWdlGAcgASgJEg4KBmlzYm4xMxgIIAEoCSJpCiFTdWdnZXN0SWRlbnRpdHlDYW5kaWRhdGVzUmVzcG9uc2USDwoHZW5hYmxlZBgBIAEoCBIzCgpjYW5kaWRhdGVzGAIgAygLMh8uYm9va3N0b3JlLnYxLklkZW50aXR5Q2FuZGlkYXRlIsQBCg5SZXZpZXdQcm9wb3NhbBITCgtldmlkZW5jZV9pZBgBIAEoAxISCgpsaXN0aW5nX2lkGAIgASgDEhUKDWxpc3RpbmdfdGl0bGUYAyABKAkSFgoObGlzdGluZ19hdXRob3IYBCABKAkSEgoKZWRpdGlvbl9pZBgFIAEoAxIPCgd3b3JrX2lkGAYgASgDEhIKCndvcmtfdGl0bGUYByABKAkSDQoFc2NvcmUYCCABKAESEgoKYmFuZHNfanNvbhgJIAEoCSImChVMaXN0UmV2aWV3QmFuZFJlcXVlc3QSDQoFbGltaXQYASABKAUiWgoWTGlzdFJldmlld0JhbmRSZXNwb25zZRIPCgdlbmFibGVkGAEgASgIEi8KCXByb3Bvc2FscxgCIAMoCzIcLmJvb2tzdG9yZS52MS5SZXZpZXdQcm9wb3NhbCKKAQoVQXNzZXJ0SWRlbnRpdHlSZXF1ZXN0EhIKCmxpc3RpbmdfaWQYASABKAMSFgoOY2FuZGlkYXRlX2tpbmQYAiABKAkSFAoMY2FuZGlkYXRlX2lkGAMgASgDEhAKCHJlbGF0aW9uGAQgASgJEg0KBWxldmVsGAUgASgJEg4KBnJlYXNvbhgGIAEoCSK/AQoWQXNzZXJ0SWRlbnRpdHlSZXNwb25zZRIUCgxhc3NlcnRpb25faWQYASABKAMSEwoLbGlua19zdGF0dXMYAiABKAkSEwoLd29ya19yZWZfaWQYAyABKAMSFgoOZWRpdGlvbl9yZWZfaWQYBCABKAMSFQoNbG9jYWxfd29ya19pZBgFIAEoAxIcChRzdXBwcmVzc2VkX3Byb3Bvc2FscxgGIAEoBRIYChByZWNvdmVyZWRfaXNibjEzGAcgASgJIqYBCg5DcmVhdGlvbk1lbWJlchISCgpsaXN0aW5nX2lkGAEgASgDEhUKDWxpc3RpbmdfdGl0bGUYAiABKAkSEgoKc3RvcmVfbmFtZRgDIAEoCRISCgplZGl0aW9uX2lkGAQgASgDEhUKDWVkaXRpb25fdGl0bGUYBSABKAkSEwoLd29ya19yZWZfaWQYBiABKAMSFQoNbG9jYWxfd29ya19pZBgHIAEoAyK5AQoIQ3JlYXRpb24SCgoCaWQYASABKAMSDAoEa2luZBgCIAEoCRINCgV0aXRsZRgDIAEoCRISCgpjcmVhdGVkX2J5GAQgASgJEhIKCmNyZWF0ZWRfYXQYBSABKAkSFwoPZGVyaXZhdGlvbl9qc29uGAYgASgJEi0KB21lbWJlcnMYByADKAsyHC5ib29rc3RvcmUudjEuQ3JlYXRpb25NZW1iZXISFAoMbWVtYmVyX2NvdW50GAggASgFIkkKFUNyZWF0ZUNyZWF0aW9uUmVxdWVzdBIMCgRraW5kGAEgASgJEg0KBXRpdGxlGAIgASgJEhMKC2xpc3RpbmdfaWRzGAMgAygDIkIKFkNyZWF0ZUNyZWF0aW9uUmVzcG9uc2USKAoIY3JlYXRpb24YASABKAsyFi5ib29rc3RvcmUudjEuQ3JlYXRpb24iKQoSR2V0Q3JlYXRpb25SZXF1ZXN0EhMKC2NyZWF0aW9uX2lkGAEgASgDIj8KE0dldENyZWF0aW9uUmVzcG9uc2USKAoIY3JlYXRpb24YASABKAsyFi5ib29rc3RvcmUudjEuQ3JlYXRpb24iFgoUTGlzdENyZWF0aW9uc1JlcXVlc3QiQgoVTGlzdENyZWF0aW9uc1Jlc3BvbnNlEikKCWNyZWF0aW9ucxgBIAMoCzIWLmJvb2tzdG9yZS52MS5DcmVhdGlvbiJoChxVcGRhdGVDcmVhdGlvbk1lbWJlcnNSZXF1ZXN0EhMKC2NyZWF0aW9uX2lkGAEgASgDEhcKD2FkZF9saXN0aW5nX2lkcxgCIAMoAxIaChJyZW1vdmVfbGlzdGluZ19pZHMYAyADKAMiSQodVXBkYXRlQ3JlYXRpb25NZW1iZXJzUmVzcG9uc2USKAoIY3JlYXRpb24YASABKAsyFi5ib29rc3RvcmUudjEuQ3JlYXRpb24inAEKDFdvcmtTbmFwc2hvdBIPCgd3b3JrX2lkGAEgASgDEhQKDHJldmlld19jb3VudBgCIAEoBRITCgttZWFuX3JhdGluZxgDIAEoARIdChV2ZXJpZmllZF9yZXZpZXdfY291bnQYBCABKAUSHAoUdmVyaWZpZWRfbWVhbl9yYXRpbmcYBSABKAESEwoLb2ZmZXJfY291bnQYBiABKAUiPAoURGVtb1NwbGl0V29ya1JlcXVlc3QSDwoHd29ya19pZBgBIAEoAxITCgtsaXN0aW5nX2lkcxgCIAMoAyLJAQoVRGVtb1NwbGl0V29ya1Jlc3BvbnNlEg8KB2VuYWJsZWQYASABKAgSKgoGYmVmb3JlGAIgASgLMhouYm9va3N0b3JlLnYxLldvcmtTbmFwc2hvdBIpCgVhZnRlchgDIAEoCzIaLmJvb2tzdG9yZS52MS5Xb3JrU25hcHNob3QSLgoKc3BsaXRfd29yaxgEIAEoCzIaLmJvb2tzdG9yZS52MS5Xb3JrU25hcHNob3QSGAoQYXNzZXJ0aW9uc19jb3VudBgFIAEoBSI9ChVEZW1vUmVqb2luV29ya1JlcXVlc3QSDwoHd29ya19pZBgBIAEoAxITCgtsaXN0aW5nX2lkcxgCIAMoAyKaAQoWRGVtb1Jlam9pbldvcmtSZXNwb25zZRIPCgdlbmFibGVkGAEgASgIEioKBmJlZm9yZRgCIAEoCzIaLmJvb2tzdG9yZS52MS5Xb3JrU25hcHNob3QSKQoFYWZ0ZXIYAyABKAsyGi5ib29rc3RvcmUudjEuV29ya1NuYXBzaG90EhgKEGFzc2VydGlvbnNfY291bnQYBCABKAUq9gEKBUdlbnJlEhUKEUdFTlJFX1VOU1BFQ0lGSUVEEAASCwoHRklDVElPThABEg8KC05PTl9GSUNUSU9OEAISCwoHU0NJRU5DRRADEgsKB0hJU1RPUlkQBBINCglCSU9HUkFQSFkQBRILCgdNWVNURVJZEAYSCwoHUk9NQU5DRRAHEgsKB0ZBTlRBU1kQCBITCg9TQ0lFTkNFX0ZJQ1RJT04QCRIMCghUSFJJTExFUhAKEgoKBkhPUlJPUhALEg0KCVNFTEZfSEVMUBAMEgwKCEJVU0lORVNTEA0SDgoKVEVDSE5PTE9HWRAOEgwKCENISUxEUkVOEA8qkQEKCVNvcnRPcmRlchIaChZTT1JUX09SREVSX1VOU1BFQ0lGSUVEEAASDQoJUFJJQ0VfQVNDEAESDgoKUFJJQ0VfREVTQxACEg0KCVRJVExFX0FTQxADEg4KClRJVExFX0RFU0MQBBIPCgtSQVRJTkdfREVTQxAFEhkKFVBVQkxJQ0FUSU9OX1lFQVJfREVTQxAGMrYHCg9NZXJjaGFudFNlcnZpY2USRgoHQWRkQm9vaxIcLmJvb2tzdG9yZS52MS5BZGRCb29rUmVxdWVzdBodLmJvb2tzdG9yZS52MS5BZGRCb29rUmVzcG9uc2USTwoKUmVtb3ZlQm9vaxIfLmJvb2tzdG9yZS52MS5SZW1vdmVCb29rUmVxdWVzdBogLmJvb2tzdG9yZS52MS5SZW1vdmVCb29rUmVzcG9uc2USUgoLVXBkYXRlU3RvY2sSIC5ib29rc3RvcmUudjEuVXBkYXRlU3RvY2tSZXF1ZXN0GiEuYm9va3N0b3JlLnYxLlVwZGF0ZVN0b2NrUmVzcG9uc2USYQoQR2V0TWVyY2hhbnRCb29rcxIlLmJvb2tzdG9yZS52MS5HZXRNZXJjaGFudEJvb2tzUmVxdWVzdBomLmJvb2tzdG9yZS52MS5HZXRNZXJjaGFudEJvb2tzUmVzcG9uc2USVQoMR2V0U29sZEJvb2tzEiEuYm9va3N0b3JlLnYxLkdldFNvbGRCb29rc1JlcXVlc3QaIi5ib29rc3RvcmUudjEuR2V0U29sZEJvb2tzUmVzcG9uc2USYQoQR2V0TG93U3RvY2tCb29rcxIlLmJvb2tzdG9yZS52MS5HZXRMb3dTdG9ja0Jvb2tzUmVxdWVzdBomLmJvb2tzdG9yZS52MS5HZXRMb3dTdG9ja0Jvb2tzUmVzcG9uc2USYQoQTG9va3VwQm9va0J5SVNCThIlLmJvb2tzdG9yZS52MS5Mb29rdXBCb29rQnlJU0JOUmVxdWVzdBomLmJvb2tzdG9yZS52MS5Mb29rdXBCb29rQnlJU0JOUmVzcG9uc2USfAoZU3VnZ2VzdElkZW50aXR5Q2FuZGlkYXRlcxIuLmJvb2tzdG9yZS52MS5TdWdnZXN0SWRlbnRpdHlDYW5kaWRhdGVzUmVxdWVzdBovLmJvb2tzdG9yZS52MS5TdWdnZXN0SWRlbnRpdHlDYW5kaWRhdGVzUmVzcG9uc2USWwoOTGlzdFJldmlld0JhbmQSIy5ib29rc3RvcmUudjEuTGlzdFJldmlld0JhbmRSZXF1ZXN0GiQuYm9va3N0b3JlLnYxLkxpc3RSZXZpZXdCYW5kUmVzcG9uc2USWwoOQXNzZXJ0SWRlbnRpdHkSIy5ib29rc3RvcmUudjEuQXNzZXJ0SWRlbnRpdHlSZXF1ZXN0GiQuYm9va3N0b3JlLnYxLkFzc2VydElkZW50aXR5UmVzcG9uc2UykgoKD0N1c3RvbWVyU2VydmljZRJkChFHZXRBdmFpbGFibGVCb29rcxImLmJvb2tzdG9yZS52MS5HZXRBdmFpbGFibGVCb29rc1JlcXVlc3QaJy5ib29rc3RvcmUudjEuR2V0QXZhaWxhYmxlQm9va3NSZXNwb25zZRJbCg5HZXRCb29rRGV0YWlscxIjLmJvb2tzdG9yZS52MS5HZXRCb29rRGV0YWlsc1JlcXVlc3QaJC5ib29rc3RvcmUudjEuR2V0Qm9va0RldGFpbHNSZXNwb25zZRJVCgxQdXJjaGFzZUJvb2sSIS5ib29rc3RvcmUudjEuUHVyY2hhc2VCb29rUmVxdWVzdBoiLmJvb2tzdG9yZS52MS5QdXJjaGFzZUJvb2tSZXNwb25zZRJVCgxDaGVja291dENhcnQSIS5ib29rc3RvcmUudjEuQ2hlY2tvdXRDYXJ0UmVxdWVzdBoiLmJvb2tzdG9yZS52MS5DaGVja291dENhcnRSZXNwb25zZRJMCglBZGRSZXZpZXcSHi5ib29rc3RvcmUudjEuQWRkUmV2aWV3UmVxdWVzdBofLmJvb2tzdG9yZS52MS5BZGRSZXZpZXdSZXNwb25zZRJbCg5HZXRCb29rUmV2aWV3cxIjLmJvb2tzdG9yZS52MS5HZXRCb29rUmV2aWV3c1JlcXVlc3QaJC5ib29rc3RvcmUudjEuR2V0Qm9va1Jldmlld3NSZXNwb25zZRJnChJHZXRQdXJjaGFzZUhpc3RvcnkSJy5ib29rc3RvcmUudjEuR2V0UHVyY2hhc2VIaXN0b3J5UmVxdWVzdBooLmJvb2tzdG9yZS52MS5HZXRQdXJjaGFzZUhpc3RvcnlSZXNwb25zZRJGCgdHZXRXb3JrEhwuYm9va3N0b3JlLnYxLkdldFdvcmtSZXF1ZXN0Gh0uYm9va3N0b3JlLnYxLkdldFdvcmtSZXNwb25zZRJbCg5DcmVhdGVDcmVhdGlvbhIjLmJvb2tzdG9yZS52MS5DcmVhdGVDcmVhdGlvblJlcXVlc3QaJC5ib29rc3RvcmUudjEuQ3JlYXRlQ3JlYXRpb25SZXNwb25zZRJSCgtHZXRDcmVhdGlvbhIgLmJvb2tzdG9yZS52MS5HZXRDcmVhdGlvblJlcXVlc3QaIS5ib29rc3RvcmUudjEuR2V0Q3JlYXRpb25SZXNwb25zZRJYCg1MaXN0Q3JlYXRpb25zEiIuYm9va3N0b3JlLnYxLkxpc3RDcmVhdGlvbnNSZXF1ZXN0GiMuYm9va3N0b3JlLnYxLkxpc3RDcmVhdGlvbnNSZXNwb25zZRJwChVVcGRhdGVDcmVhdGlvbk1lbWJlcnMSKi5ib29rc3RvcmUudjEuVXBkYXRlQ3JlYXRpb25NZW1iZXJzUmVxdWVzdBorLmJvb2tzdG9yZS52MS5VcGRhdGVDcmVhdGlvbk1lbWJlcnNSZXNwb25zZRJYCg1EZW1vU3BsaXRXb3JrEiIuYm9va3N0b3JlLnYxLkRlbW9TcGxpdFdvcmtSZXF1ZXN0GiMuYm9va3N0b3JlLnYxLkRlbW9TcGxpdFdvcmtSZXNwb25zZRJbCg5EZW1vUmVqb2luV29yaxIjLmJvb2tzdG9yZS52MS5EZW1vUmVqb2luV29ya1JlcXVlc3QaJC5ib29rc3RvcmUudjEuRGVtb1Jlam9pbldvcmtSZXNwb25zZUI2WjRnaXRodWIuY29tL0x1Y2t5UDg2SC9zbWFydC1ib29rc3RvcmUvZ2VuO2Jvb2tzdG9yZXYxYgZwcm90bzM");
 
 /**
  * @generated from message bookstore.v1.Book
@@ -925,6 +925,17 @@ export type WorkOffer = Message<"bookstore.v1.WorkOffer"> & {
    * @generated from field: bool is_synthetic = 10;
    */
   isSynthetic: boolean;
+
+  /**
+   * PR 6 (additive, plan §8 two-axis trust): the exact denominator for
+   * THIS offer's own average_rating — the number of reviews written
+   * against this listing alone. The work-level aggregate has its own
+   * denominator (GetWorkResponse.review_count); the two axes are
+   * never averaged together or shown without their counts.
+   *
+   * @generated from field: int32 review_count = 11;
+   */
+  reviewCount: number;
 };
 
 /**
@@ -1022,6 +1033,45 @@ export type WorkReview = Message<"bookstore.v1.WorkReview"> & {
    * @generated from field: bool is_synthetic = 5;
    */
   isSynthetic: boolean;
+
+  /**
+   * PR 6 (additive, plan §8 "merged verified reviews"): true when a
+   * recorded sale ties this review's customer to this review's
+   * listing (a sales row for (book_id, customer_id)). The write path
+   * (AddReview) already refuses reviews without such a sale, so a
+   * review served from the product path is verified by construction;
+   * the flag is still computed per review at read time — never
+   * assumed — so rows that arrived outside AddReview (seed fixtures)
+   * are labelled by what the ledger actually shows.
+   *
+   * @generated from field: bool verified_purchase = 6;
+   */
+  verifiedPurchase: boolean;
+
+  /**
+   * PR 6 (additive, plan §8 edition-scoped receipts): the edition this
+   * review was written about, resolved through its listing's CURRENT
+   * link at read time (ref_editions via listing_links). Empty/zero
+   * when the listing is linked work-only or to a local work.
+   *
+   * @generated from field: string edition_title = 7;
+   */
+  editionTitle: string;
+
+  /**
+   * @generated from field: string edition_publisher = 8;
+   */
+  editionPublisher: string;
+
+  /**
+   * @generated from field: int32 edition_year = 9;
+   */
+  editionYear: number;
+
+  /**
+   * @generated from field: string edition_isbn13 = 10;
+   */
+  editionIsbn13: string;
 };
 
 /**
@@ -1126,6 +1176,31 @@ export type GetWorkResponse = Message<"bookstore.v1.GetWorkResponse"> & {
    * @generated from field: bool has_synthetic_listings = 16;
    */
   hasSyntheticListings: boolean;
+
+  /**
+   * PR 6 (additive, plan §8): the verified subset of the merged review
+   * set, with its OWN exact denominator — verified_review_count is the
+   * number of member reviews with a recorded sale behind them, and
+   * verified_mean_rating averages over exactly those. The all-reviews
+   * aggregate above stays; the page shows both, labelled.
+   *
+   * @generated from field: int32 verified_review_count = 17;
+   */
+  verifiedReviewCount: number;
+
+  /**
+   * @generated from field: double verified_mean_rating = 18;
+   */
+  verifiedMeanRating: number;
+
+  /**
+   * PR 6 (additive): true when the gated reversibility demo is enabled
+   * on this Worker (WORK_DEMO_ENABLED). The demo surface renders only
+   * then; the demo RPCs refuse server-side whenever it is off.
+   *
+   * @generated from field: bool demo_enabled = 19;
+   */
+  demoEnabled: boolean;
 };
 
 /**
@@ -1631,6 +1706,443 @@ export const AssertIdentityResponseSchema: GenMessage<AssertIdentityResponse> = 
   messageDesc(file_bookstore, 44);
 
 /**
+ * @generated from message bookstore.v1.CreationMember
+ */
+export type CreationMember = Message<"bookstore.v1.CreationMember"> & {
+  /**
+   * @generated from field: int64 listing_id = 1;
+   */
+  listingId: bigint;
+
+  /**
+   * @generated from field: string listing_title = 2;
+   */
+  listingTitle: string;
+
+  /**
+   * @generated from field: string store_name = 3;
+   */
+  storeName: string;
+
+  /**
+   * The member's edition / work AT READ TIME (via its current link),
+   * so the page can say which edition of which work each member is.
+   *
+   * @generated from field: int64 edition_id = 4;
+   */
+  editionId: bigint;
+
+  /**
+   * @generated from field: string edition_title = 5;
+   */
+  editionTitle: string;
+
+  /**
+   * @generated from field: int64 work_ref_id = 6;
+   */
+  workRefId: bigint;
+
+  /**
+   * @generated from field: int64 local_work_id = 7;
+   */
+  localWorkId: bigint;
+};
+
+/**
+ * Describes the message bookstore.v1.CreationMember.
+ * Use `create(CreationMemberSchema)` to create a new message.
+ */
+export const CreationMemberSchema: GenMessage<CreationMember> = /*@__PURE__*/
+  messageDesc(file_bookstore, 45);
+
+/**
+ * @generated from message bookstore.v1.Creation
+ */
+export type Creation = Message<"bookstore.v1.Creation"> & {
+  /**
+   * @generated from field: int64 id = 1;
+   */
+  id: bigint;
+
+  /**
+   * "shelf", "bundle", "reading_list" or "derived_entry".
+   *
+   * @generated from field: string kind = 2;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: string title = 3;
+   */
+  title: string;
+
+  /**
+   * Who created it (the creator's username, snapshotted at birth).
+   *
+   * @generated from field: string created_by = 4;
+   */
+  createdBy: string;
+
+  /**
+   * @generated from field: string created_at = 5;
+   */
+  createdAt: string;
+
+  /**
+   * The derivation recorded at birth, as stored: a JSON object naming
+   * the exact member listing ids and, per listing, the edition / work
+   * ids it resolved to at creation time. The page header renders FROM
+   * this — lineage displayed, not hidden in a table (§8).
+   *
+   * @generated from field: string derivation_json = 6;
+   */
+  derivationJson: string;
+
+  /**
+   * Current members (filled by GetCreation; ListCreations returns the
+   * count only, in member_count).
+   *
+   * @generated from field: repeated bookstore.v1.CreationMember members = 7;
+   */
+  members: CreationMember[];
+
+  /**
+   * @generated from field: int32 member_count = 8;
+   */
+  memberCount: number;
+};
+
+/**
+ * Describes the message bookstore.v1.Creation.
+ * Use `create(CreationSchema)` to create a new message.
+ */
+export const CreationSchema: GenMessage<Creation> = /*@__PURE__*/
+  messageDesc(file_bookstore, 46);
+
+/**
+ * @generated from message bookstore.v1.CreateCreationRequest
+ */
+export type CreateCreationRequest = Message<"bookstore.v1.CreateCreationRequest"> & {
+  /**
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * @generated from field: repeated int64 listing_ids = 3;
+   */
+  listingIds: bigint[];
+};
+
+/**
+ * Describes the message bookstore.v1.CreateCreationRequest.
+ * Use `create(CreateCreationRequestSchema)` to create a new message.
+ */
+export const CreateCreationRequestSchema: GenMessage<CreateCreationRequest> = /*@__PURE__*/
+  messageDesc(file_bookstore, 47);
+
+/**
+ * @generated from message bookstore.v1.CreateCreationResponse
+ */
+export type CreateCreationResponse = Message<"bookstore.v1.CreateCreationResponse"> & {
+  /**
+   * @generated from field: bookstore.v1.Creation creation = 1;
+   */
+  creation?: Creation | undefined;
+};
+
+/**
+ * Describes the message bookstore.v1.CreateCreationResponse.
+ * Use `create(CreateCreationResponseSchema)` to create a new message.
+ */
+export const CreateCreationResponseSchema: GenMessage<CreateCreationResponse> = /*@__PURE__*/
+  messageDesc(file_bookstore, 48);
+
+/**
+ * @generated from message bookstore.v1.GetCreationRequest
+ */
+export type GetCreationRequest = Message<"bookstore.v1.GetCreationRequest"> & {
+  /**
+   * @generated from field: int64 creation_id = 1;
+   */
+  creationId: bigint;
+};
+
+/**
+ * Describes the message bookstore.v1.GetCreationRequest.
+ * Use `create(GetCreationRequestSchema)` to create a new message.
+ */
+export const GetCreationRequestSchema: GenMessage<GetCreationRequest> = /*@__PURE__*/
+  messageDesc(file_bookstore, 49);
+
+/**
+ * @generated from message bookstore.v1.GetCreationResponse
+ */
+export type GetCreationResponse = Message<"bookstore.v1.GetCreationResponse"> & {
+  /**
+   * @generated from field: bookstore.v1.Creation creation = 1;
+   */
+  creation?: Creation | undefined;
+};
+
+/**
+ * Describes the message bookstore.v1.GetCreationResponse.
+ * Use `create(GetCreationResponseSchema)` to create a new message.
+ */
+export const GetCreationResponseSchema: GenMessage<GetCreationResponse> = /*@__PURE__*/
+  messageDesc(file_bookstore, 50);
+
+/**
+ * @generated from message bookstore.v1.ListCreationsRequest
+ */
+export type ListCreationsRequest = Message<"bookstore.v1.ListCreationsRequest"> & {
+};
+
+/**
+ * Describes the message bookstore.v1.ListCreationsRequest.
+ * Use `create(ListCreationsRequestSchema)` to create a new message.
+ */
+export const ListCreationsRequestSchema: GenMessage<ListCreationsRequest> = /*@__PURE__*/
+  messageDesc(file_bookstore, 51);
+
+/**
+ * @generated from message bookstore.v1.ListCreationsResponse
+ */
+export type ListCreationsResponse = Message<"bookstore.v1.ListCreationsResponse"> & {
+  /**
+   * @generated from field: repeated bookstore.v1.Creation creations = 1;
+   */
+  creations: Creation[];
+};
+
+/**
+ * Describes the message bookstore.v1.ListCreationsResponse.
+ * Use `create(ListCreationsResponseSchema)` to create a new message.
+ */
+export const ListCreationsResponseSchema: GenMessage<ListCreationsResponse> = /*@__PURE__*/
+  messageDesc(file_bookstore, 52);
+
+/**
+ * @generated from message bookstore.v1.UpdateCreationMembersRequest
+ */
+export type UpdateCreationMembersRequest = Message<"bookstore.v1.UpdateCreationMembersRequest"> & {
+  /**
+   * @generated from field: int64 creation_id = 1;
+   */
+  creationId: bigint;
+
+  /**
+   * @generated from field: repeated int64 add_listing_ids = 2;
+   */
+  addListingIds: bigint[];
+
+  /**
+   * @generated from field: repeated int64 remove_listing_ids = 3;
+   */
+  removeListingIds: bigint[];
+};
+
+/**
+ * Describes the message bookstore.v1.UpdateCreationMembersRequest.
+ * Use `create(UpdateCreationMembersRequestSchema)` to create a new message.
+ */
+export const UpdateCreationMembersRequestSchema: GenMessage<UpdateCreationMembersRequest> = /*@__PURE__*/
+  messageDesc(file_bookstore, 53);
+
+/**
+ * @generated from message bookstore.v1.UpdateCreationMembersResponse
+ */
+export type UpdateCreationMembersResponse = Message<"bookstore.v1.UpdateCreationMembersResponse"> & {
+  /**
+   * @generated from field: bookstore.v1.Creation creation = 1;
+   */
+  creation?: Creation | undefined;
+};
+
+/**
+ * Describes the message bookstore.v1.UpdateCreationMembersResponse.
+ * Use `create(UpdateCreationMembersResponseSchema)` to create a new message.
+ */
+export const UpdateCreationMembersResponseSchema: GenMessage<UpdateCreationMembersResponse> = /*@__PURE__*/
+  messageDesc(file_bookstore, 54);
+
+/**
+ * The demo's before/after picture of one work: aggregates with exact
+ * denominators, exactly as GetWork computes them.
+ *
+ * @generated from message bookstore.v1.WorkSnapshot
+ */
+export type WorkSnapshot = Message<"bookstore.v1.WorkSnapshot"> & {
+  /**
+   * @generated from field: int64 work_id = 1;
+   */
+  workId: bigint;
+
+  /**
+   * @generated from field: int32 review_count = 2;
+   */
+  reviewCount: number;
+
+  /**
+   * @generated from field: double mean_rating = 3;
+   */
+  meanRating: number;
+
+  /**
+   * @generated from field: int32 verified_review_count = 4;
+   */
+  verifiedReviewCount: number;
+
+  /**
+   * @generated from field: double verified_mean_rating = 5;
+   */
+  verifiedMeanRating: number;
+
+  /**
+   * @generated from field: int32 offer_count = 6;
+   */
+  offerCount: number;
+};
+
+/**
+ * Describes the message bookstore.v1.WorkSnapshot.
+ * Use `create(WorkSnapshotSchema)` to create a new message.
+ */
+export const WorkSnapshotSchema: GenMessage<WorkSnapshot> = /*@__PURE__*/
+  messageDesc(file_bookstore, 55);
+
+/**
+ * @generated from message bookstore.v1.DemoSplitWorkRequest
+ */
+export type DemoSplitWorkRequest = Message<"bookstore.v1.DemoSplitWorkRequest"> & {
+  /**
+   * The fixture work to split, by projection work id.
+   *
+   * @generated from field: int64 work_id = 1;
+   */
+  workId: bigint;
+
+  /**
+   * The member listings to move onto a new local work.
+   *
+   * @generated from field: repeated int64 listing_ids = 2;
+   */
+  listingIds: bigint[];
+};
+
+/**
+ * Describes the message bookstore.v1.DemoSplitWorkRequest.
+ * Use `create(DemoSplitWorkRequestSchema)` to create a new message.
+ */
+export const DemoSplitWorkRequestSchema: GenMessage<DemoSplitWorkRequest> = /*@__PURE__*/
+  messageDesc(file_bookstore, 56);
+
+/**
+ * @generated from message bookstore.v1.DemoSplitWorkResponse
+ */
+export type DemoSplitWorkResponse = Message<"bookstore.v1.DemoSplitWorkResponse"> & {
+  /**
+   * @generated from field: bool enabled = 1;
+   */
+  enabled: boolean;
+
+  /**
+   * The original work before / after the split, and the new local
+   * work the split-off listings landed on.
+   *
+   * @generated from field: bookstore.v1.WorkSnapshot before = 2;
+   */
+  before?: WorkSnapshot | undefined;
+
+  /**
+   * @generated from field: bookstore.v1.WorkSnapshot after = 3;
+   */
+  after?: WorkSnapshot | undefined;
+
+  /**
+   * @generated from field: bookstore.v1.WorkSnapshot split_work = 4;
+   */
+  splitWork?: WorkSnapshot | undefined;
+
+  /**
+   * The number of assertions naming any involved listing, counted
+   * before and after: the demo's exit criterion is that this number
+   * (and the assertions themselves) never changes.
+   *
+   * @generated from field: int32 assertions_count = 5;
+   */
+  assertionsCount: number;
+};
+
+/**
+ * Describes the message bookstore.v1.DemoSplitWorkResponse.
+ * Use `create(DemoSplitWorkResponseSchema)` to create a new message.
+ */
+export const DemoSplitWorkResponseSchema: GenMessage<DemoSplitWorkResponse> = /*@__PURE__*/
+  messageDesc(file_bookstore, 57);
+
+/**
+ * @generated from message bookstore.v1.DemoRejoinWorkRequest
+ */
+export type DemoRejoinWorkRequest = Message<"bookstore.v1.DemoRejoinWorkRequest"> & {
+  /**
+   * The work the listings were split FROM (projection work id).
+   *
+   * @generated from field: int64 work_id = 1;
+   */
+  workId: bigint;
+
+  /**
+   * @generated from field: repeated int64 listing_ids = 2;
+   */
+  listingIds: bigint[];
+};
+
+/**
+ * Describes the message bookstore.v1.DemoRejoinWorkRequest.
+ * Use `create(DemoRejoinWorkRequestSchema)` to create a new message.
+ */
+export const DemoRejoinWorkRequestSchema: GenMessage<DemoRejoinWorkRequest> = /*@__PURE__*/
+  messageDesc(file_bookstore, 58);
+
+/**
+ * @generated from message bookstore.v1.DemoRejoinWorkResponse
+ */
+export type DemoRejoinWorkResponse = Message<"bookstore.v1.DemoRejoinWorkResponse"> & {
+  /**
+   * @generated from field: bool enabled = 1;
+   */
+  enabled: boolean;
+
+  /**
+   * @generated from field: bookstore.v1.WorkSnapshot before = 2;
+   */
+  before?: WorkSnapshot | undefined;
+
+  /**
+   * @generated from field: bookstore.v1.WorkSnapshot after = 3;
+   */
+  after?: WorkSnapshot | undefined;
+
+  /**
+   * @generated from field: int32 assertions_count = 4;
+   */
+  assertionsCount: number;
+};
+
+/**
+ * Describes the message bookstore.v1.DemoRejoinWorkResponse.
+ * Use `create(DemoRejoinWorkResponseSchema)` to create a new message.
+ */
+export const DemoRejoinWorkResponseSchema: GenMessage<DemoRejoinWorkResponse> = /*@__PURE__*/
+  messageDesc(file_bookstore, 59);
+
+/**
  * @generated from enum bookstore.v1.Genre
  */
 export enum Genre {
@@ -1943,6 +2455,60 @@ export const CustomerService: GenService<{
     methodKind: "unary";
     input: typeof GetWorkRequestSchema;
     output: typeof GetWorkResponseSchema;
+  },
+  /**
+   * Born-identified creations (Route B P4 PR 6, plan §3.8/§8).
+   * Worker-only, like GetWork.
+   *
+   * @generated from rpc bookstore.v1.CustomerService.CreateCreation
+   */
+  createCreation: {
+    methodKind: "unary";
+    input: typeof CreateCreationRequestSchema;
+    output: typeof CreateCreationResponseSchema;
+  },
+  /**
+   * @generated from rpc bookstore.v1.CustomerService.GetCreation
+   */
+  getCreation: {
+    methodKind: "unary";
+    input: typeof GetCreationRequestSchema;
+    output: typeof GetCreationResponseSchema;
+  },
+  /**
+   * @generated from rpc bookstore.v1.CustomerService.ListCreations
+   */
+  listCreations: {
+    methodKind: "unary";
+    input: typeof ListCreationsRequestSchema;
+    output: typeof ListCreationsResponseSchema;
+  },
+  /**
+   * @generated from rpc bookstore.v1.CustomerService.UpdateCreationMembers
+   */
+  updateCreationMembers: {
+    methodKind: "unary";
+    input: typeof UpdateCreationMembersRequestSchema;
+    output: typeof UpdateCreationMembersResponseSchema;
+  },
+  /**
+   * Gated reversibility demo (Route B P4 PR 6, plan §9 Step 7).
+   * Worker-only; both RPCs refuse unless WORK_DEMO_ENABLED is on.
+   *
+   * @generated from rpc bookstore.v1.CustomerService.DemoSplitWork
+   */
+  demoSplitWork: {
+    methodKind: "unary";
+    input: typeof DemoSplitWorkRequestSchema;
+    output: typeof DemoSplitWorkResponseSchema;
+  },
+  /**
+   * @generated from rpc bookstore.v1.CustomerService.DemoRejoinWork
+   */
+  demoRejoinWork: {
+    methodKind: "unary";
+    input: typeof DemoRejoinWorkRequestSchema;
+    output: typeof DemoRejoinWorkResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_bookstore, 1);
