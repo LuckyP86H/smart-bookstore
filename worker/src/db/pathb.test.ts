@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { QueryRow, QueryRunner, QueryValue, TransactionRunner } from "./client";
 import {
   assertIdentity,
+  authorVerdict,
+  chineseNumeralToInt,
+  extractEditionStatementLite,
+  extractPartLite,
   loadPathBModel,
   rankCandidates,
   rederiveListing,
@@ -285,6 +289,78 @@ class FakeDb {
     return this.calls.filter((c) => c.text.includes(needle));
   }
 }
+
+// Direct unit tests for the facet-lite extractors (Lily round 1:
+// previously the stub dropped part/statement outputs, so TS↔Python
+// divergences were unobservable). Every expectation below was first
+// produced by running scripts/catalogue/facets.py's extract_part /
+// extract_edition_statement on the same input in the data venv.
+describe("extractPartLite — Python facets.extract_part parity", () => {
+  it.each([
+    ["Vol 2", null], // VOLUME_RE gate: period-less "Vol" never fires
+    ["Vol. 2", "vol:2"],
+    ["Volume 3", "vol:3"],
+    ["Part II", "vol:2"], // roman numerals on the part branch
+    ["Part 2", "vol:2"],
+    ["第１２册", "vol:12"], // full-width digits, NFKC-folded
+    ["第十二册", "vol:12"], // Chinese numerals
+    ["第3卷", "vol:3"],
+    ["Vol. II", "marker"], // vol branch reads digits only
+    ["上册", "pos:upper"],
+    ["中卷", "pos:middle"],
+    ["下篇", "pos:lower"],
+    ["Effective Java", null],
+    ["", null],
+    [null, null],
+  ])("extractPartLite(%j) = %j", (title, expected) => {
+    expect(extractPartLite(title as string | null)).toBe(expected);
+  });
+});
+
+describe("extractEditionStatementLite — Python parity", () => {
+  it.each([
+    ["第3版", "ed:3"],
+    ["第三版", "ed:3"],
+    ["3rd edition", "ed:3"],
+    ["Revised Edition", "ed:revised"],
+    ["Effective Java", null],
+  ])("extractEditionStatementLite(%j) = %j", (title, expected) => {
+    expect(extractEditionStatementLite(title)).toBe(expected);
+  });
+});
+
+describe("chineseNumeralToInt", () => {
+  it.each([
+    ["12", 12],
+    ["十二", 12],
+    ["二十三", 23],
+    ["三", 3],
+    ["abc", null],
+    ["", null],
+  ])("chineseNumeralToInt(%j) = %j", (text, expected) => {
+    expect(chineseNumeralToInt(text)).toBe(expected);
+  });
+});
+
+describe("authorVerdict — Python author_verdict parity", () => {
+  it("agrees on identical names and reports missing without a display name", () => {
+    expect(authorVerdict("Joshua Bloch", "Joshua Bloch", [])).toBe("agree");
+    expect(authorVerdict("Joshua Bloch", null, [])).toBe("missing");
+    expect(authorVerdict("", "Joshua Bloch", [])).toBe("missing");
+  });
+
+  it("partial requires a shared token of length >= 3 (Python), not >= 2", () => {
+    // "Li" is a shared 2-char token: Python says conflict, the old
+    // TS threshold said partial.
+    expect(authorVerdict("Li Na", "Li Wei", [])).toBe("conflict");
+    // A shared 3+ char token is partial in both.
+    expect(authorVerdict("Joshua Bloch", "Joshua Smith", [])).toBe("partial");
+  });
+
+  it("conflicts when nothing of length >= 3 is shared", () => {
+    expect(authorVerdict("Joshua Bloch", "Brian Goetz", [])).toBe("conflict");
+  });
+});
 
 const LISTING = {
   id: 55n,

@@ -14,27 +14,125 @@ class FakeDb {
   link: Record<string, unknown> | null = null;
   taskStatus = "claimed";
   taskClaimedBy: string | null = "dead-worker";
+  // Configurable reconcile + claim fixtures (nit 11: the reconcile
+  // branches and the pathb_resolve execution/fail paths were
+  // previously uncovered — only happy-path rederive was tested).
+  assertedRows: QueryRow[] = [];
+  orphanRows: QueryRow[] = [];
+  claimRows: QueryRow[] | null = null;
+  listingGone = false;
+  claimAttempts = 0;
+  evidenceInserts = 0;
 
   run: QueryRunner = async (text, values) => {
     this.calls.push({ text, values });
     const rows = (v: unknown): QueryRow[] => v as QueryRow[];
-    // Sweep reconcile queries: nothing new to enqueue in this fixture.
-    if (text.includes("SELECT DISTINCT a.left_id")) return rows([]);
-    if (text.includes("b.isbn IS NULL")) return rows([]);
+    // Sweep reconcile queries.
+    if (text.includes("SELECT DISTINCT a.left_id")) return rows(this.assertedRows);
+    if (text.includes("b.isbn IS NULL")) return rows(this.orphanRows);
     // Claim loop: the orphaned task is reclaimable.
     if (text.includes("WITH picked AS")) {
       this.taskClaimedBy = values[0] as string;
       this.taskStatus = "claimed";
+      const picked =
+        this.claimRows ??
+        [
+          {
+            id: 7n,
+            kind: "rederive",
+            listing_id: 55n,
+            payload: {},
+            priority: 5,
+            attempts: 2,
+          },
+        ];
+      const first = picked[0] as { attempts?: number } | undefined;
+      this.claimAttempts = first?.attempts ?? 0;
+      return rows(picked);
+    }
+    // F5-guarded fail: status decided by attempts vs the cap, as SQL.
+    if (text.includes("UPDATE public.tasks") && text.includes("CASE WHEN attempts")) {
+      if (this.taskStatus === "claimed" && this.taskClaimedBy === values[1]) {
+        return rows([{ status: this.claimAttempts >= 3 ? "failed" : "pending" }]);
+      }
+      return rows([]);
+    }
+    // loadListing for pathb_resolve execution.
+    if (text.includes("FROM public.books b") && text.includes("listing_facets")) {
+      if (this.listingGone) return rows([]);
       return rows([
         {
-          id: 7n,
-          kind: "rederive",
-          listing_id: 55n,
-          payload: {},
-          priority: 5,
-          attempts: 2,
+          id: 77n,
+          title: "Effective Java",
+          author: "Joshua Bloch",
+          publisher: "Addison-Wesley",
+          publication_year: 2018,
+          page_count: 412,
+          language: "en",
+          isbn13: null,
         },
       ]);
+    }
+    // Path B resolution machinery (minimal: one proposed candidate).
+    if (text.includes("FROM public.model_versions WHERE name")) {
+      return rows([
+        {
+          id: 5n,
+          weights: {
+            identifier: { missing: 0 },
+            title: { high: 10 },
+            author: { agree: 5 },
+            year: { exact: 1 },
+            publisher: { agree: 1 },
+            language: { same: 1 },
+            pages: { missing: 0 },
+          },
+          thresholds: { upper: null, lower: -1 },
+        },
+      ]);
+    }
+    if (text.includes("FROM public.ref_editions e")) {
+      return rows([
+        {
+          edition_id: 11n,
+          work_id: 21n,
+          edition_title: "Effective Java",
+          work_title: "Effective Java",
+          author_display: "Joshua Bloch",
+          isbn13: "9780134685991",
+          publisher: "Addison-Wesley",
+          publish_year: 2018,
+          language: "eng",
+          page_count: 412,
+          title_trgm: 0.95,
+        },
+      ]);
+    }
+    if (text.includes("FROM public.ref_author_aliases")) return rows([]);
+    if (text.includes("FROM public.pathb_bands")) {
+      return rows([
+        {
+          identifier_band: "missing",
+          title_band: "high",
+          author_band: "agree",
+          year_band: "exact",
+          publisher_band: "agree",
+          language_band: "same",
+          pages_band: "missing",
+          work_veto: [],
+          edition_veto: [],
+        },
+      ]);
+    }
+    if (text.includes("SELECT right_kind, right_id, relation FROM public.assertions")) {
+      return rows([]);
+    }
+    if (text.includes("SELECT candidate_edition_id, bands FROM public.evidence")) {
+      return rows([]);
+    }
+    if (text.includes("INSERT INTO public.evidence")) {
+      this.evidenceInserts += 1;
+      return rows([{ id: 9n }]);
     }
     // F5-guarded finish: matches only for the current claimer.
     if (text.includes("UPDATE public.tasks") && text.includes("status = 'done'")) {
@@ -104,5 +202,132 @@ describe("runSweep", () => {
     expect(
       db.calls.filter((c) => c.text.includes("INSERT INTO public.identity_events")),
     ).toHaveLength(1);
+  });
+
+  it("reconcile 1a: an asserted listing with no receipt enqueues a rederive task", async () => {
+    const db = new FakeDb();
+    db.assertedRows = [{ listing_id: 55n }] as QueryRow[];
+    db.claimRows = [];
+    const result = await runSweep({
+      run: db.run,
+      begin: db.begin,
+      workerId: "sweep",
+      pathbEnabled: true,
+    });
+    expect(result.enqueuedRederive).toBe(1);
+    const enqueues = db.calls.filter((c) =>
+      c.text.includes("INSERT INTO public.tasks"),
+    );
+    expect(enqueues).toHaveLength(1);
+    expect(enqueues[0].values[0]).toBe("rederive");
+    expect(enqueues[0].values[1]).toBe(55n);
+  });
+
+  it("reconcile 1b: an unresolved ISBN-less listing enqueues a pathb_resolve task at sales-velocity priority", async () => {
+    const db = new FakeDb();
+    db.orphanRows = [{ listing_id: 77n, total_sold: 4 }] as QueryRow[];
+    db.claimRows = [];
+    const result = await runSweep({
+      run: db.run,
+      begin: db.begin,
+      workerId: "sweep",
+      pathbEnabled: true,
+    });
+    expect(result.enqueuedResolve).toBe(1);
+    const enqueues = db.calls.filter((c) =>
+      c.text.includes("INSERT INTO public.tasks"),
+    );
+    expect(enqueues).toHaveLength(1);
+    expect(enqueues[0].values[0]).toBe("pathb_resolve");
+    expect(enqueues[0].values[3]).toBe(4);
+  });
+
+  it("reconcile 1b stays dark when Path B is disabled", async () => {
+    const db = new FakeDb();
+    db.orphanRows = [{ listing_id: 77n, total_sold: 4 }] as QueryRow[];
+    db.claimRows = [];
+    const result = await runSweep({
+      run: db.run,
+      begin: db.begin,
+      workerId: "sweep",
+      pathbEnabled: false,
+    });
+    expect(result.enqueuedResolve).toBe(0);
+    expect(
+      db.calls.filter((c) => c.text.includes("INSERT INTO public.tasks")),
+    ).toHaveLength(0);
+  });
+
+  it("executes a claimed pathb_resolve task: evidence written, task done", async () => {
+    const db = new FakeDb();
+    db.claimRows = [
+      {
+        id: 21n,
+        kind: "pathb_resolve",
+        listing_id: 77n,
+        payload: {},
+        priority: 4,
+        attempts: 1,
+      },
+    ] as QueryRow[];
+    const result = await runSweep({
+      run: db.run,
+      begin: db.begin,
+      workerId: "sweep",
+      pathbEnabled: true,
+    });
+    expect(result.claimed).toBe(1);
+    expect(result.done).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(db.evidenceInserts).toBe(1);
+    expect(db.taskStatus).toBe("done");
+  });
+
+  it("fail path: a pathb_resolve task for a gone listing fails terminally at the attempt cap", async () => {
+    const db = new FakeDb();
+    db.listingGone = true;
+    db.claimRows = [
+      {
+        id: 22n,
+        kind: "pathb_resolve",
+        listing_id: 99n,
+        payload: {},
+        priority: 0,
+        attempts: 3,
+      },
+    ] as QueryRow[];
+    const result = await runSweep({
+      run: db.run,
+      begin: db.begin,
+      workerId: "sweep",
+      pathbEnabled: true,
+    });
+    expect(result.claimed).toBe(1);
+    expect(result.done).toBe(0);
+    expect(result.failed).toBe(1);
+    expect(result.retried).toBe(0);
+  });
+
+  it("fail path: below the attempt cap the task is retried, not failed", async () => {
+    const db = new FakeDb();
+    db.listingGone = true;
+    db.claimRows = [
+      {
+        id: 23n,
+        kind: "pathb_resolve",
+        listing_id: 99n,
+        payload: {},
+        priority: 0,
+        attempts: 1,
+      },
+    ] as QueryRow[];
+    const result = await runSweep({
+      run: db.run,
+      begin: db.begin,
+      workerId: "sweep",
+      pathbEnabled: true,
+    });
+    expect(result.failed).toBe(0);
+    expect(result.retried).toBe(1);
   });
 });

@@ -171,23 +171,78 @@ export function scoreBands(
 // only in public.pathb_bands().
 // ---------------------------------------------------------------------------
 
-const PART_RE =
-  /第([0-9]+)\s*[册卷篇]|\bvol(?:ume)?\.?\s*([0-9]+)\b|\bpart\s*([0-9]+)\b/i;
+// Facet-lite extraction mirrors scripts/catalogue/facets.py
+// extract_part EXACTLY (PR 5 fix round, Lily round 1): the gate is
+// benchmarks.py's VOLUME_RE applied to the RAW title, and the part
+// number is then read from the NFKC-normalised title with facets.py's
+// _PART_NUM_RE (Chinese numerals and part-branch roman numerals
+// included). Verified probes (Python → TS must agree):
+//   "Vol 2" -> null      (VOLUME_RE needs "vol." or "volume(s)")
+//   "Vol. 2" -> vol:2    "Volume 3" -> vol:3
+//   "Part II" -> vol:2   "Part 2" -> vol:2
+//   "第１２册" -> vol:12  (NFKC folds the full-width digits)
+//   "第十二册" -> vol:12  "第3卷" -> vol:3
+//   "Vol. II" -> marker  (the vol branch reads digits only)
+//   "上册" -> pos:upper
+// A missed part fails safe in Python (None / "marker", never a wrong
+// part); the same holds here.
+const VOLUME_GATE_RE =
+  /\bvol\.|\bvolumes?\b|\bparts?\b|上册|中册|下册|上卷|中卷|下卷|上篇|中篇|下篇|第[0-9０-９一二三四五六七八九十百千零〇两]+卷|第[0-9０-９一二三四五六七八九十百千零〇两]+册/i;
+const PART_NUM_RE =
+  /第([0-9一二三四五六七八九十百千零〇两]+)\s*[册卷篇部]|\bvol(?:ume)?\.?\s*([0-9]+)|\bpart\s*([0-9]+|[ivx]+)\b/i;
+
+const CN_DIGITS: Record<string, number> = {
+  零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4,
+  五: 5, 六: 6, 七: 7, 八: 8, 九: 9,
+};
+const CN_UNITS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 };
+const ROMAN: Record<string, number> = {
+  i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10,
+};
+
+/** facets.py's chinese_numeral_to_int, ported behaviour-for-behaviour. */
+export function chineseNumeralToInt(text: string): number | null {
+  if (!text) return null;
+  const t = text.normalize("NFKC").trim();
+  if (/^[0-9]+$/.test(t)) return Number(t);
+  if (![...t].every((ch) => ch in CN_DIGITS || ch in CN_UNITS)) return null;
+  let total = 0;
+  let current = 0;
+  let seen = false;
+  for (const ch of t) {
+    if (ch in CN_DIGITS) {
+      current = CN_DIGITS[ch];
+      seen = true;
+    } else {
+      const unit = CN_UNITS[ch];
+      total += (current === 0 ? 1 : current) * unit;
+      current = 0;
+      seen = true;
+    }
+  }
+  return seen ? total + current : null;
+}
 
 export function extractPartLite(title: string | null): string | null {
   if (title === null || title === "") return null;
-  const m = PART_RE.exec(title);
+  if (!VOLUME_GATE_RE.test(title)) return null;
+  const norm = title.normalize("NFKC");
+  const m = PART_NUM_RE.exec(norm);
   if (m) {
     const raw = m[1] ?? m[2] ?? m[3];
-    if (raw) return `vol:${Number(raw)}`;
+    if (raw) {
+      const roman = ROMAN[raw.toLowerCase()];
+      if (roman !== undefined) return `vol:${roman}`;
+      const n = chineseNumeralToInt(raw);
+      if (n !== null) return `vol:${n}`;
+    }
   }
-  if (/[上中下][册卷篇]/.test(title)) {
-    if (title.includes("上")) return "pos:upper";
-    if (title.includes("中")) return "pos:middle";
-    return "pos:lower";
+  for (const unit of ["册", "卷", "篇"]) {
+    if (norm.includes(`上${unit}`)) return "pos:upper";
+    if (norm.includes(`中${unit}`)) return "pos:middle";
+    if (norm.includes(`下${unit}`)) return "pos:lower";
   }
-  if (/volume|vol\.|part\s|第[0-9]+[册卷篇]/i.test(title)) return "marker";
-  return null;
+  return "marker";
 }
 
 export function hasCompanionMarker(title: string | null): boolean {
@@ -204,9 +259,17 @@ export function hasAbridgedMarker(title: string | null): boolean {
 
 export function extractEditionStatementLite(title: string | null): string | null {
   if (title === null) return null;
+  const norm = title.normalize("NFKC");
+  // facets.py's _EDITION_NUM_RE also reads the 第X版 form (Arabic or
+  // Chinese numerals, NFKC-folded) — included here for parity.
+  const cn = /第([0-9一二三四五六七八九十百千零〇两]+)版/.exec(norm);
+  if (cn) {
+    const n = chineseNumeralToInt(cn[1]);
+    if (n !== null) return `ed:${n}`;
+  }
   const m =
-    /([0-9]+)(?:st|nd|rd|th)\s+edition/i.exec(title) ??
-    /edition\s*([0-9]+)/i.exec(title);
+    /([0-9]+)(?:st|nd|rd|th)\s+edition/i.exec(norm) ??
+    /edition\s*([0-9]+)/i.exec(norm);
   if (m) return `ed:${Number(m[1])}`;
   if (/revised/i.test(title) || /修订/.test(title)) return "ed:revised";
   if (/expanded/i.test(title) || /增订/.test(title)) return "ed:expanded";
@@ -254,11 +317,13 @@ export function authorVerdict(
     const aliasNorm = normalizeForAgreement(alias);
     if (aliasNorm !== "" && display.includes(aliasNorm)) return "alias";
   }
+  // Python parity (pathb.py author_verdict): a shared token counts
+  // toward "partial" only at length >= 3, not >= 2.
   const listingTokens = new Set(
-    listing.split(" ").filter((t) => t.length >= 2),
+    listing.split(" ").filter((t) => t.length >= 3),
   );
   const displayTokens = new Set(
-    display.split(" ").filter((t) => t.length >= 2),
+    display.split(" ").filter((t) => t.length >= 3),
   );
   for (const token of listingTokens) {
     if (displayTokens.has(token)) return "partial";
@@ -789,6 +854,15 @@ export async function deriveListingInTx(
   } else {
     // Ensure a works projection row exists for a ref-work target
     // (seeded for the slice; this covers works linked outside it).
+    // author_display stays NULL here, deliberately: the seed loader
+    // (scripts/seed/load_slice.py) fills it from the Open Library
+    // author_keys carried in the source dump, but the reference
+    // schema stores NO work→author linkage (ref_works and
+    // ref_editions have no author column or join table), so at
+    // derivation time there is no reference author data to copy —
+    // the listing's merchant-typed author would be a fabrication,
+    // not the reference author. Rows the loader seeded already carry
+    // author_display and are untouched (ON CONFLICT DO NOTHING).
     if (target.workRefId !== null) {
       await tx(
         `INSERT INTO public.works (work_ref_id, local_work_id, title, author_display)

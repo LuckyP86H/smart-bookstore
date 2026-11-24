@@ -9,9 +9,19 @@
 //   1. RECONCILE — re-derive any job whose state says the work is
 //      undone: listings with a 'same'/'not_same' assertion but no
 //      matching task get a 'rederive' task; ISBN-less listings with
-//      no link, no proposed evidence and no open task get a
+//      no link, no evidence yet and no open task get a
 //      'pathb_resolve' task (priority = total_sold, the sales-
 //      velocity proxy §5 names, so fast sellers resolve first).
+//      Settled work is recognised by COMPLETION, not only by
+//      receipts: a derivation that changes nothing writes no
+//      identity_events receipt (deriveListingInTx), so 1a also
+//      treats a 'done' rederive task finished at/after the newest
+//      assertion as settled, and 1b treats ANY evidence row (a
+//      resolve writes proposed + rejected alike) — or a 'done'
+//      pathb_resolve task, for the zero-candidate case that writes
+//      no evidence — as settled. Without those markers a rejected
+//      never-linked listing (1a) and every all-rejected ISBN-less
+//      listing (1b) re-enqueued on every tick forever (Lily round 1).
 //   2. CLAIM + RUN — claim tasks through db/tasks.ts (SKIP LOCKED,
 //      priority order, F5-guarded finish/fail) and execute them:
 //      'pathb_resolve' scores the listing (evidence only, propose-
@@ -125,12 +135,24 @@ export async function runSweep(deps: SweepDeps): Promise<SweepResult> {
             > (SELECT max(ev2.created_at) FROM public.identity_events ev2
                WHERE ev2.listing_id = a.left_id)
        )
+       AND NOT EXISTS (
+         SELECT 1 FROM public.tasks td
+         WHERE td.kind = 'rederive' AND td.listing_id = a.left_id
+           AND td.status = 'done'
+           AND td.updated_at >= (
+             SELECT max(a3.created_at) FROM public.assertions a3
+             WHERE a3.left_kind = 'listing' AND a3.left_id = a.left_id
+           )
+       )
      LIMIT 50`,
     [],
   );
   // Dedupe: an asserted listing gets a fresh rederive task only when
   // its newest assertion is newer than its newest derivation receipt
-  // (or it has no receipt yet) and no rederive task is already open.
+  // (or it has no receipt yet), no rederive task is already open, and
+  // no rederive task has completed at/after that assertion (a
+  // derivation that changed nothing writes no receipt, but its task
+  // completion is still proof the assertion was derived).
   for (const row of asserted) {
     const listingId = toBigIntOrNull(row["listing_id"]);
     if (listingId === null) continue;
@@ -145,8 +167,9 @@ export async function runSweep(deps: SweepDeps): Promise<SweepResult> {
        FROM public.books b
        WHERE (b.isbn IS NULL OR b.isbn = '')
          AND NOT EXISTS (SELECT 1 FROM public.listing_links ll WHERE ll.listing_id = b.id)
-         AND NOT EXISTS (SELECT 1 FROM public.evidence ev WHERE ev.listing_id = b.id AND ev.outcome = 'proposed')
+         AND NOT EXISTS (SELECT 1 FROM public.evidence ev WHERE ev.listing_id = b.id)
          AND NOT EXISTS (SELECT 1 FROM public.tasks t WHERE t.listing_id = b.id AND t.status IN ('pending', 'claimed'))
+         AND NOT EXISTS (SELECT 1 FROM public.tasks t WHERE t.listing_id = b.id AND t.kind = 'pathb_resolve' AND t.status = 'done')
        ORDER BY b.total_sold DESC, b.id ASC
        LIMIT 50`,
       [],
