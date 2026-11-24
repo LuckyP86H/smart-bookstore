@@ -11,7 +11,7 @@
   <text x="80" y="187" font-size="13.5" fill="#c6cedd">None of these — a new / separate work</text>
 
   <circle cx="62" cy="218" r="7" fill="#7cc4ff"/>
-  <text x="80" y="223" font-size="13.5" fill="#e8ecf3"><tspan font-weight="bold">Effective Java</tspan><tspan fill="#aeb8c8"> · Joshua Bloch · ISBN 9780134685991 · score 18.00</tspan></text>
+  <text x="80" y="223" font-size="13.5" fill="#e8ecf3"><tspan font-weight="bold">Effective Java</tspan><tspan fill="#aeb8c8"> · Joshua Bloch · ISBN 9780134685991 · score 17.70 (fitted model)</tspan></text>
   <text x="80" y="245" font-size="12" fill="#c6cedd">title high · author agree · year exact · publisher agree · language same · pages exact</text>
 
   <circle cx="62" cy="276" r="7" fill="none" stroke="#5a6577" stroke-width="2"/>

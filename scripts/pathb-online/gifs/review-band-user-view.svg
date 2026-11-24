@@ -8,7 +8,7 @@
   <text x="52" y="148" font-size="15" font-weight="bold" fill="#e8ecf3">Effective Java</text>
   <text x="176" y="148" font-size="15" fill="#aeb8c8">by Joshua Bloch → proposed work:</text>
   <text x="428" y="148" font-size="15" font-weight="bold" fill="#e8ecf3">Effective Java</text>
-  <text x="52" y="172" font-size="13" fill="#7cc4ff">score 18.00 · outcome: proposed (never auto-linked)</text>
+  <text x="52" y="172" font-size="13" fill="#7cc4ff">score 17.70 (fitted model pathb-fs-round2) · outcome: proposed (never auto-linked)</text>
   <text x="52" y="200" font-size="12.5" fill="#c6cedd">Evidence bands (public.pathb_bands, the shared SQL comparison):</text>
   <text x="52" y="224" font-size="12.5" fill="#c6cedd">identifier missing · title high · author agree · year exact</text>
   <text x="52" y="246" font-size="12.5" fill="#c6cedd">publisher agree · language same · pages exact · vetoes: none</text>
@@ -23,5 +23,5 @@
   <text x="52" y="378" font-size="12.5" fill="#c6cedd">(companion_vs_parent) and kept as negative lineage, never proposed.</text>
 
   <text x="34" y="428" font-size="11" fill="#8b96a9">Fixture: the Effective Java proposal from PR 5's tests (worker/src/db/pathb.test.ts);</text>
-  <text x="34" y="446" font-size="11" fill="#8b96a9">bands verified against real Postgres in scripts/pathb-online/gate.py. Screen layout follows ReviewBand.tsx.</text>
+  <text x="34" y="446" font-size="11" fill="#8b96a9">bands are gate.py's real-Postgres fixture; the score is the fitted model's for those bands. Layout follows ReviewBand.tsx.</text>
 </svg>
