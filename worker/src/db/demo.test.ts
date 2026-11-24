@@ -27,6 +27,7 @@ interface FakeState {
   >;
   synthetic: Map<bigint, boolean>;
   assertions: number;
+  rightAssertions: number;
   events: { text: string; values: unknown[] }[];
   calls: string[];
 }
@@ -48,6 +49,7 @@ function makeFake(): { state: FakeState; run: QueryRunner; begin: TransactionRun
       [62n, true],
     ]),
     assertions: 0,
+    rightAssertions: 0,
     events: [],
     calls: [],
   };
@@ -92,7 +94,12 @@ function makeFake(): { state: FakeState; run: QueryRunner; begin: TransactionRun
       }) as QueryRow[];
     }
     if (text.includes("FROM public.assertions")) {
-      return [{ n: state.assertions }] as QueryRow[];
+      // The real fence counts a listing named on EITHER side of an
+      // assertion; the fake mirrors that when the query does too.
+      const n = text.includes("right_kind")
+        ? state.assertions + state.rightAssertions
+        : state.assertions;
+      return [{ n }] as QueryRow[];
     }
     if (text.includes("INSERT INTO public.local_works")) {
       return [{ id: 71n }] as QueryRow[];
@@ -308,6 +315,25 @@ describe("reversibility demo (Step 7 gate)", () => {
     expect(
       state.events.filter((e) => e.text.includes("'group_merge'")),
     ).toHaveLength(1);
+  });
+
+  it("refuses when an assertion names the moving listing on its right side", async () => {
+    const fake = makeFake();
+    // Left side names no moving listing; only the right side does.
+    // The pre-fix left-only fence counted 0 here and let the split
+    // proceed — the both-sides fence must refuse.
+    fake.state.assertions = 0;
+    fake.state.rightAssertions = 1;
+    await expect(
+      splitWorkForDemo(
+        { run: fake.run, begin: fake.begin, enabled: true },
+        9n,
+        [62n],
+      ),
+    ).rejects.toThrow(/assertion/);
+    // Nothing was split off.
+    expect(fake.state.links.get(62n)?.local).toBeNull();
+    expect(fake.state.events).toHaveLength(0);
   });
 
   it("refuses when disabled, on non-synthetic members, with assertions, and on a full move", async () => {

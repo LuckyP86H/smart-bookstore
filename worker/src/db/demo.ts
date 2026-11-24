@@ -70,7 +70,8 @@ async function assertionCountFor(
   if (listingIds.length === 0) return 0;
   const rows = await run(
     `SELECT COUNT(*) AS n FROM public.assertions
-     WHERE left_kind = 'listing' AND left_id = ANY($1::bigint[])`,
+     WHERE (left_kind = 'listing' AND left_id = ANY($1::bigint[]))
+        OR (right_kind = 'listing' AND right_id = ANY($1::bigint[]))`,
     [listingIds],
   );
   const n = rows[0]?.["n"];
