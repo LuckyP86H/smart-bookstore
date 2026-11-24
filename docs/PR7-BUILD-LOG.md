@@ -67,11 +67,11 @@ Expectations were produced by running Python `facets.py` first
 |---|---|
 | Wikidata parsed rows (authors with P648) | 166,665 |
 | Slice authors | 5,070 |
-| Slice authors with a wikidata row | 1,296 |
+| Slice authors with a wikidata row | 1,296 wikidata rows covering 1,292 distinct slice authors |
 | Harvested alias rows (wikidata source, PR 7-normalised keys) | 7,983 |
 | — by script: en / zh-hans / zh-hant | 4,194 / 2,311 / 1,478 |
 | Cross-script authors (both en and zh forms) | 910 |
-| Authors with a derived pinyin key | 1,110 |
+| Authors with a derived pinyin key | 1,110 rows covering 1,109 distinct authors with pinyin keys |
 | Work-title alias rows | **0** — the OL wikidata dump is authors-only (plan §1; `parse_wikidata.py` keeps P648 author entities only). Cross-language work identity rests on the reference holding both-language editions under one work (§3.7), not on harvested work titles. Recorded as a deviation from the brief's expectation, with the reason |
 
 The harvest's alias rows are a PR 7-normalised row set
@@ -274,3 +274,27 @@ required — and remain sha256-identical
 4. Everything parked from PR 5/6 (F2 live application, live
    re-embed, `ref_works.embedding` write, staging runs) —
    unchanged; items 2–3 of the PR 7 serving story wait on them.
+
+## Review fix round
+
+The adversarial review of PR 7 completed with verdict: no
+blockers; every headline number was independently confirmed,
+including a full catalogue selftest run at 27 PASS / 1 WARN /
+0 FAIL. One records nit was found and is corrected here: in the
+harvest counts table above, "1,296" and "1,110" are counts of
+wikidata ROWS, not distinct authors, and were previously worded
+as author counts. The reviewer's recount from
+`out/enzh_author_aliases.parquet` and the harvest data: 1,296
+rows cover 1,292 distinct slice authors (4 authors — OL18485A,
+OL6975334A, OL5174238A, OL5516743A — carry 2 wikidata rows
+each), and 1,110 rows cover 1,109 distinct authors with pinyin
+keys (matching the harvest parquet's distinct pinyin count
+exactly). The table rows now state both numbers. No downstream
+numbers are affected: the alias-row totals (7,983 = en 4,194 /
+zh-hans 2,311 / zh-hant 1,478) are row counts and correct as
+such, the harvest dedupes alias rows, and the cross-script
+probe's 1,090 is a correct distinct-author count. The generated
+manifest `out/enzh_alias_harvest.json` is left as-is (generated
+artefacts are not hand-edited; its values are the row counts);
+this log entry is the clarification of record. Docs-only fix —
+no code, tests, or data changed.
