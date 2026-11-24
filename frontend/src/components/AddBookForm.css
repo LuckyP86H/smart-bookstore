@@ -31,3 +31,9 @@
   border-radius: 0.5rem;
   padding: 0.75rem;
 }
+
+.add-book-note {
+  border: 1px solid var(--hatch-widget-border, #888);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+}

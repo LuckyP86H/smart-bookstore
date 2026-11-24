@@ -42,20 +42,42 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
   // THIS listing instead of calling AddBook again (which would
   // create a duplicate listing for the same book).
   const [createdBookId, setCreatedBookId] = useState<bigint | null>(null);
+  // Visible note shown when an edit discards a pending partial
+  // creation (see discardPendingIfEdited below).
+  const [pendingNote, setPendingNote] = useState<string | null>(null);
 
   // Candidates were ranked for the title/author as typed at lookup
   // time; editing either afterwards makes the panel stale, so it is
   // cleared (and the pick with it) rather than letting the merchant
   // assert a candidate ranked for a different book.
+  //
+  // Polish round (Lily round 2): the same edit must ALSO discard a
+  // pending partial creation. Previously editing after a failed
+  // AssertIdentity cleared the candidate pick but kept
+  // createdBookId, so a resubmit skipped AddBook, showed "Added",
+  // and silently dropped the edited title/author (the listing kept
+  // the old values). Discarding createdBookId here means the
+  // resubmit creates the book fresh with the edited values; a retry
+  // WITHOUT edits still reuses the created listing id, as before.
+  const discardPendingIfEdited = () => {
+    if (createdBookId !== null) {
+      setCreatedBookId(null);
+      setPendingNote(
+        'The pending add from the earlier partially-failed submit was discarded because the title/author changed — submitting will create the book fresh with the edited title/author.',
+      );
+    }
+  };
   const editTitle = (value: string) => {
     setTitle(value);
     setCandidates(null);
     setPickedEditionId('');
+    discardPendingIfEdited();
   };
   const editAuthor = (value: string) => {
     setAuthor(value);
     setCandidates(null);
     setPickedEditionId('');
+    discardPendingIfEdited();
   };
 
   const findCandidates = async () => {
@@ -132,6 +154,7 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
       }
       setCreatedBookId(null);
       setCandidates(null);
+      setPendingNote(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Add book failed');
     } finally {
@@ -143,6 +166,7 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
     <div className="add-book-form">
       <h2>Add a book</h2>
       {error && <p className="error">{error}</p>}
+      {pendingNote && <p className="add-book-note">{pendingNote}</p>}
       {message && (
         <p className="add-book-message">
           {message} <button onClick={onDone}>Back to books</button>
