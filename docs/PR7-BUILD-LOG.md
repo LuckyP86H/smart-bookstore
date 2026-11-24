@@ -1,6 +1,6 @@
 # PR 7 build log — EN/ZH stratum (P4 Step 8)
 
-Branch `feat/p4-pr7-enzh`, stacked on draft PR #79
+Branch `feat/p4-pr7-enzh`, stacked on PR #79
 (`feat/p4-pr6-work-pages` @ `affa6212`); it retargets to
 `feat/worker-native-route-b` after #79 merges. Built 2026-11-24.
 Push route: Git Data API via the `custom.github` PAT surrogate

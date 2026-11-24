@@ -403,7 +403,9 @@ interface CandidateRow {
   /** Always null for dump-sourced candidates: ref_editions has no
    * UBN column and the OL dump carries no UBN field (PR 7). The
    * field exists so the identifier witness in bandsFor is complete
-   * for any future UBN-bearing candidate source. */
+   * for any future UBN-bearing candidate source — which must also
+   * add the column to candidateRows' SELECT below, since this
+   * mapping alone does not fetch it. */
   unifiedBookNumber: string | null;
 }
 
