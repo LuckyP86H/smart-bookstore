@@ -325,6 +325,7 @@ class Catalogue:
         self.con.execute(f"SET temp_directory='{data_dir}'")
         self.author_names: dict = {}
         self.author_name_keys: dict = {}
+        self.author_name_keys_base: dict = {}
         self.author_pinyin_keys: dict = {}
         self.work_authors: dict = {}
         self.work_titles: dict = {}
@@ -366,6 +367,13 @@ class Catalogue:
                 continue
             names = [a.get("name"), a.get("personal_name")] \
                 + list(a.get("alternate_names") or [])
+            # The pre-PR-7 key set (OL author record only, no
+            # wikidata merge, no pinyin): kept so the EN/ZH
+            # evaluation can ablate each PR 7 witness's contribution
+            # instead of asserting it (enzh_eval.py).
+            base_keys = {facets.author_name_key(n) for n in names if n}
+            base_keys.discard("")
+            self.author_name_keys_base[a["key"]] = base_keys
             wd = self.wikidata_by_author.get(a["key"])
             if wd:
                 names += [wd.get("label_en"), wd.get("label_zh")] \
@@ -417,9 +425,11 @@ class Catalogue:
                                 e.get("languages"))
         author_keys = self.work_authors.get(e.get("work_key"), [])
         name_keys = set()
+        base_name_keys = set()
         pinyin_keys = set()
         for k in author_keys:
             name_keys |= self.author_name_keys.get(k, set())
+            base_name_keys |= self.author_name_keys_base.get(k, set())
             pinyin_keys |= self.author_pinyin_keys.get(k, set())
         ids = set()
         for v in (e.get("isbn_13") or []):
@@ -449,6 +459,7 @@ class Catalogue:
                 " ".join(p for p in (title, e.get("subtitle")) if p)),
             "author_keys": author_keys,
             "author_name_keys": name_keys,
+            "author_name_keys_base": base_name_keys,
             "author_pinyin_keys": pinyin_keys,
             "publish_year": e.get("publish_year"),
             "publisher_norm": (facets.normalize_text(publishers[0])
@@ -463,9 +474,11 @@ class Catalogue:
                                 None, case.get("languages"))
         author_keys = list(case.get("author_keys") or [])
         name_keys = set()
+        base_name_keys = set()
         pinyin_keys = set()
         for k in author_keys:
             name_keys |= self.author_name_keys.get(k, set())
+            base_name_keys |= self.author_name_keys_base.get(k, set())
             pinyin_keys |= self.author_pinyin_keys.get(k, set())
         publishers = case.get("publishers") or []
         # Benchmark cases mask ISBNs by construction, but a case may
@@ -491,6 +504,7 @@ class Catalogue:
                                      case.get("subtitle")) if p)),
             "author_keys": author_keys,
             "author_name_keys": name_keys,
+            "author_name_keys_base": base_name_keys,
             "author_pinyin_keys": pinyin_keys,
             "publish_year": case.get("publish_year"),
             "publisher_norm": (facets.normalize_text(publishers[0])
