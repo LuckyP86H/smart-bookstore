@@ -9,9 +9,10 @@
 // EMBEDDING_DIMENSIONS long, and a model whose output disagrees fails
 // here, at the boundary, rather than at insert time deep inside a job.
 // Scope note: the legacy books.embedding column is NOT one of those
-// columns — it stays vector(384), is owned by the Python ai-service,
-// and this module never writes it; its switch to 1024 is deferred to
-// the P5 ai-service migration (see 20261111130400's header).
+// columns — this module never writes it. Its switch from vector(384)
+// to vector(1024) landed in PR 5 (migration 20261111130700, the F2
+// change, with scripts/pathb-online/reembed_books.py refilling it
+// under bge-m3); live application of that migration is owner-gated.
 
 import type { Env } from "../env";
 
@@ -19,7 +20,7 @@ import type { Env } from "../env";
  * The embedding dimension of the P4 reference schema (ref_works stores
  * halfvec(1024)). A returned vector of any other length is a
  * configuration error (wrong EMBEDDING_MODEL). The legacy
- * books.embedding column stays at 384 under the Python ai-service and
+ * books.embedding column switched to 1024 in PR 5's F2 migration and
  * is out of this module's scope — see the file header.
  */
 export const EMBEDDING_DIMENSIONS = 1024;

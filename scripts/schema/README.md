@@ -17,7 +17,7 @@ every log the GIF renderer consumes comes from one harness run.
 | Works projection | `works` — one display row per book, sourced from exactly one of a reference work or a local work, never both and never neither |
 | AI platform | `prompts`, `ai_runs`, `review_aspects` + the `review_aspects_queue` view — the prompt registry, the ledger every AI call is recorded in, and the substrate for review-aspect extraction |
 | Worker `ai/` skeleton | `worker/src/ai/` (embeddings, runs, prompts) — the runtime side of the AI platform: bge-m3 embeddings through the Workers AI binding, `ai_runs` recording, and prompt loading that fails loud on a missing key |
-| Gate harness | `scripts/schema/` — `run_gate.sh`, the assertions, the fixtures and the negative test: the 8-step rehearsal that proves the migration series applies cleanly and behaves before it is applied anywhere real |
+| Gate harness | `scripts/schema/` — `run_gate.sh`, the assertions, the fixtures and the negative test: the rehearsal that proves the migration series applies cleanly and behaves before it is applied anywhere real |
 
 The verification story for all six pieces is told by the replay GIFs
 under [Watch it run](#watch-it-run-replays) below.
@@ -56,26 +56,25 @@ migration files run verbatim, exactly as they run on Supabase.
 
 ## What a run does
 
-1. **`sb_p4_fresh`** — scaffolding → all 8 migrations (3 existing + 5
+1. **`sb_p4_fresh`** — scaffolding → all 11 migrations (3 existing + 8
    new) in filename order → `assertions.sql`.
-2. **`sb_p4_live`** (live-equivalent) — scaffolding → all 8 migrations
+2. **`sb_p4_live`** (live-equivalent) — scaffolding → all 11 migrations
    in the same order → `fixtures.sql` → `assertions.sql` →
    `fixture_assertions.sql`. The 3 existing migrations *are* the live
    schema and live tables hold 0 rows (owner recheck 2026-11-10), so
-   applying the 5 new ones on top in filename order is the honest
+   applying the 8 new ones on top in filename order is the honest
    rehearsal of the live upgrade — there is no data migration to fake.
 3. **Dimension test** (in `run_gate.sh`, deliberately not in the SQL
    files, because it must assert on a *failure*): the
-   `books.embedding` switch from 384 to 1024 dimensions is **deferred**
-   to the P5 change that retires/migrates the Python ai-service (whose
-   live contract is 384 dimensions — see the header of
-   `20261111130400_p4_ai_platform.sql`), so the test now proves the
-   deferral: inserting a 384-dimension vector into `books.embedding`
-   must **succeed**, and a 1024-dimension insert must exit non-zero
-   with an error mentioning dimensions. The probe row is deleted
-   afterwards. (The ref-side 1024 contract is unaffected and is
-   asserted in `assertions.sql`: `ref_works.embedding` is
-   halfvec(1024).)
+   `books.embedding` switch from 384 to 1024 dimensions **landed in
+   PR 5** (migration `20261111130700`, the F2 change that moves the
+   contract to bge-m3 as the Python ai-service retires), so the test
+   now proves the landed switch: inserting a 1024-dimension vector
+   into `books.embedding` must **succeed**, and a 384-dimension
+   insert must exit non-zero with an error mentioning dimensions.
+   The probe row is deleted afterwards. (The ref-side 1024 contract
+   is unaffected and is asserted in `assertions.sql`:
+   `ref_works.embedding` is halfvec(1024).)
 4. **Test suite** — `npm test` runs in the repo root; output is
    captured to `npm-test.log` in the log directory (the file
    `make_gifs.py` renders the test-suite GIF from).
@@ -85,7 +84,7 @@ migration files run verbatim, exactly as they run on Supabase.
    changes nothing; re-running the whole harness against a complete
    pair of DBs likewise applies nothing — the assertions and the
    dimension test re-run (the dimension test is not read-only: it
-   inserts its 384-dimension probe row and deletes it again), and
+   inserts its dimension probe rows and deletes them again), and
    `npm test` re-runs as well. A DB that exists but is *incomplete* (an interrupted
    run) is dropped and recreated so the run starts deterministically;
    `GATE_FRESH=1` forces that drop+recreate even for a complete DB.

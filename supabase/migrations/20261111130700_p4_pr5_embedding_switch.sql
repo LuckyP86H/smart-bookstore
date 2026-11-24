@@ -7,7 +7,10 @@
 -- 1024-dim (plan §6, D3). The container declarations that carried the
 -- Python ai-service come out of wrangler.jsonc in the same PR.
 --
--- DATA STEP — OPEN DECISION D2, READ BEFORE APPLYING ANYWHERE LIVE.
+-- DATA STEP — OPEN DECISION (re-embed timing, owner), READ BEFORE
+-- APPLYING ANYWHERE LIVE. (Label corrected in the PR 5 fix round:
+-- this decision is NOT plan §0 D2 — D2 is the already-decided Queues
+-- decision. The re-embed-timing decision is unnumbered in the plan.)
 -- Existing 384-dim vectors CANNOT be converted to 1024-dim: they are
 -- a different model's space (all-MiniLM-L6-v2), not a truncation of
 -- bge-m3. As authored, this migration therefore NULLs every existing
@@ -15,10 +18,11 @@
 -- job (scripts/pathb-online/reembed_books.py) refills the column with
 -- bge-m3 vectors afterwards. The alternative on record (re-embed in
 -- the migration window, before applying) remains the owner's call —
--- D2 is flagged in the PR 5 body as an owner decision, and applying
--- this migration to the LIVE database is a parked, owner-gated step
--- (dashboard SQL editor). This file was rehearsed only on a scratch
--- copy in PR 5 (see docs/PR5-BUILD-LOG.md).
+-- the re-embed-timing decision is flagged in the PR 5 body as an
+-- owner decision, and applying this migration to the LIVE database
+-- is a parked, owner-gated step (dashboard SQL editor). This file
+-- was rehearsed only on a scratch copy in PR 5 (see
+-- docs/PR5-BUILD-LOG.md).
 
 -- The HNSW index is dimension-bound; drop it before the type change
 -- and recreate it after.
