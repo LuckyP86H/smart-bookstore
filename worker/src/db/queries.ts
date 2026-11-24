@@ -85,7 +85,7 @@ const BOOK_COLUMNS = `
 			b.publication_year, b.page_count, b.language, b.cover_image_url,
 			b.description, b.price, b.stock_quantity, b.total_sold, b.average_rating,
 			b.created_at, b.is_synthetic, s.username AS store_name,
-			EXISTS (SELECT 1 FROM listing_links ll WHERE ll.listing_id = b.id) AS has_work
+			EXISTS (SELECT 1 FROM listing_links ll WHERE ll.listing_id = b.id AND ll.status IN ('automatic', 'confirmed')) AS has_work
 		FROM books b
 		JOIN stores s ON b.store_id = s.id`;
 
