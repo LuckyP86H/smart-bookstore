@@ -380,8 +380,9 @@ been rebased onto the merged PR 2 base, gained the F3 compensating
 
 ## Route B P4 PR 6 — work pages completed, creations, reversibility demo (2026-11-24)
 
-> Status: implemented on `feat/p4-pr6-work-pages` (stacked on PR #78 /
-> `feat/p4-pr5-path-b-online-review`). Plan §8 / §9 Step 7 / §15 PR 6.
+> Status: implemented on `feat/p4-pr6-work-pages`, based on
+> `feat/worker-native-route-b` (PR #78 merged into that branch,
+> merge commit `7b8a2ba25e`). Plan §8 / §9 Step 7 / §15 PR 6.
 
 - **Documented divergence — the PR 6 RPCs are Worker-only**, like
   `GetWork` (§12 decision 8): `CreateCreation`, `GetCreation`,
