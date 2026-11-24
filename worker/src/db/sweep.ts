@@ -70,7 +70,7 @@ async function loadListing(
     `SELECT b.id AS id, b.title AS title, b.author AS author,
             b.publisher AS publisher, b.publication_year AS publication_year,
             b.page_count AS page_count, b.language AS language,
-            f.isbn13 AS isbn13
+            f.isbn13 AS isbn13, f.unified_book_number AS unified_book_number
      FROM public.books b
      LEFT JOIN public.listing_facets f ON f.listing_id = b.id
      WHERE b.id = $1`,
@@ -101,6 +101,11 @@ async function loadListing(
       row["isbn13"] === null || row["isbn13"] === undefined
         ? null
         : String(row["isbn13"]),
+    unifiedBookNumber:
+      row["unified_book_number"] === null ||
+      row["unified_book_number"] === undefined
+        ? null
+        : String(row["unified_book_number"]),
   };
 }
 

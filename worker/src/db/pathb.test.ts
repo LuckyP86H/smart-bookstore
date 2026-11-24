@@ -7,6 +7,8 @@ import {
   chineseNumeralToInt,
   extractEditionStatementLite,
   extractPartLite,
+  hasAbridgedMarker,
+  hasCompanionMarker,
   loadPathBModel,
   rankCandidates,
   rederiveListing,
@@ -331,6 +333,69 @@ describe("extractEditionStatementLite — Python parity", () => {
     ["第2版 Edition 3", "ed:2"],
   ])("extractEditionStatementLite(%j) = %j", (title, expected) => {
     expect(extractEditionStatementLite(title)).toBe(expected);
+  });
+});
+
+// PR 7 parity probes: every expectation below was produced FIRST
+// by running scripts/catalogue/facets.py on the same input in the
+// data venv (the PR 5 discipline). The traditional-script cases are
+// the point: before PR 7 the TS lite extractors had no OpenCC, so
+// 修訂版/增訂版 returned null here while Python returned
+// ed:revised/ed:expanded (the one sanctioned divergence, PR 5
+// polish round), and 上冊/導讀 could not pass the simplified-only
+// gates on EITHER side (Python's gates were raw-text too — PR 7
+// fixed both sides to gate on the normalised text).
+describe("PR 7 OpenCC parity — traditional-script probes", () => {
+  it.each([
+    ["叢書（上冊）", "pos:upper"],
+    ["叢書（下卷）", "pos:lower"],
+    ["講義第十二冊", "vol:12"],
+    ["红楼梦", null],
+  ])("extractPartLite(%j) = %j (Python facets.extract_part)", (title, expected) => {
+    expect(extractPartLite(title)).toBe(expected);
+  });
+
+  it.each([
+    ["小說（修訂版）", "ed:revised"], // PR 5 residue case, now closed
+    ["小說（增訂版）", "ed:expanded"], // PR 5 residue case, now closed
+    ["物理學（第3版）", "ed:3"],
+    ["小说（修订版）", "ed:revised"],
+  ])("extractEditionStatementLite(%j) = %j (Python facets)", (title, expected) => {
+    expect(extractEditionStatementLite(title)).toBe(expected);
+  });
+
+  it("companion and abridged markers fire on traditional forms", () => {
+    expect(hasCompanionMarker("紅樓夢導讀")).toBe(true);
+    expect(hasCompanionMarker("紅樓夢解讀")).toBe(true);
+    expect(hasCompanionMarker("紅樓夢")).toBe(false);
+    expect(hasAbridgedMarker("西遊記（縮寫本）")).toBe(true);
+    expect(hasAbridgedMarker("西遊記")).toBe(false);
+  });
+});
+
+describe("authorVerdict — pinyin evidence (PR 7)", () => {
+  it("a pinyin listing author aliases to the Chinese display author via its stored pinyin key", () => {
+    expect(
+      authorVerdict("Cao Xueqin", "曹雪芹", [], "cao xue qin"),
+    ).toBe("alias");
+    // Spacing variants of the romanisation meet the same key.
+    expect(
+      authorVerdict("Cao Xue Qin", "曹雪芹", [], "cao xue qin"),
+    ).toBe("alias");
+  });
+
+  it("a Chinese listing author aliases to a pinyin display through the alias author's pinyin key", () => {
+    expect(
+      authorVerdict("曹雪芹", "Cao Xueqin", [
+        { name: "曹雪芹", pinyinKey: "cao xue qin" },
+      ]),
+    ).toBe("alias");
+  });
+
+  it("a different author's pinyin does not alias", () => {
+    expect(
+      authorVerdict("Lu Xun", "曹雪芹", [], "cao xue qin"),
+    ).toBe("conflict");
   });
 });
 
