@@ -97,6 +97,14 @@ Fixture (SQL gate, `scripts/work-pages/gate.py`, scratch Postgres
 was dumped (`SELECT … ORDER BY id`) before the split, after the
 split, and after the rejoin: **byte-identical at all three points**,
 and the demo's own SQL contains no assertion writes at all.
+Scope of that claim (review fix round, finding 2): the gate
+**replays SQL mirroring `demo.ts` rather than executing it**, and
+its planted assertion is a `ref_work` pair naming **no listing** —
+so the gate proves the assertions table is preserved through the
+replayed split/rejoin SQL, not that the demo's fence triggers on a
+listing assertion. The fence itself is proven by the TypeScript
+tests, which execute the real `demo.ts` (see below, and finding 1
+in the review fix round).
 
 | Stage | Original work | Split-off work |
 |---|---|---|
@@ -171,11 +179,36 @@ this build's survey, judged against PR 6's actual surface:
    mutates the double's state the way the real demo rewrites links;
    the shipped demo is proven by the unit tests + SQL gate above.
 
+## Review fix round (2026-11-24)
+
+A clean-context Adversarial Reviewer audited the build at remote
+head `bc8b403d` and returned **SOUND WITH FINDINGS**: no blockers;
+all headline claims verified by execution (npm 270/270, PR 6 PG
+gate 19/19, PR 5 gate 17/17, diff exactly 27 PR-6 paths vs
+`feat/worker-native-route-b`). Disposition of all five findings:
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | Demo assertion fence counted only the left side (`left_kind='listing' AND left_id = ANY(...)` in `assertionCountFor`): an assertion naming a moving listing on its **right** side counted 0 and a split would have proceeded, contradicting the unqualified fence claim | **Fixed (+test).** `worker/src/db/demo.ts` now counts `(left_kind='listing' AND left_id = ANY(...)) OR (right_kind='listing' AND right_id = ANY(...))`. New `demo.test.ts` case: a right-side-only listing assertion (left count 0) causes the split to be refused, with no link moved and no receipt written. The PG gate was **not** extended: it replays SQL mirroring `demo.ts` rather than executing it (finding 2), so a gate-side fence check would only mirror the new SQL, not execute the real fence — the TS test is the authoritative fence proof for both sides, and the gate's scope is stated honestly in finding 2 |
+| 2 | PG gate claim scope: `scripts/work-pages/gate.py` replays SQL mirroring `demo.ts` rather than executing it, and its planted assertion names no listing (a `ref_work` pair) | **Noted / scoped.** The "byte-identical" wording in *Reversibility evidence* above is now explicitly scoped: the gate proves the assertions table is preserved through the replayed split/rejoin SQL; the fence is proven by the TS tests executing the real `demo.ts`. `gate.py` itself is untouched in this round, its SQL mirror is unaffected by the TS-side fence change, and its 19/19 result stands |
+| 3 | `has_work` in `worker/src/db/queries.ts` (`BOOK_COLUMNS`, pre-existing PR 3 code in the grid path) had no status filter: a `proposed`-only link would render `has_work=true` while `GetWork` (correctly filtered) 404s | **Fixed.** The EXISTS now applies the same membership filter as `works.ts` (`ll.status IN ('automatic', 'confirmed')`). The existing `queries.test.ts` has_work case is extended to pin that filter text in the built query, the way `works.test.ts` pins the `GetWork` filter. No other behaviour change |
+| 4 | `DEPLOY.md` PR 6 section still said the branch was "stacked on PR #78 / `feat/p4-pr5-path-b-online-review`" — stale since PR #78 merged | **Fixed.** The line now reads: implemented on `feat/p4-pr6-work-pages`, based on `feat/worker-native-route-b` (PR #78 merged into that branch, merge commit `7b8a2ba25e`) |
+| 5 | No ownership checks on demo/creation edits: any authenticated identity can run them when enabled | **Recorded as an observation, not fixed.** This is the Act 1 owner-scale posture: the demo is env-gated off by default (`WORK_DEMO_ENABLED` unset = RPCs answer `enabled=false` and write nothing), and creations/demo edits are not per-owner scoped in Act 1. Noted here so the posture is explicit, not implicit |
+
+Verification for this round is in the tallies below, re-run after
+the last fix commit's content was final: npm **271/271** (the +1
+is the new right-side fence test in `demo.test.ts`;
+`queries.test.ts` was extended in place, no count change),
+typecheck clean. Frontend untouched (no build re-run needed for
+these changes — the root/frontend build row below is the original
+build's result). Python suites (`test_pathb` / `test_benchmarks` /
+`test_reembed_books`) and the proto are zero-diff in this round.
+
 ## Test tallies (final head, copied from run logs)
 
 | Suite | Baseline at `5b3f520a` | PR 6 final head |
 |---|---|---|
-| npm test (vitest) | 258/258 (22 files) | **270/270 (24 files)** — +12: `works.test.ts` +3 (Step 7 fixture exactness, membership-filter pin, demo flag), `creations.test.ts` +6, `demo.test.ts` +3 |
+| npm test (vitest) | 258/258 (22 files) | **271/271 (24 files)** — +13 vs baseline: `works.test.ts` +3 (Step 7 fixture exactness, membership-filter pin, demo flag), `creations.test.ts` +6, `demo.test.ts` +4 (original +3, plus review-fix +1 right-side fence test); `queries.test.ts` extended in place in the review fix round (has_work filter pin, no count change). Original build was 270/270; the review fix round adds the +1 |
 | `test_pathb.py` | 23/23 | **23/23** |
 | `test_benchmarks.py` | 8/8 | **8/8** |
 | `test_reembed_books.py` | 9/9 | **9/9** |
@@ -183,7 +216,7 @@ this build's survey, judged against PR 6's actual surface:
 | Frontend build (`tsc -b && vite build`) | green | **green** |
 | Root build (`npm run build`, `VITE_API_URL=same-origin`) | green | **green, zero `localhost` strings in `frontend/dist`** |
 | Proto regen byte-check | — | **byte-identical on re-run** |
-| PR 6 Postgres gate (`scripts/work-pages/gate.py`) | — | **19/19 PASS** (scratch PG 16.4) |
+| PR 6 Postgres gate (`scripts/work-pages/gate.py`) | — | **19/19 PASS** (scratch PG 16.4; `gate.py` untouched in the review fix round and its SQL mirror unaffected by the TS-side fence change — result stands, see finding 2) |
 | PR 5 Postgres gate (regression) | 17/17 | **17/17 PASS** (unchanged surface) |
 | Catalogue selftest | 27 PASS / 1 WARN / 0 FAIL | **not re-run — `scripts/catalogue/` is zero-diff in this PR**, so the baseline stands |
 
