@@ -35,7 +35,10 @@ const WEIGHTS = {
   pages: { exact: 1, near: 0, far: 0, missing: 0 },
 };
 
-function makeRun(calls: { text: string; values: QueryValue[] }[]) {
+function makeRun(
+  calls: { text: string; values: QueryValue[] }[],
+  opts: { editionWorkRefId?: bigint | null } = {},
+) {
   const run: QueryRunner = async (text, values) => {
     calls.push({ text, values });
     if (text.includes("FROM public.model_versions WHERE name")) {
@@ -76,7 +79,15 @@ function makeRun(calls: { text: string; values: QueryValue[] }[]) {
       ] as never;
     }
     if (text.includes("SELECT work_ref_id FROM public.ref_editions WHERE id")) {
-      return [{ work_ref_id: 21n }] as never;
+      // The double can now carry a NULL work id (F4, polish round):
+      // ref_editions.work_ref_id is nullable, and a proposal /
+      // candidate edition may legitimately have no work yet.
+      return [
+        {
+          work_ref_id:
+            "editionWorkRefId" in opts ? opts.editionWorkRefId : 21n,
+        },
+      ] as never;
     }
     if (text.includes("INSERT INTO ai_runs")) return [{ id: 42 }] as never;
     if (text.includes("UPDATE ai_runs")) return [{ id: 42 }] as never;
@@ -241,6 +252,40 @@ describe("Path B RPCs — enabled", () => {
     expect(json.code).toBe("invalid_argument");
     expect(
       calls.some((c) => c.text.includes("INSERT INTO public.assertions")),
+    ).toBe(false);
+  });
+
+  it("AssertIdentity refuses 'same' on an edition whose work is NULL, before any write (F4)", async () => {
+    const calls: { text: string; values: QueryValue[] }[] = [];
+    const run = makeRun(calls, { editionWorkRefId: null });
+    const response = await serveConnectRequest(
+      rpc("AssertIdentity", {
+        listingId: "55",
+        candidateKind: "ref_edition",
+        candidateId: "11",
+        relation: "same",
+        level: "edition",
+      }),
+      ENV,
+      run,
+      {
+        checker: createTestDoubleCredentialChecker(),
+        begin: async (fn) => fn(run),
+        pathbEnabled: true,
+      },
+    );
+    expect(response.status).toBe(400);
+    const json = (await response.json()) as { [key: string]: any };
+    expect(json.code).toBe("invalid_argument");
+    // No assertion or link writes occur on this refusal.
+    expect(
+      calls.some((c) => c.text.includes("INSERT INTO public.assertions")),
+    ).toBe(false);
+    expect(
+      calls.some((c) => c.text.includes("INSERT INTO public.listing_links")),
+    ).toBe(false);
+    expect(
+      calls.some((c) => c.text.includes("INSERT INTO public.identity_events")),
     ).toBe(false);
   });
 
