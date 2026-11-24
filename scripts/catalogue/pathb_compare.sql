@@ -7,11 +7,13 @@
 --
 -- Inputs are per-pair raw features computed by the caller:
 --   id_state        'agree' | 'disjoint' | 'missing'
---                   (canonical ISBN / LCCN / OCLC sets compared by
---                   the caller, which owns the sets; unified-book-
---                   number (统一书号) sets are NOT collected or
---                   compared today — that identifier is deferred
---                   to Step 8 / PR 7 per the plan)
+--                   (canonical ISBN / LCCN / OCLC / unified-book-
+--                   number (统一书号) sets compared by the caller,
+--                   which owns the sets; UBN collection landed in
+--                   Step 8 / PR 7 — facets.ubn_identifier in the
+--                   Python caller, normalizeUbn in the TS caller.
+--                   A UBN is a witness identifier only, never a
+--                   join key, per §3.1/§3.2)
 --   title_trgm      pg_trgm-style Dice similarity of the NORMALISED
 --                   titles (NFKC + OpenCC first, §3.7), or NULL
 --   title_emb       cosine similarity of the bge-m3 title+author

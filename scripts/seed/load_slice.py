@@ -159,6 +159,21 @@ def build_rows(data_dir: Path) -> dict:
     wikidata = (pq.read_table(wikidata_path).to_pylist()
                 if wikidata_path.exists() else [])
 
+    # Pinyin keys (PR 7, §3.7): the wikidata alias harvest
+    # (scripts/catalogue/harvest_wikidata_aliases.py) derives a
+    # pinyin key per author from its Chinese name forms. When its
+    # output exists in the data dir, ref_authors.pinyin_key is
+    # filled from it; when it does not, the column stays NULL —
+    # exactly the pre-PR-7 behaviour, so counts and gates are
+    # unaffected either way.
+    pinyin_by_author: dict[str, str] = {}
+    harvest_path = data_dir / "out" / "enzh_author_aliases.parquet"
+    if harvest_path.exists():
+        for row in pq.read_table(harvest_path).to_pylist():
+            if row.get("pinyin_key"):
+                pinyin_by_author.setdefault(
+                    row["author_key"], row["pinyin_key"])
+
     author_rows = []
     author_name_by_key: dict[str, str] = {}
     for a in authors:
@@ -170,6 +185,7 @@ def build_rows(data_dir: Path) -> dict:
             "source_key": a["key"],
             "name": name,
             "name_key": norm_key(name),
+            "pinyin_key": pinyin_by_author.get(a["key"]),
             "birth_year": parse_year(a["birth_date"]),
             "death_year": parse_year(a["death_date"]),
         })
@@ -350,12 +366,13 @@ def run_load(rows: dict, snapshot: str,
             """
             INSERT INTO public.ref_authors
               (source, source_key, snapshot_id, name, name_key,
-               birth_year, death_year)
-            VALUES ('openlibrary', %s, %s, %s, %s, %s, %s)
+               pinyin_key, birth_year, death_year)
+            VALUES ('openlibrary', %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (source, source_key, snapshot_id) DO NOTHING
             """,
             [(r["source_key"], snapshot, r["name"], r["name_key"],
-              r["birth_year"], r["death_year"]) for r in rows["authors"]],
+              r["pinyin_key"], r["birth_year"], r["death_year"])
+             for r in rows["authors"]],
         )
 
         author_ids = id_map("ref_authors")
