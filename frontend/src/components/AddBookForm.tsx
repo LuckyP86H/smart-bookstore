@@ -37,6 +37,26 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The listing created by a partially-failed submit: when AddBook
+  // succeeded but AssertIdentity failed, a retry must assert against
+  // THIS listing instead of calling AddBook again (which would
+  // create a duplicate listing for the same book).
+  const [createdBookId, setCreatedBookId] = useState<bigint | null>(null);
+
+  // Candidates were ranked for the title/author as typed at lookup
+  // time; editing either afterwards makes the panel stale, so it is
+  // cleared (and the pick with it) rather than letting the merchant
+  // assert a candidate ranked for a different book.
+  const editTitle = (value: string) => {
+    setTitle(value);
+    setCandidates(null);
+    setPickedEditionId('');
+  };
+  const editAuthor = (value: string) => {
+    setAuthor(value);
+    setCandidates(null);
+    setPickedEditionId('');
+  };
 
   const findCandidates = async () => {
     setBusy(true);
@@ -66,21 +86,33 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
     setBusy(true);
     setError(null);
     try {
-      const added = await client.addBook({
-        isbn,
-        title,
-        author,
-        genre: Genre.FICTION,
-        publisher,
-        publicationYear: Number(publicationYear) || 0,
-        pageCount: Number(pageCount) || 0,
-        language,
-        coverImageUrl: '',
-        description: '',
-        price: Number(price) || 0,
-        stockQuantity: Number(stockQuantity) || 0,
-      });
-      const bookId = added.book?.id ?? 0n;
+      // TODO (known gap, deliberately not built here): the form has
+      // no genre picker and no description/cover fields, so every
+      // merchant-added book is submitted as Genre.FICTION with an
+      // empty description and cover. Fixing that is a form feature,
+      // tracked separately from the two functional fixes in this
+      // round (stale candidates, duplicate-on-retry).
+      let bookId = createdBookId ?? 0n;
+      if (bookId === 0n) {
+        const added = await client.addBook({
+          isbn,
+          title,
+          author,
+          genre: Genre.FICTION,
+          publisher,
+          publicationYear: Number(publicationYear) || 0,
+          pageCount: Number(pageCount) || 0,
+          language,
+          coverImageUrl: '',
+          description: '',
+          price: Number(price) || 0,
+          stockQuantity: Number(stockQuantity) || 0,
+        });
+        bookId = added.book?.id ?? 0n;
+        // Record the creation BEFORE asserting: if the assert below
+        // throws, the retry path reuses this id (see createdBookId).
+        if (bookId !== 0n) setCreatedBookId(bookId);
+      }
       if (pickedEditionId !== '' && bookId !== 0n) {
         const asserted = await client.assertIdentity({
           listingId: bookId,
@@ -98,6 +130,7 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
       } else {
         setMessage('Added. It rests as its own work until evidence or a reviewer links it.');
       }
+      setCreatedBookId(null);
       setCandidates(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Add book failed');
@@ -121,11 +154,11 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
       </label>
       <label>
         Title
-        <input value={title} onChange={(e) => setTitle(e.target.value)} required />
+        <input value={title} onChange={(e) => editTitle(e.target.value)} required />
       </label>
       <label>
         Author
-        <input value={author} onChange={(e) => setAuthor(e.target.value)} required />
+        <input value={author} onChange={(e) => editAuthor(e.target.value)} required />
       </label>
       <label>
         Publisher
