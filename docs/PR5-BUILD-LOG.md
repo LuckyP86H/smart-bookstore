@@ -33,14 +33,21 @@ LuckyP86H, verified before pushing).
 | Shared SQL comparison behaves in-DB | PASS | `gate.py` 17/17 on scratch Postgres 16.4: migration applies verbatim; band/veto cases; `extensions.similarity` = 1.0 on the identical title key |
 | F5 two-claimer | PASS | vitest (stubbed) and SQL level (stale finisher matches 0 rows after re-claim) |
 
-## Test tallies (final head, copied from run logs)
+## Test tallies (original build + first fix round, copied from run logs)
+
+> **This table is the original-build record, not the current
+> final-head tally.** The npm figure below was superseded twice:
+> 255/255 at the Lily round-1 fix head, and again by the polish
+> round. For the current final-head numbers, see the latest round
+> section at the end of this log ("Polish round — Lily round 2");
+> the round sections are the authoritative tallies for their heads.
 
 | Suite | Baseline | PR 5 |
 |---|---|---|
 | Catalogue selftest | 27 PASS / 1 WARN / 0 FAIL | **27 PASS / 1 WARN / 0 FAIL** (unchanged) |
 | `test_benchmarks.py` | 8/8 | **8/8** |
 | `test_pathb.py` | 23/23 | **23/23** |
-| npm test (vitest) | 197/197 | **217/217** (22 files; +20: pathb 10, tasks 5, sweep 1, merchant-pr5 4 — the +1 over the original 216 is the fix-round missing-`upper`-key guard test, see below) |
+| npm test (vitest) | 197/197 | **217/217** (22 files; +20: pathb 10, tasks 5, sweep 1, merchant-pr5 4 — the +1 over the original 216 is the fix-round missing-`upper`-key guard test, see below) — **superseded: 255/255 at the Lily round-1 fix head, and see the Polish round section for the current final-head tally** |
 | Worker typecheck | clean | **clean** |
 | Frontend build (`tsc -b && vite build`) | green (PR 3 gate) | **green** |
 | PR 5 Postgres gate (`scripts/pathb-online/gate.py`) | — | **17/17 PASS** |
@@ -118,8 +125,7 @@ grows.
    create a false link.
 4. **F2 migration nulls existing vectors** (`USING NULL`). The
    384-dim vectors are MiniLM-space and cannot be converted to
-   bge-m3 space; the re-embed job refills them. **OPEN DECISION —
-   re-embed timing (owner)** (relabelled in the Lily round-1 fix
+   bge-m3 space; the re-embed job refills them. **OPEN DECISION (re-embed timing, owner)** (relabelled in the Lily round-1 fix
    round: this was previously mislabelled "D2", but plan §0 D2 is
    the already-decided Queues decision; the re-embed-timing
    decision is unnumbered in the plan and is now also recorded in
@@ -255,8 +261,7 @@ divergences, and the D2 label collision.
    (repo `docs/` and the pr51 scratch copy) edited identically —
    sha256 verified byte-identical after the edit.
 5. **D2 label collision (should-fix 5).** The re-embed-timing
-   decision is relabelled **"OPEN DECISION — re-embed timing
-   (owner)"** in the migration header, in deviation 4 above, and
+   decision is relabelled **"OPEN DECISION (re-embed timing, owner)"** in the migration header, in deviation 4 above, and
    in the plan's §12 candidate-additions list. The migration edit
    is **comment-only**, verified by diffing the file with comment
    lines stripped against the pre-round version: byte-identical

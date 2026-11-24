@@ -773,12 +773,11 @@ defaults are sound. Conditions attached:
 
 **Candidate additions, not yet decided.**
 
-- **OPEN — re-embed timing (owner).** Migration `20261111130700` (PR 5, F2) NULLs the existing
+- **OPEN DECISION (re-embed timing, owner).** Migration `20261111130700` (PR 5, F2) NULLs the existing
   384-dim `books.embedding` vectors in the same change (`USING NULL`); the re-embed job
   (`scripts/pathb-online/reembed_books.py`) refills them with bge-m3 vectors afterwards. The
   alternative on record — re-embed in the migration window, before applying — remains the
-  owner's call. This is the decision the migration header labels "OPEN DECISION — re-embed
-  timing (owner)"; it is NOT §0 D2 (the decided Queues decision). Live application of the
+  owner's call. This is the decision the migration header labels "OPEN DECISION (re-embed timing, owner)"; it is NOT §0 D2 (the decided Queues decision). Live application of the
   migration is parked until the owner decides.
 - **Printing-level identity.** Western number lines and the Chinese 版次 / 印次 / 印数 / 定价 lines
   identify a printing, a level below edition that the reference slice does not carry. Every
