@@ -15,18 +15,31 @@ import {
   getPurchaseHistory,
   purchaseBook,
 } from "../db/queries";
+import {
+  createCreation,
+  getCreation,
+  listCreations,
+  updateCreationMembers,
+} from "../db/creations";
+import { rejoinWorkForDemo, splitWorkForDemo } from "../db/demo";
 import { getWork } from "../db/works";
 import {
   AddReviewResponseSchema,
   CheckoutCartResponseSchema,
+  CreateCreationResponseSchema,
   CustomerService,
+  DemoRejoinWorkResponseSchema,
+  DemoSplitWorkResponseSchema,
   Genre,
   GetAvailableBooksResponseSchema,
   GetBookDetailsResponseSchema,
   GetBookReviewsResponseSchema,
+  GetCreationResponseSchema,
   GetPurchaseHistoryResponseSchema,
+  ListCreationsResponseSchema,
   PurchaseBookResponseSchema,
   SortOrder,
+  UpdateCreationMembersResponseSchema,
 } from "../gen/bookstore_pb";
 
 /** Mirrors Go's db-error mapping in the customer service: CodeInternal. */
@@ -42,10 +55,22 @@ function enumName(table: Record<number, string>, value: number): string {
   return table[value] ?? "";
 }
 
+export interface CustomerServiceOptions {
+  /**
+   * PR 6 reversibility demo gate (env WORK_DEMO_ENABLED). Ships off;
+   * connect-app.ts passes the env value. When off, GetWork reports
+   * demo_enabled=false and the demo RPCs answer enabled=false having
+   * written nothing.
+   */
+  demoEnabled?: boolean;
+}
+
 export function createCustomerService(
   run: QueryRunner,
   begin: TransactionRunner,
+  options: CustomerServiceOptions = {},
 ): Partial<ServiceImpl<typeof CustomerService>> {
+  const demoEnabled = options.demoEnabled ?? false;
   return {
     async purchaseBook(req, ctx) {
       const identity = requireIdentity(ctx);
@@ -189,10 +214,14 @@ export function createCustomerService(
         );
       }
       try {
-        const work = await getWork(run, {
-          bookId: req.bookId === 0n ? undefined : req.bookId,
-          workId: req.workId === 0n ? undefined : req.workId,
-        });
+        const work = await getWork(
+          run,
+          {
+            bookId: req.bookId === 0n ? undefined : req.bookId,
+            workId: req.workId === 0n ? undefined : req.workId,
+          },
+          { demoEnabled },
+        );
         if (work === null) {
           throw new ConnectError("work not found", Code.NotFound);
         }
@@ -202,6 +231,131 @@ export function createCustomerService(
           throw err;
         }
         throw internal(err);
+      }
+    },
+
+    // Born-identified creations (plan §3.8/§8, PR 6) — Worker-only.
+    // The creator is the authenticated identity; the derivation is
+    // recorded at birth and membership changes only by explicit edit.
+    async createCreation(req, ctx) {
+      const identity = requireIdentity(ctx);
+      try {
+        const creation = await createCreation(
+          { run, begin },
+          {
+            kind: req.kind,
+            title: req.title,
+            createdByStoreId: identity.storeId,
+            createdBy: identity.username,
+            listingIds: req.listingIds,
+          },
+        );
+        return create(CreateCreationResponseSchema, { creation });
+      } catch (err) {
+        throw new ConnectError(
+          err instanceof Error ? err.message : String(err),
+          Code.InvalidArgument,
+        );
+      }
+    },
+
+    async getCreation(req) {
+      try {
+        const creation = await getCreation(run, req.creationId);
+        if (creation === null) {
+          throw new ConnectError("creation not found", Code.NotFound);
+        }
+        return create(GetCreationResponseSchema, { creation });
+      } catch (err) {
+        if (err instanceof ConnectError) {
+          throw err;
+        }
+        throw internal(err);
+      }
+    },
+
+    async listCreations() {
+      try {
+        const creations = await listCreations(run);
+        return create(ListCreationsResponseSchema, { creations });
+      } catch (err) {
+        throw internal(err);
+      }
+    },
+
+    async updateCreationMembers(req, ctx) {
+      const identity = requireIdentity(ctx);
+      try {
+        const creation = await updateCreationMembers(
+          { run, begin },
+          {
+            creationId: req.creationId,
+            addListingIds: req.addListingIds,
+            removeListingIds: req.removeListingIds,
+            actor: identity.username,
+          },
+        );
+        return create(UpdateCreationMembersResponseSchema, { creation });
+      } catch (err) {
+        throw new ConnectError(
+          err instanceof Error ? err.message : String(err),
+          Code.InvalidArgument,
+        );
+      }
+    },
+
+    // Gated reversibility demo (plan §9 Step 7, PR 6). When the gate
+    // is off the RPCs answer enabled=false and write nothing (the
+    // PR 5 dark-shipping pattern); when on, db/demo.ts's fences
+    // (synthetic-only, assertion-free) still apply.
+    async demoSplitWork(req, ctx) {
+      requireIdentity(ctx);
+      if (!demoEnabled) {
+        return create(DemoSplitWorkResponseSchema, { enabled: false });
+      }
+      try {
+        const result = await splitWorkForDemo(
+          { run, begin, enabled: demoEnabled },
+          req.workId,
+          req.listingIds,
+        );
+        return create(DemoSplitWorkResponseSchema, {
+          enabled: true,
+          before: result.before,
+          after: result.after,
+          splitWork: result.splitWork,
+          assertionsCount: result.assertionsCount,
+        });
+      } catch (err) {
+        throw new ConnectError(
+          err instanceof Error ? err.message : String(err),
+          Code.InvalidArgument,
+        );
+      }
+    },
+
+    async demoRejoinWork(req, ctx) {
+      requireIdentity(ctx);
+      if (!demoEnabled) {
+        return create(DemoRejoinWorkResponseSchema, { enabled: false });
+      }
+      try {
+        const result = await rejoinWorkForDemo(
+          { run, begin, enabled: demoEnabled },
+          req.workId,
+          req.listingIds,
+        );
+        return create(DemoRejoinWorkResponseSchema, {
+          enabled: true,
+          before: result.before,
+          after: result.after,
+          assertionsCount: result.assertionsCount,
+        });
+      } catch (err) {
+        throw new ConnectError(
+          err instanceof Error ? err.message : String(err),
+          Code.InvalidArgument,
+        );
       }
     },
   };

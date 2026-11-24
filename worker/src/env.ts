@@ -43,6 +43,13 @@ export interface Env {
   // deliberate operator action, never a default.
   PATHB_ONLINE_ENABLED?: string;
 
+  // Optional plain setting: PR 6 reversibility-demo gate. Ships DARK:
+  // unset or anything but "true" keeps the demo RPCs inert
+  // (enabled=false, no writes) and hides the demo surface on the work
+  // page. Even when enabled, the demo only moves synthetic fixture
+  // listings that carry no assertions (worker/src/db/demo.ts).
+  WORK_DEMO_ENABLED?: string;
+
   // Secrets (Cloudflare dashboard → Settings → Variables and Secrets). Never commit these.
   DB_PASSWORD: string;
   OLLAMA_API_KEY: string;

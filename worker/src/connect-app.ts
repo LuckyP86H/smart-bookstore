@@ -83,6 +83,11 @@ export interface ServeConnectOptions {
    * begin runner but reports Path B disabled.
    */
   pathbEnabled?: boolean;
+  /**
+   * P4 PR 6 reversibility demo: feature flag (env WORK_DEMO_ENABLED).
+   * Ships dark, same pattern as pathbEnabled.
+   */
+  demoEnabled?: boolean;
 }
 
 /** The begin used when no transaction runner was wired: always fails. */
@@ -132,7 +137,9 @@ export async function serveConnectRequest(
   );
   router.service(
     CustomerService,
-    createCustomerService(run, options.begin ?? unavailableBegin),
+    createCustomerService(run, options.begin ?? unavailableBegin, {
+      demoEnabled: options.demoEnabled ?? false,
+    }),
   );
 
   const { pathname } = new URL(request.url);
@@ -177,6 +184,7 @@ export async function handleConnectRequest(
       pathA: { lookupEdition: sharedOpenLibraryLookup },
       bookInfoLookup: sharedOpenLibraryBookInfoLookup,
       pathbEnabled: env.PATHB_ONLINE_ENABLED === "true",
+      demoEnabled: env.WORK_DEMO_ENABLED === "true",
     });
   } finally {
     await db.close().catch(() => undefined);
