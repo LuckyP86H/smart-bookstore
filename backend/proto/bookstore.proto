@@ -363,6 +363,115 @@ message LookupBookByISBNResponse {
 }
 
 // ============================================================================
+// Path B Online + Review Band (Route B P4 PR 5, plan §3.5/§3.6/§9 Step 6)
+//
+// Worker-only, like GetWork (Go parity frozen at the P3 surface).
+// Path B online serving is PROPOSE-ONLY: PR 4's fitted upper threshold
+// is null, so candidates are ranked proposals for a person — there is
+// no auto-link RPC and no auto-link outcome. Serving is feature-
+// flagged dark (PATHB_ONLINE_ENABLED); when disabled, Suggest and
+// ListReviewBand answer enabled=false with no candidates/proposals.
+// ============================================================================
+
+// One ranked candidate for a listing, with the evidence a reviewer
+// reads: per-field comparison bands and any vetoes, exactly as the
+// shared SQL comparison (public.pathb_bands) produced them.
+message IdentityCandidate {
+  int64 edition_id = 1;
+  int64 work_id = 2;
+  string edition_title = 3;
+  string work_title = 4;
+  string author_display = 5;
+  string isbn13 = 6;
+  double score = 7;
+  // "proposed" or "rejected" — never an auto-link outcome.
+  string outcome = 8;
+  string reject_reason = 9;
+  string identifier_band = 10;
+  string title_band = 11;
+  string author_band = 12;
+  string year_band = 13;
+  string publisher_band = 14;
+  string language_band = 15;
+  string pages_band = 16;
+  repeated string work_veto = 17;
+  repeated string edition_veto = 18;
+  bool suppressed_by_assertion = 19;
+}
+
+message SuggestIdentityCandidatesRequest {
+  // 0 when the listing does not exist yet (the add-book form's
+  // pre-add preview); otherwise the listing to resolve.
+  int64 listing_id = 1;
+  string title = 2;
+  string author = 3;
+  string publisher = 4;
+  int32 publication_year = 5;
+  int32 page_count = 6;
+  string language = 7;
+  // Canonical ISBN-13 from the listing's facet, when one is known.
+  string isbn13 = 8;
+}
+
+message SuggestIdentityCandidatesResponse {
+  bool enabled = 1;
+  repeated IdentityCandidate candidates = 2;
+}
+
+// One proposed evidence row in the review band.
+message ReviewProposal {
+  int64 evidence_id = 1;
+  int64 listing_id = 2;
+  string listing_title = 3;
+  string listing_author = 4;
+  int64 edition_id = 5;
+  int64 work_id = 6;
+  string work_title = 7;
+  double score = 8;
+  // The evidence bands as a JSON object (the review screen renders
+  // the bands from it; the stored evidence row is the truth).
+  string bands_json = 9;
+}
+
+message ListReviewBandRequest {
+  int32 limit = 1;
+}
+
+message ListReviewBandResponse {
+  bool enabled = 1;
+  repeated ReviewProposal proposals = 2;
+}
+
+// The ONE assertions write path, shared by assisted entry (the
+// merchant picking a candidate at the add-book form) and the review
+// screen (the reviewer confirming or rejecting a proposal).
+message AssertIdentityRequest {
+  int64 listing_id = 1;
+  // "ref_work", "ref_edition" or "local_work".
+  string candidate_kind = 2;
+  int64 candidate_id = 3;
+  // "same" or "not_same".
+  string relation = 4;
+  // "work" or "edition".
+  string level = 5;
+  string reason = 6;
+}
+
+message AssertIdentityResponse {
+  int64 assertion_id = 1;
+  // "linked", "unlinked" or "unchanged" after re-derivation.
+  string link_status = 2;
+  int64 work_ref_id = 3;
+  int64 edition_ref_id = 4;
+  int64 local_work_id = 5;
+  int32 suppressed_proposals = 6;
+  // Omitted-ISBN recovery: the ISBN recovered into the listing's
+  // canonical facet (listing_facets.isbn13). The stored books.isbn
+  // and the (store_id, isbn) upsert key are never changed by this RPC.
+  string recovered_isbn13 = 7;
+}
+
+// ============================================================================
 // Services
 // ============================================================================
 
@@ -380,6 +489,13 @@ service MerchantService {
   // External API. Public (no auth) so the add-book form can be prefilled;
   // accepts ISBN-10 or ISBN-13, hyphens and spaces allowed.
   rpc LookupBookByISBN(LookupBookByISBNRequest) returns (LookupBookByISBNResponse);
+
+  // Path B online (PR 5, Worker-only): assisted entry candidates, the
+  // review band, and the shared assertions write path. Authenticated
+  // merchant procedures (the role gate in the interceptor applies).
+  rpc SuggestIdentityCandidates(SuggestIdentityCandidatesRequest) returns (SuggestIdentityCandidatesResponse);
+  rpc ListReviewBand(ListReviewBandRequest) returns (ListReviewBandResponse);
+  rpc AssertIdentity(AssertIdentityRequest) returns (AssertIdentityResponse);
 }
 
 service CustomerService {

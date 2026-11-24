@@ -74,7 +74,7 @@ The database seeds these on first start:
 |---------|--------------|
 | **Chat assistant** | Detects book-related questions, retrieves relevant titles, and asks the LLM to respond with them in context |
 | **Semantic search** | Ranks books by embedding similarity, so "books about overcoming failure" matches on meaning rather than keywords |
-| **Embeddings** | `sentence-transformers` produces 384-dimension vectors stored in a pgvector column |
+| **Embeddings** | `sentence-transformers` produces 384-dimension vectors stored in a pgvector column (local stack; the Supabase schema's F2 migration, PR 5, switches the column to 1024-dimension bge-m3 — live application is owner-gated) |
 
 A chat request flows: frontend → Go backend (`/api/ai/chat`, authenticated) → AI service → embedding + pgvector search, then LiteLLM → provider. The reply and the matched books come back together, and clicking a recommendation jumps to that book in the catalog.
 
@@ -213,7 +213,7 @@ This is a demo, not a hardened deployment. Before exposing it publicly, replace 
 
 ## 🗃️ Database Schema
 
-`stores` holds both merchants and customers (`is_customer` distinguishes them). `books` carries catalog data plus an `embedding vector(384)` column for similarity search. `sales` records each purchase, and `reviews` holds one rating per customer per book.
+`stores` holds both merchants and customers (`is_customer` distinguishes them). `books` carries catalog data plus an `embedding` column for similarity search (`vector(384)` in the local schema; the Supabase migration series' F2 switch takes it to `vector(1024)` — see `supabase/migrations/20261111130700_p4_pr5_embedding_switch.sql`). `sales` records each purchase, and `reviews` holds one rating per customer per book.
 
 Purchases run inside a transaction using `SELECT ... FOR UPDATE` so two customers buying the last copy can't both succeed. The schema is created automatically on backend startup — see `backend/db/database.go`.
 

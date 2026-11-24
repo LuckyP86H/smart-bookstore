@@ -1,0 +1,516 @@
+import { describe, expect, it } from "vitest";
+
+import type { QueryRow, QueryRunner, QueryValue, TransactionRunner } from "./client";
+import {
+  assertIdentity,
+  authorVerdict,
+  chineseNumeralToInt,
+  extractEditionStatementLite,
+  extractPartLite,
+  loadPathBModel,
+  rankCandidates,
+  rederiveListing,
+  resolveListingPathB,
+  type Bands,
+  type PathBDeps,
+} from "./pathb";
+
+// ---------------------------------------------------------------------------
+// Stateful fake DB in the identity.test.ts style. It models just the
+// tables Path B touches, and its pathb_bands stub bands by the same
+// thresholds the SQL function uses (the SQL itself is proven against
+// real Postgres by scripts/pathb-online/run_gate.sh).
+// ---------------------------------------------------------------------------
+
+const WEIGHTS = {
+  identifier: { agree: 3, disjoint: -3, missing: 0 },
+  title: { high: 10, mid: 5, low: 1, none: 0, missing: 0 },
+  author: { agree: 5, alias: 4, partial: 2, conflict: 0, missing: 0 },
+  year: { exact: 1, near: 0, far: 0, distant: 0, missing: 0 },
+  publisher: { agree: 1, disagree: 0, missing: 0 },
+  language: { same: 1, overlap: 0, disjoint: 0, missing: 0 },
+  pages: { exact: 1, near: 0, far: 0, missing: 0 },
+};
+
+interface FakeCandidate {
+  edition_id: bigint;
+  work_id: bigint;
+  edition_title: string;
+  work_title: string;
+  author_display: string;
+  isbn13: string | null;
+  publisher: string | null;
+  publish_year: number | null;
+  language: string | null;
+  page_count: number | null;
+  title_trgm: number;
+}
+
+const CANDIDATES: FakeCandidate[] = [
+  {
+    edition_id: 11n,
+    work_id: 21n,
+    edition_title: "Effective Java",
+    work_title: "Effective Java",
+    author_display: "Joshua Bloch",
+    isbn13: "9780134685991",
+    publisher: "Addison-Wesley",
+    publish_year: 2018,
+    language: "eng",
+    page_count: 412,
+    title_trgm: 0.95,
+  },
+  {
+    edition_id: 12n,
+    work_id: 22n,
+    edition_title: "Effective Java — Study Guide",
+    work_title: "Effective Java — Study Guide",
+    author_display: "Joshua Bloch",
+    isbn13: null,
+    publisher: "Addison-Wesley",
+    publish_year: 2019,
+    language: "eng",
+    page_count: 200,
+    title_trgm: 0.9,
+  },
+];
+
+interface FakeEvidence {
+  id: bigint;
+  listing_id: bigint;
+  candidate_edition_id: bigint;
+  bands: Bands;
+  outcome: string;
+}
+
+interface FakeAssertion {
+  id: bigint;
+  left_id: bigint;
+  right_kind: string;
+  right_id: bigint;
+  relation: string;
+  level: string;
+}
+
+class FakeDb {
+  calls: { text: string; values: QueryValue[] }[] = [];
+  evidence: FakeEvidence[] = [];
+  assertions: FakeAssertion[] = [];
+  events: { values: QueryValue[] }[] = [];
+  link: {
+    edition_ref_id: bigint | null;
+    work_ref_id: bigint | null;
+    local_work_id: bigint | null;
+    status: string | null;
+  } | null = null;
+  facetIsbn13: string | null = null;
+  upperThreshold: number | null = null;
+  omitUpperKey = false;
+  private nextId = 100n;
+
+  run: QueryRunner = async (text, values) => {
+    this.calls.push({ text, values });
+    const rows = (v: unknown): QueryRow[] => v as QueryRow[];
+    if (text.includes("FROM public.model_versions WHERE name")) {
+      return rows([
+        {
+          id: 5n,
+          weights: WEIGHTS,
+          thresholds: this.omitUpperKey
+            ? { lower: -1 }
+            : { upper: this.upperThreshold, lower: -1 },
+        },
+      ]);
+    }
+    if (text.includes("SELECT id FROM public.model_versions")) {
+      return rows([{ id: 5n }]);
+    }
+    if (text.includes("FROM public.ref_editions e")) {
+      return rows(CANDIDATES);
+    }
+    if (text.includes("FROM public.ref_author_aliases")) {
+      return rows([]);
+    }
+    if (text.includes("FROM public.pathb_bands")) {
+      const v = values as unknown[];
+      const trgm = v[1] as number | null;
+      const titleBand =
+        trgm === null ? "missing" : trgm >= 0.85 ? "high" : trgm >= 0.65 ? "mid" : trgm >= 0.4 ? "low" : "none";
+      const yearA = v[4] as number | null;
+      const yearB = v[5] as number | null;
+      const yearBand =
+        yearA === null || yearB === null
+          ? "missing"
+          : Math.abs(yearA - yearB) <= 1
+            ? "exact"
+            : "far";
+      const workVeto: string[] = [];
+      if (v[13] !== v[14]) workVeto.push("companion_vs_parent");
+      if (v[15] !== v[16]) workVeto.push("abridgement_mismatch");
+      if (v[3] === "conflict") workVeto.push("author_conflict");
+      return rows([
+        {
+          identifier_band: v[0],
+          title_band: titleBand,
+          author_band: v[3],
+          year_band: yearBand,
+          publisher_band:
+            v[6] === null || v[7] === null ? "missing" : v[6] === v[7] ? "agree" : "disagree",
+          language_band: v[8],
+          pages_band: "missing",
+          work_veto: workVeto,
+          edition_veto: [],
+        },
+      ]);
+    }
+    if (text.includes("SELECT right_kind, right_id, relation FROM public.assertions")) {
+      return rows(
+        this.assertions
+          .filter((a) => a.left_id === values[0])
+          .map((a) => ({
+            right_kind: a.right_kind,
+            right_id: a.right_id,
+            relation: a.relation,
+          })),
+      );
+    }
+    if (text.includes("SELECT id, right_kind, right_id, relation, level FROM public.assertions")) {
+      return rows(
+        this.assertions
+          .filter((a) => a.left_id === values[0])
+          .map((a) => ({
+            id: a.id,
+            right_kind: a.right_kind,
+            right_id: a.right_id,
+            relation: a.relation,
+            level: a.level,
+          })),
+      );
+    }
+    if (text.includes("INSERT INTO public.assertions")) {
+      const id = this.nextId++;
+      this.assertions.push({
+        id,
+        left_id: values[0] as bigint,
+        right_kind: values[1] as string,
+        right_id: values[2] as bigint,
+        relation: values[3] as string,
+        level: values[4] as string,
+      });
+      return rows([{ id }]);
+    }
+    if (text.includes("SELECT candidate_edition_id, bands FROM public.evidence")) {
+      return rows(
+        this.evidence
+          .filter((e) => e.listing_id === values[0])
+          .map((e) => ({ candidate_edition_id: e.candidate_edition_id, bands: e.bands })),
+      );
+    }
+    if (text.includes("INSERT INTO public.evidence")) {
+      const id = this.nextId++;
+      this.evidence.push({
+        id,
+        listing_id: values[0] as bigint,
+        candidate_edition_id: values[1] as bigint,
+        bands: values[2] as unknown as Bands,
+        outcome: values[6] as string,
+      });
+      return rows([{ id }]);
+    }
+    if (text.includes("FROM public.evidence ev")) {
+      return rows(
+        this.evidence
+          .filter((e) => e.listing_id === values[0] && e.outcome === "proposed")
+          .map((e) => ({
+            id: e.id,
+            edition_id: e.candidate_edition_id,
+            work_id:
+              CANDIDATES.find((c) => c.edition_id === e.candidate_edition_id)
+                ?.work_id ?? null,
+          })),
+      );
+    }
+    if (text.includes("UPDATE public.evidence SET outcome")) {
+      const ev = this.evidence.find((e) => e.id === values[0]);
+      if (ev) ev.outcome = "rejected";
+      return rows([]);
+    }
+    if (text.includes("SELECT id FROM public.evidence WHERE listing_id")) {
+      return rows(
+        this.evidence
+          .filter((e) => e.listing_id === values[0])
+          .map((e) => ({ id: e.id })),
+      );
+    }
+    if (text.includes("FROM public.listing_links WHERE")) {
+      return rows(this.link ? [this.link] : []);
+    }
+    if (text.includes("INSERT INTO public.listing_links")) {
+      this.link = {
+        edition_ref_id: values[1] as bigint | null,
+        work_ref_id: values[2] as bigint | null,
+        local_work_id: values[3] as bigint | null,
+        status: "confirmed",
+      };
+      return rows([]);
+    }
+    if (text.includes("DELETE FROM public.listing_links")) {
+      this.link = null;
+      return rows([]);
+    }
+    if (text.includes("INSERT INTO public.identity_events")) {
+      this.events.push({ values });
+      return rows([]);
+    }
+    if (text.includes("SELECT work_ref_id, isbn13 FROM public.ref_editions WHERE id")) {
+      const c = CANDIDATES.find((x) => x.edition_id === values[0]);
+      return rows(c ? [{ work_ref_id: c.work_id, isbn13: c.isbn13 }] : []);
+    }
+    if (text.includes("SELECT isbn13 FROM public.ref_editions WHERE work_ref_id")) {
+      const c = CANDIDATES.find((x) => x.work_id === values[0] && x.isbn13 !== null);
+      return rows(c ? [{ isbn13: c.isbn13 }] : []);
+    }
+    if (text.includes("INSERT INTO public.listing_facets")) {
+      this.facetIsbn13 = values[1] as string;
+      return rows([]);
+    }
+    if (text.includes("INSERT INTO ai_runs")) return rows([{ id: 42 }]);
+    if (text.includes("UPDATE ai_runs")) return rows([{ id: 42 }]);
+    return rows([]);
+  };
+
+  begin: TransactionRunner = async (fn) => fn(this.run);
+
+  deps(enabled = true): PathBDeps {
+    return { run: this.run, begin: this.begin, enabled };
+  }
+
+  callsTo(needle: string) {
+    return this.calls.filter((c) => c.text.includes(needle));
+  }
+}
+
+// Direct unit tests for the facet-lite extractors (Lily round 1:
+// previously the stub dropped part/statement outputs, so TS↔Python
+// divergences were unobservable). Every expectation below was first
+// produced by running scripts/catalogue/facets.py's extract_part /
+// extract_edition_statement on the same input in the data venv.
+describe("extractPartLite — Python facets.extract_part parity", () => {
+  it.each([
+    ["Vol 2", null], // VOLUME_RE gate: period-less "Vol" never fires
+    ["Vol. 2", "vol:2"],
+    ["Volume 3", "vol:3"],
+    ["Part II", "vol:2"], // roman numerals on the part branch
+    ["Part 2", "vol:2"],
+    ["第１２册", "vol:12"], // full-width digits, NFKC-folded
+    ["第十二册", "vol:12"], // Chinese numerals
+    ["第3卷", "vol:3"],
+    ["Vol. II", "marker"], // vol branch reads digits only
+    ["上册", "pos:upper"],
+    ["中卷", "pos:middle"],
+    ["下篇", "pos:lower"],
+    ["Effective Java", null],
+    ["", null],
+    [null, null],
+  ])("extractPartLite(%j) = %j", (title, expected) => {
+    expect(extractPartLite(title as string | null)).toBe(expected);
+  });
+});
+
+describe("extractEditionStatementLite — Python parity", () => {
+  it.each([
+    ["第3版", "ed:3"],
+    ["第三版", "ed:3"],
+    ["3rd edition", "ed:3"],
+    ["Revised Edition", "ed:revised"],
+    ["Effective Java", null],
+    // F1 regression (polish round): Python's single _EDITION_NUM_RE
+    // search is leftmost across all forms; the old TS tried 第X版
+    // globally first and returned ed:2 for the first case below.
+    ["Edition 3 第2版", "ed:3"],
+    ["第2版 Edition 3", "ed:2"],
+  ])("extractEditionStatementLite(%j) = %j", (title, expected) => {
+    expect(extractEditionStatementLite(title)).toBe(expected);
+  });
+});
+
+describe("chineseNumeralToInt", () => {
+  it.each([
+    ["12", 12],
+    ["十二", 12],
+    ["二十三", 23],
+    ["三", 3],
+    ["abc", null],
+    ["", null],
+  ])("chineseNumeralToInt(%j) = %j", (text, expected) => {
+    expect(chineseNumeralToInt(text)).toBe(expected);
+  });
+});
+
+describe("authorVerdict — Python author_verdict parity", () => {
+  it("agrees on identical names and reports missing without a display name", () => {
+    expect(authorVerdict("Joshua Bloch", "Joshua Bloch", [])).toBe("agree");
+    expect(authorVerdict("Joshua Bloch", null, [])).toBe("missing");
+    expect(authorVerdict("", "Joshua Bloch", [])).toBe("missing");
+  });
+
+  it("partial requires a shared token of length >= 3 (Python), not >= 2", () => {
+    // "Li" is a shared 2-char token: Python says conflict, the old
+    // TS threshold said partial.
+    expect(authorVerdict("Li Na", "Li Wei", [])).toBe("conflict");
+    // A shared 3+ char token is partial in both.
+    expect(authorVerdict("Joshua Bloch", "Joshua Smith", [])).toBe("partial");
+  });
+
+  it("conflicts when nothing of length >= 3 is shared", () => {
+    expect(authorVerdict("Joshua Bloch", "Brian Goetz", [])).toBe("conflict");
+  });
+});
+
+const LISTING = {
+  id: 55n,
+  title: "Effective Java",
+  author: "Joshua Bloch",
+  publisher: "Addison-Wesley",
+  publicationYear: 2018,
+  pageCount: 412,
+  language: "en",
+  isbn13: null,
+};
+
+describe("rankCandidates — propose-only ranking", () => {
+  it("ranks the true candidate first as proposed; the companion is veto-rejected", async () => {
+    const db = new FakeDb();
+    const ranked = await rankCandidates(db.deps(), LISTING);
+    expect(ranked).toHaveLength(2);
+    expect(ranked[0].editionId).toBe(11n);
+    expect(ranked[0].outcome).toBe("proposed");
+    const companion = ranked.find((r) => r.editionId === 12n);
+    expect(companion?.outcome).toBe("rejected");
+    expect(companion?.rejectReason).toContain("work_veto");
+    // No candidate is ever auto-linked: outcomes are only proposed/rejected.
+    expect(ranked.every((r) => r.outcome !== ("auto_linked" as string))).toBe(true);
+  });
+
+  it("returns nothing when the feature flag is dark", async () => {
+    const db = new FakeDb();
+    expect(await rankCandidates(db.deps(false), LISTING)).toEqual([]);
+    expect(db.calls).toHaveLength(0);
+  });
+});
+
+describe("loadPathBModel — propose-only invariant", () => {
+  it("refuses a model version with a non-null upper threshold", async () => {
+    const db = new FakeDb();
+    db.upperThreshold = 9.5;
+    await expect(loadPathBModel(db.run)).rejects.toThrow("propose-only");
+  });
+
+  it("refuses a model version whose thresholds omit the upper key", async () => {
+    const db = new FakeDb();
+    db.omitUpperKey = true;
+    await expect(loadPathBModel(db.run)).rejects.toThrow("propose-only");
+  });
+});
+
+describe("resolveListingPathB — evidence, negative lineage, no links", () => {
+  it("writes proposed + rejected evidence and NO listing_links row", async () => {
+    const db = new FakeDb();
+    const { status, ranked } = await resolveListingPathB(db.deps(), LISTING);
+    expect(status).toBe("resolved");
+    expect(ranked).toHaveLength(2);
+    expect(db.evidence).toHaveLength(2);
+    expect(db.evidence.map((e) => e.outcome).sort()).toEqual([
+      "proposed",
+      "rejected",
+    ]);
+    expect(db.callsTo("INSERT INTO public.listing_links")).toHaveLength(0);
+    expect(db.link).toBeNull();
+  });
+
+  it("does not re-write an unchanged rejected pair (negative lineage)", async () => {
+    const db = new FakeDb();
+    await resolveListingPathB(db.deps(), LISTING);
+    const count = db.evidence.length;
+    await resolveListingPathB(db.deps(), LISTING);
+    expect(db.evidence.length).toBe(count);
+  });
+
+  it("is a no-op when disabled", async () => {
+    const db = new FakeDb();
+    const out = await resolveListingPathB(db.deps(false), LISTING);
+    expect(out.status).toBe("disabled");
+    expect(db.evidence).toHaveLength(0);
+  });
+});
+
+describe("assertIdentity — the shared write path (exit-gate behaviours)", () => {
+  it("assisted entry: 'same' on an edition links, recovers the ISBN into the facet ONLY, and receipts it", async () => {
+    const db = new FakeDb();
+    const out = await assertIdentity(db.deps(), {
+      listingId: 55n,
+      candidateKind: "ref_edition",
+      candidateId: 11n,
+      relation: "same",
+      level: "edition",
+      assertedBy: "merchant1",
+    });
+    expect(out.linkStatus).toBe("linked");
+    expect(db.link?.work_ref_id).toBe(21n);
+    expect(db.link?.edition_ref_id).toBe(11n);
+    // Facet recovery: listing_facets.isbn13 set; books.isbn never written.
+    expect(db.facetIsbn13).toBe("9780134685991");
+    expect(out.recoveredIsbn13).toBe("9780134685991");
+    expect(db.callsTo("UPDATE public.books")).toHaveLength(0);
+    expect(db.callsTo("INSERT INTO public.books")).toHaveLength(0);
+    // Receipt: an identity_events row carrying the assertion id.
+    expect(db.events).toHaveLength(1);
+    const manifest = db.events[0].values[6] as { assertion_ids: string[] };
+    expect(manifest.assertion_ids).toEqual([out.assertionId.toString()]);
+  });
+
+  it("a confirmed link survives a full re-derivation", async () => {
+    const db = new FakeDb();
+    await assertIdentity(db.deps(), {
+      listingId: 55n,
+      candidateKind: "ref_edition",
+      candidateId: 11n,
+      relation: "same",
+      level: "edition",
+      assertedBy: "merchant1",
+    });
+    const again = await rederiveListing(db.deps(), 55n, "sweep");
+    expect(again.linkStatus).toBe("unchanged");
+    expect(db.link?.work_ref_id).toBe(21n);
+  });
+
+  it("a 'not the same' assertion suppresses the same proposal afterwards", async () => {
+    const db = new FakeDb();
+    await resolveListingPathB(db.deps(), LISTING);
+    expect(db.evidence.find((e) => e.candidate_edition_id === 11n)?.outcome).toBe(
+      "proposed",
+    );
+    const out = await assertIdentity(db.deps(), {
+      listingId: 55n,
+      candidateKind: "ref_work",
+      candidateId: 21n,
+      relation: "not_same",
+      level: "work",
+      assertedBy: "owner",
+    });
+    expect(out.suppressedProposals).toBe(1);
+    expect(db.evidence.find((e) => e.candidate_edition_id === 11n)?.outcome).toBe(
+      "rejected",
+    );
+    // And a fresh resolution does not re-propose it.
+    const { ranked } = await resolveListingPathB(db.deps(), LISTING);
+    const again = ranked.find((r) => r.editionId === 11n);
+    expect(again?.outcome).toBe("rejected");
+    expect(again?.suppressedByAssertion).toBe(true);
+    expect(
+      db.evidence.filter(
+        (e) => e.candidate_edition_id === 11n && e.outcome === "proposed",
+      ),
+    ).toHaveLength(0);
+  });
+});

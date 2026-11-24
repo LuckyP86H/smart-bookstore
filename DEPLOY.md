@@ -1,14 +1,24 @@
 # Deploying to Supabase + Cloudflare
 
+> **Act 1 status (updated PR 5, §12 decision 12 — containers out):**
+> the Worker now serves the ConnectRPC surface (`/bookstore.v1.*`)
+> natively and the container declarations are REMOVED from
+> `wrangler.jsonc`. `/api/*` answers **501 until Act 2**. The Go and
+> Python container descriptions below are the pre-Act-1 / local
+> architecture and the Act 2 differential oracle — the Dockerfiles
+> and sources stay in the repo, but no container is deployed from
+> this branch. The Route B sections at the bottom of this file carry
+> the current Worker-native deploy facts.
+
 | Piece | Where it runs | Why |
 |-------|---------------|-----|
 | Postgres + pgvector (catalog, accounts, sales, embeddings) | **Supabase** | Managed Postgres with pgvector; schema lives in `supabase/migrations/` |
 | React frontend (static) | **Cloudflare Workers Static Assets** | Served from the edge, no server |
-| Go backend (ConnectRPC + `/api/ai/*`) | **Cloudflare Container** | Keeps the Go code as is |
-| Python AI service (embeddings + LLM calls) | **Cloudflare Container** (private) | Reachable only from the Go backend, never from the internet |
+| Go backend (ConnectRPC + `/api/ai/*`) | **Cloudflare Container** (pre-Act-1; removed in PR 5 — see the status note above) | Keeps the Go code as is |
+| Python AI service (embeddings + LLM calls) | **Cloudflare Container** (private; pre-Act-1, as above) | Reachable only from the Go backend, never from the internet |
 | LLM | **Ollama Cloud** | Chosen by `LLM_MODEL`; any LiteLLM provider works with a one-line change |
 
-One Worker (`worker/src/index.ts`, configured by `wrangler.jsonc`) fronts everything: it answers `/bookstore.v1.*` and `/api/*` by forwarding to the Go container, and every other path is served from the static build. Because the site and API share one hostname, there is no CORS setup and no hard-coded API URL (`VITE_API_URL=same-origin` at build time).
+One Worker (`worker/src/index.ts`, configured by `wrangler.jsonc`) fronts everything: it serves `/bookstore.v1.*` natively (Route B), answers `/api/*` with 501 until Act 2, and every other path is served from the static build. Because the site and API share one hostname, there is no CORS setup and no hard-coded API URL (`VITE_API_URL=same-origin` at build time).
 
 ## One-time setup
 
@@ -18,19 +28,19 @@ One Worker (`worker/src/index.ts`, configured by `wrangler.jsonc`) fronts everyt
    - Root directory: `/`
    - Build command: `npm run build`
    - Deploy command: `npx wrangler deploy` (**`npx`**, not `npm`; `npm wrangler deploy` is not a command)
-   - Version command: `npx wrangler versions upload`. This is the command for builds of non-production branches. It uploads a preview version of the Worker without making it live. It does **not** build or roll out the container images, so a feature branch will not get working containers from it.
+   - Version command: `npx wrangler versions upload`. This is the command for builds of non-production branches. It uploads a preview version of the Worker without making it live. (Pre-Act-1 it also did not build or roll out container images; since PR 5 there are no container declarations to roll out.)
    - Production branch (Settings → Build → Branch control): the branch you want live. To deploy from `feat/supabase-and-cloudflare`, either set it as the production branch temporarily or merge to `main`.
 
-   **Why one Root directory, not one per service:** a Worker has exactly one build, and Root directory is a single path (semicolons are not supported). This repo is one Worker that owns all three parts, so `/` is right. The build command only builds the frontend; Wrangler builds the Go and AI images itself from `backend/Dockerfile` and `ai-service/Dockerfile` during `npx wrangler deploy`. Separate Workers (each with its own root directory) would only be needed if you wanted to deploy the services independently.
+   **Why one Root directory, not one per service:** a Worker has exactly one build, and Root directory is a single path (semicolons are not supported). This repo is one Worker, so `/` is right. The build command builds the frontend and the Worker bundle; since PR 5 (containers out) `npx wrangler deploy` builds no container images — pre-Act-1, Wrangler built the Go and AI images from `backend/Dockerfile` and `ai-service/Dockerfile` at this step.
 4. **Cloudflare Worker → Settings → Variables and Secrets.** Add these as type **Secret**:
    - `DB_PASSWORD`: the Supabase database password
    - `OLLAMA_API_KEY`: your Ollama API key
    - `GOOGLE_BOOKS_API_KEY` (optional): enables ISBN lookup quota
-5. Push to the production branch. The first deploy builds both container images, so it takes a while, and the containers can need several more minutes after the Worker URL goes live.
+5. Push to the production branch. Since PR 5 (containers out) the deploy is Worker-only — no container images are built. (Pre-Act-1, the first deploy built both container images and the containers could need several more minutes after the Worker URL went live.)
 
-Containers require the **Workers Paid** plan (the Cloudflare dashboard asks for the upgrade). Without it the first deploy cannot create the container applications.
+Containers required the **Workers Paid** plan; that requirement went away with the container declarations in PR 5 — the Worker deploys on the Free plan (see the Route B P2 section for the standing Free-plan decisions).
 
-**Do the setup above before the first deploy.** A build that runs with the placeholder settings fails immediately (for example, the default `*` deploy command dies with `LICENSE: not found`), and one without the secrets deploys but cannot reach the database. Watch the first deploy: the pieces that can only be proven live are Cloudflare's image builds, the TLS handshake to the Supabase pooler, the private Go-to-AI hop, and the AI model's load time against the 180 s port-ready timeout.
+**Do the setup above before the first deploy.** A build that runs with the placeholder settings fails immediately (for example, the default `*` deploy command dies with `LICENSE: not found`), and one without the secrets deploys but cannot reach the database. Watch the first deploy: the pieces that can only be proven live are the TLS handshake to the Supabase pooler and the Hyperdrive connection path.
 
 ## Check it works
 
@@ -40,7 +50,7 @@ Replace the host with your Worker URL.
 # Frontend (HTML)
 curl -sI https://smart-bookstore.<subdomain>.workers.dev/ | head -1
 
-# Backend + database: expect 200 (the first request wakes the container)
+# Backend + database: expect 200 (served natively by the Worker)
 curl -s -X POST https://smart-bookstore.<subdomain>.workers.dev/bookstore.v1.CustomerService/GetAvailableBooks \
   -H "Content-Type: application/json" -u customer:password -d '{"page":1,"pageSize":10}'
 
@@ -48,7 +58,8 @@ curl -s -X POST https://smart-bookstore.<subdomain>.workers.dev/bookstore.v1.Cus
 curl -s -o /dev/null -w "%{http_code}\n" -X POST https://smart-bookstore.<subdomain>.workers.dev/bookstore.v1.CustomerService/GetAvailableBooks \
   -H "Content-Type: application/json" -u customer:wrong -d '{}'
 
-# Backend → AI service (private hop) → expect a health response
+# AI service: expect 501 until Act 2 (containers out since PR 5;
+# the private Go → AI hop it used to check no longer exists)
 curl -s https://smart-bookstore.<subdomain>.workers.dev/api/ai/health
 ```
 
@@ -62,12 +73,12 @@ The database starts empty. After deploy, add books as a merchant in the UI, or r
 
 - **Worker logs:** Cloudflare dashboard → Worker → **Logs** (observability is enabled).
 - **Database errors in the backend log:** re-check the pooler host and user, the password secret, and `DB_SSLMODE=require`.
-- **`/api/ai/health` fails but the backend works:** the AI container is probably still starting (it loads the embedding model); retry after a minute.
+- **`/api/ai/health` returns 501:** expected until Act 2 — the AI containers are out (PR 5) and `/api/*` is not served yet. (Pre-Act-1 this check meant the AI container was still starting.)
 - **Build fails downloading `protoc`:** `frontend`'s `generate` script fetches `protoc` with `curl` and `unzip`; the build image needs both.
 
 ## Changing the LLM provider
 
-Edit `LLM_MODEL` in `wrangler.jsonc` (for example `gpt-4o-mini`) and add that provider's key as a secret (`OPENAI_API_KEY`). The AI container only receives the variables listed in `worker/src/index.ts`, so add the new key name there too.
+Applies to the local / Act 2 container stack (the cloud Worker serves no LLM calls in Act 1): edit `LLM_MODEL` in `wrangler.jsonc` (for example `gpt-4o-mini`) and add that provider's key as a secret (`OPENAI_API_KEY`). The AI container only receives the variables listed in `worker/src/index.ts`, so add the new key name there too.
 
 ## Who owns the schema
 
@@ -77,9 +88,9 @@ In Supabase the tables come from `supabase/migrations/`, so the Worker sets `DB_
 
 Passwords are now stored as bcrypt hashes. A `stores` row created before this change holds a plaintext password, so that account's logins fail with a server error (the backend log says `not a valid bcrypt hash`). Reseed it: run `docker compose down -v` for a fresh database, or delete the old seeded rows from `stores` and restart so they are recreated hashed. The fresh Supabase database is unaffected.
 
-## Why not Hyperdrive?
+## Why not Hyperdrive? (superseded by Route B)
 
-Cloudflare Hyperdrive pools Postgres connections for code running in a Worker, through a binding. Here the database clients are the Go and AI containers, which connect straight to Supabase's session pooler, and that pooler already does the pooling. Hyperdrive was considered and not needed.
+The original reasoning: Cloudflare Hyperdrive pools Postgres connections for code running in a Worker, through a binding; the database clients were the Go and AI containers, which connected straight to Supabase's session pooler, and that pooler already does the pooling. **Route B reversed this:** the Worker is now the database client, and it connects through Hyperdrive (the P0 proof and every Route B section below run on it). The container-era reasoning is kept only as history.
 
 ## Local development is unchanged
 

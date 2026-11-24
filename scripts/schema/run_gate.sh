@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # run_gate.sh — schema gate harness for P4 Step 2 (PR 2), smart-bookstore.
 #
-# Rehearses all repo migrations (3 existing + 5 new) on a scratch Postgres
+# Rehearses all repo migrations (3 existing + 8 new) on a scratch Postgres
 # with pgvector (>= 0.8 for halfvec) and pg_trgm available, in two
 # databases:
 #
-#   sb_p4_fresh — scaffolding -> all 8 migrations -> assertions.sql
-#   sb_p4_live  — the live-equivalent rehearsal: scaffolding -> all 8
+#   sb_p4_fresh — scaffolding -> all 11 migrations -> assertions.sql
+#   sb_p4_live  — the live-equivalent rehearsal: scaffolding -> all 11
 #                 migrations in filename order (the 3 existing ones ARE
 #                 the live schema; live tables hold 0 rows, so applying
-#                 the new 5 on top in the same order is the honest
+#                 the new ones on top in the same order is the honest
 #                 rehearsal) -> fixtures.sql -> assertions.sql ->
 #                 fixture_assertions.sql -> the dimension test (which
-#                 now proves the DEFERRED switch: books.embedding is
-#                 still vector(384), so a 384-dimension insert succeeds
-#                 and a 1024-dimension insert fails)
+#                 since PR 5 proves the LANDED F2 switch:
+#                 books.embedding is vector(1024), so a 1024-dimension
+#                 insert succeeds and a 384-dimension insert fails)
 #
 # The harness also runs the repo's vitest suite (`npm test` in the repo
 # root) and captures its output to npm-test.log in the log directory —
@@ -193,10 +193,10 @@ gen_vector() { # gen_vector <dimensions> -> "[0.1,0.1,...]"
 }
 
 dimension_test() { # dimension_test <db> <logfile>
-  # Proves the deferred switch (see 20261111130400's header): the live
-  # ai-service contract is 384 dimensions, so books.embedding must
-  # still ACCEPT a 384-dimension vector and REJECT a 1024-dimension
-  # one. (Before the deferral this test asserted the exact opposite.)
+  # Proves the F2 switch as landed by PR 5 (migration 20261111130700):
+  # books.embedding is vector(1024) now, so it must ACCEPT a
+  # 1024-dimension vector and REJECT a 384-dimension one. (PR 2–PR 4
+  # asserted the exact opposite, while the switch was deferred.)
   local db="$1" log="$2" out code rc=0
   # This log is truncated, not appended: the summary's PASS-line count
   # is computed over it, and appending made a second run into the same
@@ -210,28 +210,28 @@ dimension_test() { # dimension_test <db> <logfile>
   out=$(psql_db "$db" -v ON_ERROR_STOP=1 -qc \
     "insert into public.books (store_id, title, author, genre, price, embedding)
      values ((select id from public.stores order by id limit 1),
-             'dimension probe 384', 'gate harness', 'probe', 1.00,
-             '$(gen_vector 384)'::extensions.vector)" 2>&1)
+             'dimension probe 1024', 'gate harness', 'probe', 1.00,
+             '$(gen_vector 1024)'::extensions.vector)" 2>&1)
   code=$?
-  echo "384-dim insert exit=$code: $out" >> "$log"
+  echo "1024-dim insert exit=$code: $out" >> "$log"
   if [ "$code" -eq 0 ]; then
-    echo "PASS: 384-dimension insert succeeded (books.embedding stays vector(384))" | tee -a "$log"
-    psql_db "$db" -qc "delete from public.books where title = 'dimension probe 384'" >> "$log" 2>&1
+    echo "PASS: 1024-dimension insert succeeded (books.embedding is vector(1024) after F2)" | tee -a "$log"
+    psql_db "$db" -qc "delete from public.books where title = 'dimension probe 1024'" >> "$log" 2>&1
   else
-    echo "FAIL: 384-dimension insert should have succeeded — the ai-service contract is 384 (exit=$code)" | tee -a "$log"
+    echo "FAIL: 1024-dimension insert should have succeeded — the F2 contract is 1024 (exit=$code)" | tee -a "$log"
     rc=1
   fi
   out=$(psql_db "$db" -v ON_ERROR_STOP=1 -qc \
     "insert into public.books (store_id, title, author, genre, price, embedding)
      values ((select id from public.stores order by id limit 1),
-             'dimension probe 1024', 'gate harness', 'probe', 1.00,
-             '$(gen_vector 1024)'::extensions.vector)" 2>&1)
+             'dimension probe 384', 'gate harness', 'probe', 1.00,
+             '$(gen_vector 384)'::extensions.vector)" 2>&1)
   code=$?
-  echo "1024-dim insert exit=$code: $out" >> "$log"
+  echo "384-dim insert exit=$code: $out" >> "$log"
   if [ "$code" -ne 0 ] && printf '%s' "$out" | grep -qi 'dimension'; then
-    echo "PASS: 1024-dimension insert failed loud, error mentions dimensions (switch still deferred)" | tee -a "$log"
+    echo "PASS: 384-dimension insert failed loud, error mentions dimensions (the old MiniLM contract is gone)" | tee -a "$log"
   else
-    echo "FAIL: 1024-dimension insert should have failed with a dimension error — books.embedding must stay 384 until P5 (exit=$code)" | tee -a "$log"
+    echo "FAIL: 384-dimension insert should have failed with a dimension error — books.embedding must be 1024 after F2 (exit=$code)" | tee -a "$log"
     rc=1
   fi
   return $rc
@@ -270,17 +270,17 @@ if ! command -v psql >/dev/null 2>&1; then
 fi
 
 prepare_db "$FRESH_DB" 0 "$LOG_DIR/fresh-setup.log"
-record "prepare $FRESH_DB (scaffolding + 8 migrations)" $?
+record "prepare $FRESH_DB (scaffolding + 11 migrations)" $?
 
 prepare_db "$LIVE_DB" 1 "$LOG_DIR/live-setup.log"
-record "prepare $LIVE_DB (scaffolding + 8 migrations + fixtures)" $?
+record "prepare $LIVE_DB (scaffolding + 11 migrations + fixtures)" $?
 
 run_sql_gate "assertions.sql on $FRESH_DB" "$FRESH_DB" "$SCRIPT_DIR/assertions.sql" "$LOG_DIR/assertions-fresh.log"
 run_sql_gate "assertions.sql on $LIVE_DB" "$LIVE_DB" "$SCRIPT_DIR/assertions.sql" "$LOG_DIR/assertions-live.log"
 run_sql_gate "fixture_assertions.sql on $LIVE_DB" "$LIVE_DB" "$SCRIPT_DIR/fixture_assertions.sql" "$LOG_DIR/fixture-assertions.log"
 
 dimension_test "$LIVE_DB" "$LOG_DIR/dimensions.log"
-record "dimension test on $LIVE_DB (books.embedding stays 384: 384 succeeds, 1024 fails)" $?
+record "dimension test on $LIVE_DB (books.embedding is 1024 after F2: 1024 succeeds, 384 fails)" $?
 
 # The vitest suite, captured to npm-test.log for make_gifs.py (the
 # schema GIFs render from this harness's logs only).

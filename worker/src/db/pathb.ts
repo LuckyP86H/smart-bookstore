@@ -1,0 +1,1069 @@
+// Path B online serving (plan §3.2/§3.5/§3.6, PR 5 Step 6).
+//
+// PROPOSE-ONLY, by construction and by data: PR 4's gate verdict was
+// propose-only — the fitted upper threshold is NULL (model_versions
+// 'pathb-fs-round2', thresholds.upper = null). This module therefore
+// contains NO auto-link code path: scored pairs become 'proposed'
+// evidence for the review band, or 'rejected' evidence (negative
+// lineage, kept forever). The only writer of listing_links here is
+// re-derivation, and it links only on a human 'same' assertion. If a
+// future model version arrives with a non-null upper threshold, this
+// module throws rather than silently growing an auto-link path —
+// enabling one is a deliberate, reviewed change.
+//
+// ONE comparison implementation: bands and vetoes come from
+// public.pathb_bands(), installed by migration 20261111130600 from
+// the same bodies as scripts/catalogue/pathb_compare.sql (the fitting
+// implementation). This module never re-implements a band or a veto;
+// it prepares inputs (facet-lite extraction from titles, author
+// verdict, language relation), calls the SQL function, and scores
+// the returned bands with the fitted weights from model_versions.
+//
+// Feature-flagged dark: callers pass `enabled` from the
+// PATHB_ONLINE_ENABLED env var (unset = off). When off, resolution
+// is a no-op that reports 'disabled' and writes nothing.
+
+import { finishRun, startRun } from "../ai/runs";
+import { normalizeForAgreement } from "../identity/agreement";
+import type { Db, QueryRunner, TransactionRunner } from "./client";
+
+export interface PathBDeps {
+  run: QueryRunner;
+  begin: TransactionRunner;
+  enabled: boolean;
+}
+
+export interface ListingForPathB {
+  id: bigint;
+  title: string;
+  author: string;
+  publisher?: string | null;
+  publicationYear?: number | null;
+  pageCount?: number | null;
+  language?: string | null;
+  /** Canonical ISBN-13 from listing_facets, when one is known. */
+  isbn13?: string | null;
+}
+
+export type Bands = {
+  identifier_band: string;
+  title_band: string;
+  author_band: string;
+  year_band: string;
+  publisher_band: string;
+  language_band: string;
+  pages_band: string;
+  work_veto: string[];
+  edition_veto: string[];
+};
+
+export interface RankedCandidate {
+  editionId: bigint;
+  workId: bigint;
+  editionTitle: string | null;
+  workTitle: string | null;
+  authorDisplay: string | null;
+  isbn13: string | null;
+  score: number;
+  bands: Bands;
+  outcome: "proposed" | "rejected";
+  rejectReason: string | null;
+  suppressedByAssertion: boolean;
+}
+
+export interface PathBModel {
+  id: bigint;
+  weights: Record<string, Record<string, number>>;
+  lowerThreshold: number;
+}
+
+const MODEL_NAME = "pathb-fs-round2";
+
+function toBigIntOrNull(value: unknown): bigint | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "bigint") return value;
+  if (typeof value === "number") return BigInt(Math.trunc(value));
+  return BigInt(String(value));
+}
+
+function toTextOrNull(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  return String(value);
+}
+
+function toNumberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const n = typeof value === "number" ? value : Number(String(value));
+  return Number.isFinite(n) ? n : null;
+}
+
+function toTextList(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map((v) => String(v));
+  if (typeof value === "string") {
+    // Postgres text[] over the stub seam may arrive as "{a,b}".
+    const inner = value.replace(/^\{|\}$/g, "");
+    return inner === "" ? [] : inner.split(",");
+  }
+  return [];
+}
+
+/** Loads the fitted model; throws if it ever carries an upper threshold. */
+export async function loadPathBModel(run: QueryRunner): Promise<PathBModel> {
+  const rows = await run(
+    `SELECT id, weights, thresholds FROM public.model_versions WHERE name = $1`,
+    [MODEL_NAME],
+  );
+  if (rows.length === 0) {
+    throw new Error(`loadPathBModel: model version ${MODEL_NAME} not found`);
+  }
+  const thresholds = rows[0]["thresholds"] as {
+    upper: number | null;
+    lower: number;
+  } | null;
+  // Refuse unless the `upper` key is present AND exactly null: a
+  // missing key (undefined) must not slip through as "no upper
+  // threshold" — only an explicit JSON null is the fitted
+  // propose-only shape.
+  if (
+    thresholds === null ||
+    !("upper" in thresholds) ||
+    thresholds.upper !== null
+  ) {
+    throw new Error(
+      "loadPathBModel: fitted upper threshold is not explicitly null — " +
+        "Path B online serving is propose-only in PR 5 and refuses to " +
+        "serve an auto-link model. Enabling auto-link needs a " +
+        "deliberate reviewed change.",
+    );
+  }
+  return {
+    id: toBigIntOrNull(rows[0]["id"]) ?? 0n,
+    weights: rows[0]["weights"] as Record<string, Record<string, number>>,
+    lowerThreshold: thresholds.lower,
+  };
+}
+
+/** Fellegi–Sunter score: sum of the fitted per-band log-odds weights. */
+export function scoreBands(
+  weights: Record<string, Record<string, number>>,
+  bands: Bands,
+): number {
+  const fields: [string, string][] = [
+    ["identifier", bands.identifier_band],
+    ["title", bands.title_band],
+    ["author", bands.author_band],
+    ["year", bands.year_band],
+    ["publisher", bands.publisher_band],
+    ["language", bands.language_band],
+    ["pages", bands.pages_band],
+  ];
+  let total = 0;
+  for (const [field, band] of fields) {
+    total += weights[field]?.[band] ?? 0;
+  }
+  return Math.round(total * 10000) / 10000;
+}
+
+// ---------------------------------------------------------------------------
+// Input preparation (facets-lite). These extract the INPUTS the shared
+// SQL comparison consumes, mirroring scripts/catalogue/facets.py's
+// rules for titles. Banding and veto logic are NOT here — they live
+// only in public.pathb_bands().
+// ---------------------------------------------------------------------------
+
+// Facet-lite extraction mirrors scripts/catalogue/facets.py
+// extract_part EXACTLY (PR 5 fix round, Lily round 1): the gate is
+// benchmarks.py's VOLUME_RE applied to the RAW title, and the part
+// number is then read from the NFKC-normalised title with facets.py's
+// _PART_NUM_RE (Chinese numerals and part-branch roman numerals
+// included). Verified probes (Python → TS must agree):
+//   "Vol 2" -> null      (VOLUME_RE needs "vol." or "volume(s)")
+//   "Vol. 2" -> vol:2    "Volume 3" -> vol:3
+//   "Part II" -> vol:2   "Part 2" -> vol:2
+//   "第１２册" -> vol:12  (NFKC folds the full-width digits)
+//   "第十二册" -> vol:12  "第3卷" -> vol:3
+//   "Vol. II" -> marker  (the vol branch reads digits only)
+//   "上册" -> pos:upper
+// A missed part fails safe in Python (None / "marker", never a wrong
+// part); the same holds here.
+const VOLUME_GATE_RE =
+  /\bvol\.|\bvolumes?\b|\bparts?\b|上册|中册|下册|上卷|中卷|下卷|上篇|中篇|下篇|第[0-9０-９一二三四五六七八九十百千零〇两]+卷|第[0-9０-９一二三四五六七八九十百千零〇两]+册/i;
+const PART_NUM_RE =
+  /第([0-9一二三四五六七八九十百千零〇两]+)\s*[册卷篇部]|\bvol(?:ume)?\.?\s*([0-9]+)|\bpart\s*([0-9]+|[ivx]+)\b/i;
+
+const CN_DIGITS: Record<string, number> = {
+  零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4,
+  五: 5, 六: 6, 七: 7, 八: 8, 九: 9,
+};
+const CN_UNITS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 };
+const ROMAN: Record<string, number> = {
+  i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10,
+};
+
+/** facets.py's chinese_numeral_to_int, ported behaviour-for-behaviour. */
+export function chineseNumeralToInt(text: string): number | null {
+  if (!text) return null;
+  const t = text.normalize("NFKC").trim();
+  if (/^[0-9]+$/.test(t)) return Number(t);
+  if (![...t].every((ch) => ch in CN_DIGITS || ch in CN_UNITS)) return null;
+  let total = 0;
+  let current = 0;
+  let seen = false;
+  for (const ch of t) {
+    if (ch in CN_DIGITS) {
+      current = CN_DIGITS[ch];
+      seen = true;
+    } else {
+      const unit = CN_UNITS[ch];
+      total += (current === 0 ? 1 : current) * unit;
+      current = 0;
+      seen = true;
+    }
+  }
+  return seen ? total + current : null;
+}
+
+export function extractPartLite(title: string | null): string | null {
+  if (title === null || title === "") return null;
+  if (!VOLUME_GATE_RE.test(title)) return null;
+  const norm = title.normalize("NFKC");
+  const m = PART_NUM_RE.exec(norm);
+  if (m) {
+    const raw = m[1] ?? m[2] ?? m[3];
+    if (raw) {
+      const roman = ROMAN[raw.toLowerCase()];
+      if (roman !== undefined) return `vol:${roman}`;
+      const n = chineseNumeralToInt(raw);
+      if (n !== null) return `vol:${n}`;
+    }
+  }
+  for (const unit of ["册", "卷", "篇"]) {
+    if (norm.includes(`上${unit}`)) return "pos:upper";
+    if (norm.includes(`中${unit}`)) return "pos:middle";
+    if (norm.includes(`下${unit}`)) return "pos:lower";
+  }
+  return "marker";
+}
+
+export function hasCompanionMarker(title: string | null): boolean {
+  if (title === null) return false;
+  return /study guide|summary|workbook|companion|导读|解读|学习指导|学习辅导/i.test(
+    title,
+  );
+}
+
+export function hasAbridgedMarker(title: string | null): boolean {
+  if (title === null) return false;
+  return /abridged|condensed|缩写|节选|删节|简写本/i.test(title);
+}
+
+export function extractEditionStatementLite(title: string | null): string | null {
+  if (title === null) return null;
+  const norm = title.normalize("NFKC");
+  // facets.py's _EDITION_NUM_RE is ONE regex with three alternatives,
+  // so Python's search finds the LEFTMOST edition statement across
+  // all forms (第X版, "Nth edition", "edition N"). The TS lite
+  // version previously tried the 第X版 pattern before the English
+  // patterns globally, so "Edition 3 第2版" gave ed:2 here vs ed:3
+  // in Python (F1, polish round). Ported as a single combined regex
+  // so the leftmost match wins in both orders, exactly as in Python.
+  const m =
+    /第([0-9一二三四五六七八九十百千零〇两]+)版|\b([0-9]+)(?:st|nd|rd|th)\s+edition\b|\bedition\s*([0-9]+)\b/i.exec(
+      norm,
+    );
+  if (m) {
+    const raw = m[1] ?? m[2] ?? m[3];
+    if (raw) {
+      const n = chineseNumeralToInt(raw);
+      if (n !== null) return `ed:${n}`;
+    }
+  }
+  if (/revised/i.test(title) || /修订/.test(title)) return "ed:revised";
+  if (/expanded/i.test(title) || /增订/.test(title)) return "ed:expanded";
+  if (/annotated/i.test(title) || /注释/.test(title)) return "ed:annotated";
+  if (/illustrated/i.test(title) || /插图/.test(title)) return "ed:illustrated";
+  return null;
+}
+
+const LANG_MAP: Record<string, string> = {
+  eng: "en",
+  en: "en",
+  chi: "zh",
+  zho: "zh",
+  zh: "zh",
+  cmn: "zh",
+};
+
+export function languageRelation(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): string {
+  const norm = (v: string | null | undefined): string | null => {
+    if (v === null || v === undefined || v.trim() === "") return null;
+    const tag = v.trim().toLowerCase().split(/[/_-]/)[0];
+    return LANG_MAP[tag] ?? tag;
+  };
+  const na = norm(a);
+  const nb = norm(b);
+  if (na === null || nb === null) return "missing";
+  return na === nb ? "same" : "disjoint";
+}
+
+export function authorVerdict(
+  listingAuthor: string,
+  authorDisplay: string | null,
+  aliasAuthorNames: string[],
+): string {
+  const listing = normalizeForAgreement(listingAuthor);
+  if (listing === "" || authorDisplay === null || authorDisplay.trim() === "") {
+    return "missing";
+  }
+  const display = normalizeForAgreement(authorDisplay);
+  if (listing === display) return "agree";
+  for (const alias of aliasAuthorNames) {
+    const aliasNorm = normalizeForAgreement(alias);
+    if (aliasNorm !== "" && display.includes(aliasNorm)) return "alias";
+  }
+  // Python parity (pathb.py author_verdict): a shared token counts
+  // toward "partial" only at length >= 3, not >= 2.
+  const listingTokens = new Set(
+    listing.split(" ").filter((t) => t.length >= 3),
+  );
+  const displayTokens = new Set(
+    display.split(" ").filter((t) => t.length >= 3),
+  );
+  for (const token of listingTokens) {
+    if (displayTokens.has(token)) return "partial";
+  }
+  return "conflict";
+}
+
+// ---------------------------------------------------------------------------
+// Candidate generation + ranking
+// ---------------------------------------------------------------------------
+
+interface CandidateRow {
+  editionId: bigint;
+  workId: bigint;
+  editionTitle: string | null;
+  workTitle: string | null;
+  authorDisplay: string | null;
+  isbn13: string | null;
+  publisher: string | null;
+  publishYear: number | null;
+  language: string | null;
+  pageCount: number | null;
+  titleTrgm: number | null;
+}
+
+async function candidateRows(
+  run: QueryRunner,
+  listing: ListingForPathB,
+): Promise<CandidateRow[]> {
+  const titleKey = normalizeForAgreement(listing.title);
+  const rows = await run(
+    `SELECT e.id AS edition_id, e.work_ref_id AS work_id,
+            e.title AS edition_title, w.title AS work_title,
+            wk.author_display AS author_display, e.isbn13 AS isbn13,
+            e.publisher AS publisher, e.publish_year AS publish_year,
+            e.language AS language, e.page_count AS page_count,
+            extensions.similarity($1, coalesce(e.title_key, '')) AS title_trgm
+     FROM public.ref_editions e
+     JOIN public.ref_works w ON w.id = e.work_ref_id
+     LEFT JOIN public.works wk ON wk.work_ref_id = e.work_ref_id
+     WHERE extensions.similarity($1, coalesce(e.title_key, '')) > 0.1
+        OR ($2::text IS NOT NULL AND e.isbn13 = $2)
+     ORDER BY title_trgm DESC NULLS LAST, e.id ASC
+     LIMIT 20`,
+    [titleKey, listing.isbn13 ?? null],
+  );
+  return rows.map((row) => ({
+    editionId: toBigIntOrNull(row["edition_id"]) ?? 0n,
+    workId: toBigIntOrNull(row["work_id"]) ?? 0n,
+    editionTitle: toTextOrNull(row["edition_title"]),
+    workTitle: toTextOrNull(row["work_title"]),
+    authorDisplay: toTextOrNull(row["author_display"]),
+    isbn13: toTextOrNull(row["isbn13"]),
+    publisher: toTextOrNull(row["publisher"]),
+    publishYear:
+      toNumberOrNull(row["publish_year"]) === null
+        ? null
+        : Math.trunc(toNumberOrNull(row["publish_year"]) as number),
+    language: toTextOrNull(row["language"]),
+    pageCount:
+      toNumberOrNull(row["page_count"]) === null
+        ? null
+        : Math.trunc(toNumberOrNull(row["page_count"]) as number),
+    titleTrgm: toNumberOrNull(row["title_trgm"]),
+  }));
+}
+
+async function aliasAuthorNames(
+  run: QueryRunner,
+  listingAuthor: string,
+): Promise<string[]> {
+  const key = normalizeForAgreement(listingAuthor);
+  if (key === "") return [];
+  const rows = await run(
+    `SELECT ra.name AS author_name
+     FROM public.ref_author_aliases ala
+     JOIN public.ref_authors ra ON ra.id = ala.author_ref_id
+     WHERE ala.alias_key = $1`,
+    [key],
+  );
+  return rows.map((row) => String(row["author_name"] ?? ""));
+}
+
+async function bandsFor(
+  run: QueryRunner,
+  listing: ListingForPathB,
+  candidate: CandidateRow,
+  aliases: string[],
+): Promise<Bands> {
+  const idState =
+    listing.isbn13 === null || listing.isbn13 === undefined
+      ? "missing"
+      : candidate.isbn13 === null
+        ? "missing"
+        : listing.isbn13 === candidate.isbn13
+          ? "agree"
+          : "disjoint";
+  const rows = await run(
+    `SELECT * FROM public.pathb_bands($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+    [
+      idState,
+      candidate.titleTrgm,
+      null, // title_emb: no comparable listing vector pre-F2-apply; 'missing' band, as fitting treated edition-edition pairs
+      authorVerdict(listing.author, candidate.authorDisplay, aliases),
+      listing.publicationYear ?? null,
+      candidate.publishYear,
+      normalizeForAgreement(listing.publisher ?? "") || null,
+      candidate.publisher === null
+        ? null
+        : normalizeForAgreement(candidate.publisher) || null,
+      languageRelation(listing.language, candidate.language),
+      listing.pageCount ?? null,
+      candidate.pageCount,
+      extractPartLite(listing.title),
+      extractPartLite(candidate.editionTitle),
+      hasCompanionMarker(listing.title),
+      hasCompanionMarker(candidate.editionTitle),
+      hasAbridgedMarker(listing.title),
+      hasAbridgedMarker(candidate.editionTitle),
+      extractEditionStatementLite(listing.title),
+      extractEditionStatementLite(candidate.editionTitle),
+    ],
+  );
+  const row = rows[0] ?? {};
+  return {
+    identifier_band: String(row["identifier_band"] ?? "missing"),
+    title_band: String(row["title_band"] ?? "missing"),
+    author_band: String(row["author_band"] ?? "missing"),
+    year_band: String(row["year_band"] ?? "missing"),
+    publisher_band: String(row["publisher_band"] ?? "missing"),
+    language_band: String(row["language_band"] ?? "missing"),
+    pages_band: String(row["pages_band"] ?? "missing"),
+    work_veto: toTextList(row["work_veto"]),
+    edition_veto: toTextList(row["edition_veto"]),
+  };
+}
+
+interface AssertionRef {
+  rightKind: string;
+  rightId: bigint;
+  relation: string;
+}
+
+async function assertionsForListing(
+  run: QueryRunner,
+  listingId: bigint,
+): Promise<AssertionRef[]> {
+  if (listingId === 0n) return [];
+  const rows = await run(
+    `SELECT right_kind, right_id, relation FROM public.assertions
+     WHERE left_kind = 'listing' AND left_id = $1`,
+    [listingId],
+  );
+  return rows.map((row) => ({
+    rightKind: String(row["right_kind"] ?? ""),
+    rightId: toBigIntOrNull(row["right_id"]) ?? 0n,
+    relation: String(row["relation"] ?? ""),
+  }));
+}
+
+function isSuppressed(
+  assertions: AssertionRef[],
+  candidate: CandidateRow,
+): boolean {
+  return assertions.some(
+    (a) =>
+      a.relation === "not_same" &&
+      ((a.rightKind === "ref_work" && a.rightId === candidate.workId) ||
+        (a.rightKind === "ref_edition" && a.rightId === candidate.editionId)),
+  );
+}
+
+function bandsKey(bands: Bands): string {
+  return [
+    bands.identifier_band,
+    bands.title_band,
+    bands.author_band,
+    bands.year_band,
+    bands.publisher_band,
+    bands.language_band,
+    bands.pages_band,
+    [...bands.work_veto].sort().join("+"),
+    [...bands.edition_veto].sort().join("+"),
+  ].join("|");
+}
+
+/**
+ * Ranks candidates for a listing WITHOUT writing anything (the
+ * assisted-entry preview: one round trip from the form). Ranking is
+ * score-descending; vetoed and below-lower pairs are marked rejected,
+ * never hidden — the reviewer sees the evidence, including why a pair
+ * cannot be proposed.
+ */
+export async function rankCandidates(
+  deps: PathBDeps,
+  listing: ListingForPathB,
+): Promise<RankedCandidate[]> {
+  if (!deps.enabled) return [];
+  const model = await loadPathBModel(deps.run);
+  const [candidates, aliases, assertions] = await Promise.all([
+    candidateRows(deps.run, listing),
+    aliasAuthorNames(deps.run, listing.author),
+    assertionsForListing(deps.run, listing.id),
+  ]);
+  const ranked: RankedCandidate[] = [];
+  for (const candidate of candidates) {
+    const bands = await bandsFor(deps.run, listing, candidate, aliases);
+    const score = scoreBands(model.weights, bands);
+    const suppressed = isSuppressed(assertions, candidate);
+    let outcome: "proposed" | "rejected" = "proposed";
+    let rejectReason: string | null = null;
+    if (suppressed) {
+      outcome = "rejected";
+      rejectReason = "not_same_assertion";
+    } else if (bands.work_veto.length > 0) {
+      outcome = "rejected";
+      rejectReason = `work_veto:${bands.work_veto.join(",")}`;
+    } else if (score < model.lowerThreshold) {
+      outcome = "rejected";
+      rejectReason = "below_lower_threshold";
+    }
+    ranked.push({
+      editionId: candidate.editionId,
+      workId: candidate.workId,
+      editionTitle: candidate.editionTitle,
+      workTitle: candidate.workTitle,
+      authorDisplay: candidate.authorDisplay,
+      isbn13: candidate.isbn13,
+      score,
+      bands,
+      outcome,
+      rejectReason,
+      suppressedByAssertion: suppressed,
+    });
+  }
+  ranked.sort((a, b) => b.score - a.score);
+  return ranked;
+}
+
+/**
+ * One Path B resolution pass over a persisted listing: ranks, then
+ * writes the evidence rows (proposed + rejected = negative lineage)
+ * in one transaction with its ai_runs pair. A pair already rejected
+ * with IDENTICAL bands is not re-proposed and not re-written
+ * (§3.6: a rejected pair is never re-proposed unchanged). No link is
+ * written here — links come only from assertions via re-derivation.
+ */
+export async function resolveListingPathB(
+  deps: PathBDeps,
+  listing: ListingForPathB,
+): Promise<{ status: "disabled" | "resolved"; ranked: RankedCandidate[] }> {
+  if (!deps.enabled) return { status: "disabled", ranked: [] };
+  const ranked = await rankCandidates(deps, listing);
+  const model = await loadPathBModel(deps.run);
+
+  const existingRows = await deps.run(
+    `SELECT candidate_edition_id, bands FROM public.evidence WHERE listing_id = $1`,
+    [listing.id],
+  );
+  const seen = new Set<string>();
+  for (const row of existingRows) {
+    const bands = row["bands"] as Bands | null;
+    if (bands !== null && typeof bands === "object") {
+      seen.add(
+        `${toBigIntOrNull(row["candidate_edition_id"]) ?? 0n}|${bandsKey(bands)}`,
+      );
+    }
+  }
+  const fresh = ranked.filter(
+    (c) => !seen.has(`${c.editionId}|${bandsKey(c.bands)}`),
+  );
+  if (fresh.length === 0) return { status: "resolved", ranked };
+
+  await deps.begin(async (tx) => {
+    const txDb: Db = { run: tx, begin: deps.begin, close: async () => {} };
+    const runId = await startRun(txDb, {
+      kind: "pathb_resolve",
+      provider: "worker",
+      listingId: listing.id,
+      input: { path: "b", model: MODEL_NAME },
+    });
+    for (const candidate of fresh) {
+      await tx(
+        `INSERT INTO public.evidence
+           (listing_id, candidate_edition_id, bands, weights, total_score, model_version_id, outcome)
+         VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7)`,
+        [
+          listing.id,
+          candidate.editionId,
+          candidate.bands as unknown as Record<string, unknown>,
+          model.weights,
+          candidate.score,
+          model.id,
+          candidate.outcome,
+        ],
+      );
+    }
+    await finishRun(txDb, runId, {
+      output: {
+        proposed: fresh.filter((c) => c.outcome === "proposed").length,
+        rejected: fresh.filter((c) => c.outcome === "rejected").length,
+      },
+    });
+  });
+  return { status: "resolved", ranked };
+}
+
+// ---------------------------------------------------------------------------
+// Assertions — the ONE write path, shared by assisted entry and the
+// review screen (§3.6/§3.5). Plus re-derivation with receipts.
+// ---------------------------------------------------------------------------
+
+export interface AssertionInput {
+  listingId: bigint;
+  candidateKind: "ref_work" | "ref_edition" | "local_work";
+  candidateId: bigint;
+  relation: "same" | "not_same";
+  level: "work" | "edition";
+  assertedBy: string;
+  reason?: string | null;
+}
+
+export interface DerivationSummary {
+  listingId: bigint;
+  linkStatus: "linked" | "unlinked" | "unchanged";
+  workRefId: bigint | null;
+  editionRefId: bigint | null;
+  localWorkId: bigint | null;
+  suppressedProposals: number;
+  recoveredIsbn13: string | null;
+}
+
+interface LinkState {
+  editionRefId: bigint | null;
+  workRefId: bigint | null;
+  localWorkId: bigint | null;
+  status: string | null;
+}
+
+async function getLink(
+  run: QueryRunner,
+  listingId: bigint,
+): Promise<LinkState | null> {
+  const rows = await run(
+    `SELECT edition_ref_id, work_ref_id, local_work_id, status
+     FROM public.listing_links WHERE listing_id = $1`,
+    [listingId],
+  );
+  if (rows.length === 0) return null;
+  return {
+    editionRefId: toBigIntOrNull(rows[0]["edition_ref_id"]),
+    workRefId: toBigIntOrNull(rows[0]["work_ref_id"]),
+    localWorkId: toBigIntOrNull(rows[0]["local_work_id"]),
+    status: toTextOrNull(rows[0]["status"]),
+  };
+}
+
+function linkStateJson(link: LinkState | null): Record<string, unknown> {
+  if (link === null) return { link: null };
+  return {
+    edition_ref_id: link.editionRefId?.toString() ?? null,
+    work_ref_id: link.workRefId?.toString() ?? null,
+    local_work_id: link.localWorkId?.toString() ?? null,
+    status: link.status,
+  };
+}
+
+/**
+ * Re-derives one listing's link from its assertions + evidence, in
+ * the caller's transaction. Rules (deterministic, receipt-logged):
+ *  - a 'same' assertion at work/edition level links the listing to
+ *    that candidate (status 'confirmed'); an edition candidate
+ *    resolves its work through ref_editions.
+ *  - a 'not_same' assertion naming the current link's target unlinks.
+ *  - proposed evidence naming a not_same-asserted candidate is
+ *    suppressed: outcome -> 'rejected' (the proposal never returns
+ *    while the assertion stands).
+ *  - no assertion, no change: Path A's automatic links and the
+ *    singleton-by-default resting state are left exactly as they are.
+ * Every change appends an identity_events receipt carrying the
+ * evidence ids, assertion ids, model version and prior state (§3.6).
+ */
+export async function deriveListingInTx(
+  tx: QueryRunner,
+  listingId: bigint,
+  actor: string,
+): Promise<DerivationSummary> {
+  const assertionRows = await tx(
+    `SELECT id, right_kind, right_id, relation, level FROM public.assertions
+     WHERE left_kind = 'listing' AND left_id = $1 ORDER BY id ASC`,
+    [listingId],
+  );
+  const assertions = assertionRows.map((row) => ({
+    id: toBigIntOrNull(row["id"]) ?? 0n,
+    rightKind: String(row["right_kind"] ?? ""),
+    rightId: toBigIntOrNull(row["right_id"]) ?? 0n,
+    relation: String(row["relation"] ?? ""),
+    level: String(row["level"] ?? ""),
+  }));
+  const existing = await getLink(tx, listingId);
+
+  // Suppression first: it holds whether or not a link changes.
+  let suppressed = 0;
+  const notSame = assertions.filter((a) => a.relation === "not_same");
+  if (notSame.length > 0) {
+    // Evidence rows name the candidate edition (candidate_work_id is
+    // also honoured when present); the work is reached through the
+    // edition, so work-level assertions suppress edition-named rows.
+    const evidenceRows = await tx(
+      `SELECT ev.id AS id, ev.candidate_edition_id AS edition_id,
+              coalesce(ev.candidate_work_id, e.work_ref_id) AS work_id
+       FROM public.evidence ev
+       LEFT JOIN public.ref_editions e ON e.id = ev.candidate_edition_id
+       WHERE ev.listing_id = $1 AND ev.outcome = 'proposed'`,
+      [listingId],
+    );
+    for (const row of evidenceRows) {
+      const editionId = toBigIntOrNull(row["edition_id"]);
+      const workId = toBigIntOrNull(row["work_id"]);
+      const hit = notSame.some(
+        (a) =>
+          (a.rightKind === "ref_edition" && a.rightId === editionId) ||
+          (a.rightKind === "ref_work" && a.rightId === workId),
+      );
+      if (hit) {
+        await tx(
+          `UPDATE public.evidence SET outcome = 'rejected' WHERE id = $1`,
+          [toBigIntOrNull(row["id"]) ?? 0n],
+        );
+        suppressed += 1;
+      }
+    }
+  }
+
+  const same = assertions.filter((a) => a.relation === "same");
+  let target: LinkState | null = existing;
+  let recoveredIsbn13: string | null = null;
+
+  if (same.length > 0) {
+    const chosen = same[same.length - 1];
+    if (chosen.rightKind === "ref_edition") {
+      const rows = await tx(
+        `SELECT work_ref_id, isbn13 FROM public.ref_editions WHERE id = $1`,
+        [chosen.rightId],
+      );
+      const workId = toBigIntOrNull(rows[0]?.["work_ref_id"]);
+      if (workId !== null) {
+        target = {
+          editionRefId: chosen.rightId,
+          workRefId: workId,
+          localWorkId: null,
+          status: "confirmed",
+        };
+        recoveredIsbn13 = toTextOrNull(rows[0]?.["isbn13"]);
+      }
+    } else if (chosen.rightKind === "ref_work") {
+      target = {
+        editionRefId: null,
+        workRefId: chosen.rightId,
+        localWorkId: null,
+        status: "confirmed",
+      };
+      const rows = await tx(
+        `SELECT isbn13 FROM public.ref_editions WHERE work_ref_id = $1 AND isbn13 IS NOT NULL ORDER BY id ASC LIMIT 1`,
+        [chosen.rightId],
+      );
+      recoveredIsbn13 = toTextOrNull(rows[0]?.["isbn13"]);
+    } else if (chosen.rightKind === "local_work") {
+      target = {
+        editionRefId: null,
+        workRefId: null,
+        localWorkId: chosen.rightId,
+        status: "confirmed",
+      };
+    }
+  }
+
+  // A not_same assertion against the CURRENT target unlinks, unless a
+  // same assertion (above) just re-established a different target.
+  if (target !== null && existing !== null && target === existing) {
+    const hit = notSame.some(
+      (a) =>
+        (a.rightKind === "ref_work" && a.rightId === existing.workRefId) ||
+        (a.rightKind === "ref_edition" &&
+          a.rightId === existing.editionRefId) ||
+        (a.rightKind === "local_work" && a.rightId === existing.localWorkId),
+    );
+    if (hit) target = null;
+  }
+
+  const changed =
+    (target === null) !== (existing === null) ||
+    (target !== null &&
+      existing !== null &&
+      (target.editionRefId !== existing.editionRefId ||
+        target.workRefId !== existing.workRefId ||
+        target.localWorkId !== existing.localWorkId));
+
+  if (!changed) {
+    return {
+      listingId,
+      linkStatus: "unchanged",
+      workRefId: existing?.workRefId ?? null,
+      editionRefId: existing?.editionRefId ?? null,
+      localWorkId: existing?.localWorkId ?? null,
+      suppressedProposals: suppressed,
+      recoveredIsbn13,
+    };
+  }
+
+  const evidenceRows = await tx(
+    `SELECT id FROM public.evidence WHERE listing_id = $1 ORDER BY id ASC`,
+    [listingId],
+  );
+  const evidenceIds = evidenceRows.map(
+    (row) => toBigIntOrNull(row["id"]) ?? 0n,
+  );
+  const modelRows = await tx(
+    `SELECT id FROM public.model_versions WHERE name = $1`,
+    [MODEL_NAME],
+  );
+  const modelId = toBigIntOrNull(modelRows[0]?.["id"]);
+
+  if (target === null) {
+    await tx(`DELETE FROM public.listing_links WHERE listing_id = $1`, [
+      listingId,
+    ]);
+  } else {
+    // Ensure a works projection row exists for a ref-work target
+    // (seeded for the slice; this covers works linked outside it).
+    // author_display stays NULL here, deliberately: the seed loader
+    // (scripts/seed/load_slice.py) fills it from the Open Library
+    // author_keys carried in the source dump, but the reference
+    // schema stores NO work→author linkage (ref_works and
+    // ref_editions have no author column or join table), so at
+    // derivation time there is no reference author data to copy —
+    // the listing's merchant-typed author would be a fabrication,
+    // not the reference author. Rows the loader seeded already carry
+    // author_display and are untouched (ON CONFLICT DO NOTHING).
+    if (target.workRefId !== null) {
+      await tx(
+        `INSERT INTO public.works (work_ref_id, local_work_id, title, author_display)
+         SELECT w.id, NULL, w.title, NULL FROM public.ref_works w WHERE w.id = $1
+         ON CONFLICT (work_ref_id) DO NOTHING`,
+        [target.workRefId],
+      );
+    }
+    await tx(
+      `INSERT INTO public.listing_links
+         (listing_id, edition_ref_id, work_ref_id, local_work_id, status)
+       VALUES ($1, $2, $3, $4, 'confirmed')
+       ON CONFLICT (listing_id) DO UPDATE SET
+         edition_ref_id = EXCLUDED.edition_ref_id,
+         work_ref_id = EXCLUDED.work_ref_id,
+         local_work_id = EXCLUDED.local_work_id,
+         status = 'confirmed',
+         updated_at = now()`,
+      [listingId, target.editionRefId, target.workRefId, target.localWorkId],
+    );
+  }
+  await tx(
+    `INSERT INTO public.identity_events
+       (listing_id, event_type, actor, from_state, to_state, evidence_ids, manifest, model_version_id)
+     VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7::jsonb, $8)`,
+    [
+      listingId,
+      target === null ? "unlink" : existing === null ? "link" : "relink",
+      actor,
+      linkStateJson(existing),
+      linkStateJson(target),
+      evidenceIds,
+      {
+        path: "b",
+        assertion_ids: assertions.map((a) => a.id.toString()),
+        suppressed_proposals: suppressed,
+      },
+      modelId,
+    ],
+  );
+  return {
+    listingId,
+    linkStatus: target === null ? "unlinked" : "linked",
+    workRefId: target?.workRefId ?? null,
+    editionRefId: target?.editionRefId ?? null,
+    localWorkId: target?.localWorkId ?? null,
+    suppressedProposals: suppressed,
+    recoveredIsbn13,
+  };
+}
+
+/** Standalone re-derivation (its own transaction + ai_runs pair). */
+export async function rederiveListing(
+  deps: PathBDeps,
+  listingId: bigint,
+  actor = "rederive",
+): Promise<DerivationSummary> {
+  let summary: DerivationSummary | null = null;
+  await deps.begin(async (tx) => {
+    const txDb: Db = { run: tx, begin: deps.begin, close: async () => {} };
+    const runId = await startRun(txDb, {
+      kind: "derive_listing_links",
+      provider: "worker",
+      listingId,
+      input: { path: "b", actor },
+    });
+    const derived = await deriveListingInTx(tx, listingId, actor);
+    summary = derived;
+    await finishRun(txDb, runId, {
+      output: {
+        link_status: derived.linkStatus,
+        suppressed_proposals: derived.suppressedProposals,
+      },
+    });
+  });
+  if (summary === null) throw new Error("rederiveListing: no summary");
+  return summary;
+}
+
+/**
+ * THE assertions write path — one implementation used by both the
+ * assisted-entry flow and the review screen. Writes the assertion,
+ * re-derives the listing's link in the same transaction (receipt
+ * included), and — for a 'same' assertion on an edition/work —
+ * recovers an omitted ISBN into the listing's CANONICAL FACET only:
+ * listing_facets.isbn13 is set; books.isbn (the stored ISBN and the
+ * (store_id, isbn) upsert key) is never touched.
+ */
+export async function assertIdentity(
+  deps: PathBDeps,
+  input: AssertionInput,
+): Promise<DerivationSummary & { assertionId: bigint }> {
+  let assertionId = 0n;
+  // Holder object: a plain `let` assigned inside the transaction
+  // callback defeats TS control-flow narrowing at the return site.
+  const holder: { summary: DerivationSummary | null } = { summary: null };
+  await deps.begin(async (tx) => {
+    const rows = await tx(
+      `INSERT INTO public.assertions
+         (left_kind, left_id, right_kind, right_id, relation, level, asserted_by, reason)
+       VALUES ('listing', $1, $2, $3, $4, $5, $6, $7)
+       RETURNING id`,
+      [
+        input.listingId,
+        input.candidateKind,
+        input.candidateId,
+        input.relation,
+        input.level,
+        input.assertedBy,
+        input.reason ?? null,
+      ],
+    );
+    assertionId = toBigIntOrNull(rows[0]?.["id"]) ?? 0n;
+    const derived = await deriveListingInTx(tx, input.listingId, input.assertedBy);
+    holder.summary = derived;
+    if (
+      input.relation === "same" &&
+      derived.recoveredIsbn13 !== null &&
+      derived.recoveredIsbn13 !== ""
+    ) {
+      // Omitted-ISBN recovery, facet only (see header). The facet row
+      // may not exist yet for a Path B listing — create it minimally.
+      await tx(
+        `INSERT INTO public.listing_facets (listing_id, isbn13)
+         VALUES ($1, $2)
+         ON CONFLICT (listing_id) DO UPDATE SET isbn13 = EXCLUDED.isbn13, updated_at = now()`,
+        [input.listingId, derived.recoveredIsbn13],
+      );
+    }
+  });
+  const result: DerivationSummary | null = holder.summary;
+  if (result === null) throw new Error("assertIdentity: no summary");
+  return {
+    listingId: result.listingId,
+    linkStatus: result.linkStatus,
+    workRefId: result.workRefId,
+    editionRefId: result.editionRefId,
+    localWorkId: result.localWorkId,
+    suppressedProposals: result.suppressedProposals,
+    recoveredIsbn13: result.recoveredIsbn13,
+    assertionId,
+  };
+}
+
+/** The review band: proposed evidence, best score first, with bands. */
+export interface ReviewProposal {
+  evidenceId: bigint;
+  listingId: bigint;
+  listingTitle: string;
+  listingAuthor: string;
+  editionId: bigint | null;
+  workId: bigint | null;
+  workTitle: string | null;
+  score: number | null;
+  bands: Bands | null;
+  createdAt: string | null;
+}
+
+export async function listReviewBand(
+  run: QueryRunner,
+  limit = 50,
+): Promise<ReviewProposal[]> {
+  const rows = await run(
+    `SELECT ev.id AS evidence_id, ev.listing_id AS listing_id,
+            b.title AS listing_title, b.author AS listing_author,
+            ev.candidate_edition_id AS edition_id,
+            e.work_ref_id AS work_id, w.title AS work_title,
+            ev.total_score AS total_score, ev.bands AS bands,
+            ev.created_at AS created_at
+     FROM public.evidence ev
+     JOIN public.books b ON b.id = ev.listing_id
+     LEFT JOIN public.ref_editions e ON e.id = ev.candidate_edition_id
+     LEFT JOIN public.ref_works w ON w.id = e.work_ref_id
+     WHERE ev.outcome = 'proposed'
+     ORDER BY ev.total_score DESC NULLS LAST, ev.id ASC
+     LIMIT $1`,
+    [limit],
+  );
+  return rows.map((row) => ({
+    evidenceId: toBigIntOrNull(row["evidence_id"]) ?? 0n,
+    listingId: toBigIntOrNull(row["listing_id"]) ?? 0n,
+    listingTitle: String(row["listing_title"] ?? ""),
+    listingAuthor: String(row["listing_author"] ?? ""),
+    editionId: toBigIntOrNull(row["edition_id"]),
+    workId: toBigIntOrNull(row["work_id"]),
+    workTitle: toTextOrNull(row["work_title"]),
+    score: toNumberOrNull(row["total_score"]),
+    bands:
+      row["bands"] !== null && typeof row["bands"] === "object"
+        ? (row["bands"] as Bands)
+        : null,
+    createdAt:
+      row["created_at"] instanceof Date
+        ? (row["created_at"] as Date).toISOString()
+        : toTextOrNull(row["created_at"]),
+  }));
+}

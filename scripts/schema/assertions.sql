@@ -41,11 +41,11 @@ $$;
 
 select 'PASS: all 17 new public tables exist' as gate;
 
--- 2. books.embedding stays vector(384) -----------------------------------------
--- The 384 -> 1024 switch is deferred to the P5 ai-service migration
--- (see the header of 20261111130400_p4_ai_platform.sql): the live
--- Python ai-service's contract is 384 dimensions, so this migration
--- series must leave the column at 384.
+-- 2. books.embedding is vector(1024) -------------------------------------------
+-- PR 5 (F2) landed the deferred 384 -> 1024 switch in migration
+-- 20261111130700: books.embedding is now vector(1024) (bge-m3), with
+-- the provenance columns asserted in §4. (Before PR 5 this section
+-- asserted the inverse — that the switch was still deferred.)
 -- for a vector column, pg_attribute.atttypmod IS the dimension.
 
 do $$
@@ -55,13 +55,13 @@ begin
   select atttypmod into v_dim
   from pg_attribute
   where attrelid = 'public.books'::regclass and attname = 'embedding';
-  if v_dim is distinct from 384 then
-    raise exception 'assertions: books.embedding dimension is %, expected 384 (switch deferred to P5)', v_dim;
+  if v_dim is distinct from 1024 then
+    raise exception 'assertions: books.embedding dimension is %, expected 1024 (F2 switch, PR 5)', v_dim;
   end if;
 end
 $$;
 
-select 'PASS: books.embedding stays vector(384) (atttypmod = 384; 1024 switch deferred to P5)' as gate;
+select 'PASS: books.embedding is vector(1024) (atttypmod = 1024; F2 switch landed in PR 5)' as gate;
 
 -- 3. ref_works.embedding is halfvec(1024) -------------------------------------
 
@@ -80,8 +80,8 @@ $$;
 
 select 'PASS: ref_works.embedding is halfvec(1024) (atttypmod = 1024)' as gate;
 
--- 4. books gained categories + is_synthetic — and NOT the embedding --------
--- provenance columns, which arrive only with the deferred 1024 switch.
+-- 4. books gained categories + is_synthetic — and, since PR 5's F2
+-- switch, the four embedding provenance columns as well.
 
 do $$
 declare
@@ -100,8 +100,8 @@ begin
     and column_name in (
       'embedding_model', 'embedding_recipe', 'embedding_text_hash', 'embedded_at'
     );
-  if v_count <> 0 then
-    raise exception 'assertions: books has % embedding provenance columns; they belong to the deferred P5 switch and must not be here', v_count;
+  if v_count <> 4 then
+    raise exception 'assertions: books has % embedding provenance columns; the F2 switch (PR 5) adds all 4', v_count;
   end if;
   select count(*) into v_count
   from information_schema.columns
@@ -113,7 +113,7 @@ begin
 end
 $$;
 
-select 'PASS: books has categories + is_synthetic and no embedding provenance columns (deferred); stores has is_synthetic' as gate;
+select 'PASS: books has categories + is_synthetic and the 4 embedding provenance columns (F2, PR 5); stores has is_synthetic' as gate;
 
 -- 5. pg_trgm probe (§3.7): show_trgm on a 3-character Chinese title -----------
 
@@ -345,3 +345,44 @@ end
 $$;
 
 select 'PASS: set_updated_at() exists and a trigger calls it on all six updated_at tables (listing_facets, local_works, listing_links, tasks, works, review_aspects)' as gate;
+
+-- 12. PR 5 (Step 6): F6 index, fitted model, shared bands, listing assertions --
+-- idx_tasks_status_priority exists (F6); the fitted model version
+-- 'pathb-fs-round2' is present with a NULL upper threshold
+-- (propose-only is data); public.pathb_bands exists (the shared
+-- comparison implementation, in-DB); assertions accept 'listing' as
+-- a kind (the review band's write path) — proven with a live insert
+-- that is deleted again inside this same gate run.
+
+do $$
+declare
+  v_thresholds jsonb;
+begin
+  if not exists (
+    select 1 from pg_indexes
+    where schemaname = 'public' and indexname = 'idx_tasks_status_priority'
+  ) then
+    raise exception 'assertions: idx_tasks_status_priority is missing (F6, PR 5)';
+  end if;
+  select thresholds into v_thresholds
+  from public.model_versions where name = 'pathb-fs-round2';
+  if v_thresholds is null then
+    raise exception 'assertions: model version pathb-fs-round2 is missing (PR 5)';
+  end if;
+  if v_thresholds -> 'upper' <> 'null'::jsonb then
+    raise exception 'assertions: pathb-fs-round2 upper threshold is %, expected JSON null (propose-only)', v_thresholds -> 'upper';
+  end if;
+  if not exists (
+    select 1 from pg_proc
+    where pronamespace = 'public'::regnamespace and proname = 'pathb_bands'
+  ) then
+    raise exception 'assertions: function public.pathb_bands() is missing (PR 5 shared comparison)';
+  end if;
+  insert into public.assertions
+    (left_kind, left_id, right_kind, right_id, relation, level, asserted_by)
+  values ('listing', 1, 'ref_work', 1, 'same', 'work', 'schema-gate-probe');
+  delete from public.assertions where asserted_by = 'schema-gate-probe';
+end
+$$;
+
+select 'PASS: PR 5 — F6 index exists; pathb-fs-round2 present with upper threshold NULL (propose-only); public.pathb_bands exists; assertions accept the listing kind' as gate;

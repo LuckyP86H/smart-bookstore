@@ -1,13 +1,10 @@
 // Worker bindings and settings (see wrangler.jsonc). Kept in one module so
 // every part of the Worker agrees on the shape of the environment.
 
-// The container classes are declared in index.ts; env.ts only needs them as
-// types for the Durable Object namespaces below.
-import type { AiServiceContainer, BackendContainer } from "./index";
+// P4 PR 5: the BACKEND / AI_SERVICE Durable Object namespaces are
+// gone with the container declarations (§12 decision 12).
 
 export interface Env {
-  BACKEND: DurableObjectNamespace<BackendContainer>;
-  AI_SERVICE: DurableObjectNamespace<AiServiceContainer>;
   ASSETS: Fetcher;
 
   // Route B: connection-pooled access to Supabase Postgres (wrangler.jsonc).
@@ -39,6 +36,12 @@ export interface Env {
   // model id for Route B P4 (plan §6 — model id lives in configuration,
   // never hardcoded). worker/src/ai/embeddings.ts throws when unset.
   EMBEDDING_MODEL?: string;
+
+  // Optional plain setting: Path B online serving feature flag
+  // (PR 5). Ships DARK: unset or anything but "true" disables Path B
+  // serving (candidates, review band, assertions) — enabling is a
+  // deliberate operator action, never a default.
+  PATHB_ONLINE_ENABLED?: string;
 
   // Secrets (Cloudflare dashboard → Settings → Variables and Secrets). Never commit these.
   DB_PASSWORD: string;

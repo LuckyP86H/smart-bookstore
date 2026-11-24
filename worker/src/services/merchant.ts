@@ -8,6 +8,13 @@ import { requireIdentity } from "../auth/basic";
 import type { QueryRunner, TransactionRunner } from "../db/client";
 import { linkListingPathA, lookupLocalPrefill } from "../db/identity";
 import {
+  assertIdentity,
+  listReviewBand,
+  rankCandidates,
+  resolveListingPathB,
+} from "../db/pathb";
+import { enqueueTask } from "../db/tasks";
+import {
   createBook,
   deleteBook,
   getLowStockBooks,
@@ -28,13 +35,18 @@ import {
 import { canonicalISBN13 } from "../identity/isbn13";
 import {
   AddBookResponseSchema,
+  AssertIdentityResponseSchema,
   Genre,
   GetLowStockBooksResponseSchema,
   GetMerchantBooksResponseSchema,
   GetSoldBooksResponseSchema,
+  IdentityCandidateSchema,
+  ListReviewBandResponseSchema,
   LookupBookByISBNResponseSchema,
   MerchantService,
   RemoveBookResponseSchema,
+  ReviewProposalSchema,
+  SuggestIdentityCandidatesResponseSchema,
   UpdateStockResponseSchema,
 } from "../gen/bookstore_pb";
 
@@ -110,6 +122,17 @@ export interface MerchantServiceDeps {
    */
   lookupBookInfo?: (isbn13: string) => Promise<OlBookInfo | null>;
   fetchFn?: typeof fetch;
+  /**
+   * PR 5 Path B online wiring. `enabled` is the PATHB_ONLINE_ENABLED
+   * feature flag (ships dark). When absent, Path B is disabled:
+   * Suggest/ListReviewBand answer enabled=false and AssertIdentity
+   * fails with FailedPrecondition rather than writing assertions
+   * into a system whose serving is dark.
+   */
+  pathb?: {
+    begin: TransactionRunner;
+    enabled: boolean;
+  };
 }
 
 export function createMerchantService(
@@ -156,6 +179,30 @@ export function createMerchantService(
           } catch (err) {
             console.log(
               `Path A linking failed for listing ${book.id}:`,
+              err,
+            );
+          }
+        }
+        // Path B (§3.5): an ISBN-less listing nobody resolved at the
+        // form gets a sweep task (priority = sales velocity proxy,
+        // 0 for a new listing); the cron sweep resolves it later.
+        // Same no-fail rule as Path A: the merchant's AddBook already
+        // succeeded, so a task-write failure is logged, not thrown.
+        if (
+          deps.pathb !== undefined &&
+          deps.pathb.enabled &&
+          book !== undefined &&
+          req.isbn.trim() === ""
+        ) {
+          try {
+            await enqueueTask(run, {
+              kind: "pathb_resolve",
+              listingId: book.id,
+              priority: 0,
+            });
+          } catch (err) {
+            console.log(
+              `Path B task enqueue failed for listing ${book.id}:`,
               err,
             );
           }
@@ -336,6 +383,234 @@ export function createMerchantService(
           "book lookup service unavailable",
           Code.Unavailable,
         );
+      }
+    },
+
+    // Path B assisted entry (§3.5): ranked candidates in ONE round
+    // trip. With a listing_id, the pass also writes its evidence rows
+    // (the review band's proposals); with listing_id 0 (the form,
+    // before AddBook) it is a preview and writes nothing. Propose-
+    // only: candidates are proposals for the merchant to confirm —
+    // the merchant's pick goes through AssertIdentity, the same write
+    // path the review screen uses.
+    async suggestIdentityCandidates(req, ctx) {
+      requireIdentity(ctx);
+      const pathb = deps.pathb;
+      if (pathb === undefined || !pathb.enabled) {
+        return create(SuggestIdentityCandidatesResponseSchema, {
+          enabled: false,
+          candidates: [],
+        });
+      }
+      try {
+        const listing = {
+          id: req.listingId,
+          title: req.title,
+          author: req.author,
+          publisher: req.publisher === "" ? null : req.publisher,
+          publicationYear: req.publicationYear === 0 ? null : req.publicationYear,
+          pageCount: req.pageCount === 0 ? null : req.pageCount,
+          language: req.language === "" ? null : req.language,
+          isbn13: req.isbn13 === "" ? null : req.isbn13,
+        };
+        const depsB = { run, begin: pathb.begin, enabled: true };
+        const ranked =
+          req.listingId === 0n
+            ? await rankCandidates(depsB, listing)
+            : (await resolveListingPathB(depsB, listing)).ranked;
+        return create(SuggestIdentityCandidatesResponseSchema, {
+          enabled: true,
+          candidates: ranked.map((c) =>
+            create(IdentityCandidateSchema, {
+              editionId: c.editionId,
+              workId: c.workId,
+              editionTitle: c.editionTitle ?? "",
+              workTitle: c.workTitle ?? "",
+              authorDisplay: c.authorDisplay ?? "",
+              isbn13: c.isbn13 ?? "",
+              score: c.score,
+              outcome: c.outcome,
+              rejectReason: c.rejectReason ?? "",
+              identifierBand: c.bands.identifier_band,
+              titleBand: c.bands.title_band,
+              authorBand: c.bands.author_band,
+              yearBand: c.bands.year_band,
+              publisherBand: c.bands.publisher_band,
+              languageBand: c.bands.language_band,
+              pagesBand: c.bands.pages_band,
+              workVeto: c.bands.work_veto,
+              editionVeto: c.bands.edition_veto,
+              suppressedByAssertion: c.suppressedByAssertion,
+            }),
+          ),
+        });
+      } catch (err) {
+        throw internal(err);
+      }
+    },
+
+    // The review band (§3.5/Step 6): proposed evidence, best first,
+    // with the bands a reviewer reads before asserting anything.
+    async listReviewBand(req, ctx) {
+      requireIdentity(ctx);
+      const pathb = deps.pathb;
+      if (pathb === undefined || !pathb.enabled) {
+        return create(ListReviewBandResponseSchema, {
+          enabled: false,
+          proposals: [],
+        });
+      }
+      try {
+        // Clamp the caller's limit to [1, 100]: passed through raw,
+        // -1 would reach Postgres as LIMIT ALL and a huge value is a
+        // self-inflicted scan. 0 keeps its proto3 meaning: default.
+        const limit =
+          req.limit === 0 ? 50 : Math.min(100, Math.max(1, req.limit));
+        const proposals = await listReviewBand(run, limit);
+        return create(ListReviewBandResponseSchema, {
+          enabled: true,
+          proposals: proposals.map((p) =>
+            create(ReviewProposalSchema, {
+              evidenceId: p.evidenceId,
+              listingId: p.listingId,
+              listingTitle: p.listingTitle,
+              listingAuthor: p.listingAuthor,
+              editionId: p.editionId ?? 0n,
+              workId: p.workId ?? 0n,
+              workTitle: p.workTitle ?? "",
+              score: p.score ?? 0,
+              bandsJson: p.bands === null ? "" : JSON.stringify(p.bands),
+            }),
+          ),
+        });
+      } catch (err) {
+        throw internal(err);
+      }
+    },
+
+    // THE assertions write path — shared by assisted entry and the
+    // review screen (one implementation, db/pathb.assertIdentity).
+    async assertIdentity(req, ctx) {
+      const identity = requireIdentity(ctx);
+      const pathb = deps.pathb;
+      if (pathb === undefined || !pathb.enabled) {
+        throw new ConnectError(
+          "Path B online serving is disabled (PATHB_ONLINE_ENABLED)",
+          Code.FailedPrecondition,
+        );
+      }
+      if (
+        req.candidateKind !== "ref_work" &&
+        req.candidateKind !== "ref_edition" &&
+        req.candidateKind !== "local_work"
+      ) {
+        throw new ConnectError(
+          "candidate_kind must be ref_work, ref_edition or local_work",
+          Code.InvalidArgument,
+        );
+      }
+      if (req.relation !== "same" && req.relation !== "not_same") {
+        throw new ConnectError(
+          "relation must be same or not_same",
+          Code.InvalidArgument,
+        );
+      }
+      if (req.level !== "work" && req.level !== "edition") {
+        throw new ConnectError(
+          "level must be work or edition",
+          Code.InvalidArgument,
+        );
+      }
+      if (req.listingId <= 0n) {
+        throw new ConnectError(
+          "listing_id must be a positive id",
+          Code.InvalidArgument,
+        );
+      }
+      if (req.candidateId <= 0n) {
+        throw new ConnectError(
+          "candidate_id must be a positive id",
+          Code.InvalidArgument,
+        );
+      }
+      try {
+        // Candidate existence, checked before any write: without it a
+        // mistyped candidate id writes an assertion that links
+        // nothing, silently. An edition candidate whose work is NULL
+        // (ref_editions.work_ref_id is nullable) can never derive a
+        // link either — asserting 'same' on it would surface later as
+        // an FK violation or a silent no-op, so it is refused here
+        // with a clean InvalidArgument.
+        if (req.candidateKind === "ref_edition") {
+          const rows = await run(
+            `SELECT work_ref_id FROM public.ref_editions WHERE id = $1`,
+            [req.candidateId],
+          );
+          if (rows.length === 0) {
+            throw new ConnectError(
+              `candidate edition ${req.candidateId} does not exist`,
+              Code.InvalidArgument,
+            );
+          }
+          const workRef = rows[0]["work_ref_id"];
+          if (
+            req.relation === "same" &&
+            (workRef === null || workRef === undefined || BigInt(String(workRef)) === 0n)
+          ) {
+            throw new ConnectError(
+              `candidate edition ${req.candidateId} has no work to link to`,
+              Code.InvalidArgument,
+            );
+          }
+        } else if (req.candidateKind === "ref_work") {
+          const rows = await run(
+            `SELECT id FROM public.ref_works WHERE id = $1`,
+            [req.candidateId],
+          );
+          if (rows.length === 0) {
+            throw new ConnectError(
+              `candidate work ${req.candidateId} does not exist`,
+              Code.InvalidArgument,
+            );
+          }
+        } else {
+          const rows = await run(
+            `SELECT id FROM public.local_works WHERE id = $1`,
+            [req.candidateId],
+          );
+          if (rows.length === 0) {
+            throw new ConnectError(
+              `candidate local work ${req.candidateId} does not exist`,
+              Code.InvalidArgument,
+            );
+          }
+        }
+        const out = await assertIdentity(
+          { run, begin: pathb.begin, enabled: true },
+          {
+            listingId: req.listingId,
+            candidateKind: req.candidateKind,
+            candidateId: req.candidateId,
+            relation: req.relation,
+            level: req.level,
+            assertedBy: identity.username,
+            reason: req.reason === "" ? null : req.reason,
+          },
+        );
+        return create(AssertIdentityResponseSchema, {
+          assertionId: out.assertionId,
+          linkStatus: out.linkStatus,
+          workRefId: out.workRefId ?? 0n,
+          editionRefId: out.editionRefId ?? 0n,
+          localWorkId: out.localWorkId ?? 0n,
+          suppressedProposals: out.suppressedProposals,
+          recoveredIsbn13: out.recoveredIsbn13 ?? "",
+        });
+      } catch (err) {
+        // Validation ConnectErrors keep their code; only genuine
+        // DB-layer failures map to Internal (the Go-parity rule).
+        if (err instanceof ConnectError) throw err;
+        throw internal(err);
       }
     },
   };

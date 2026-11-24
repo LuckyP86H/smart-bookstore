@@ -46,35 +46,19 @@
     "run_worker_first": ["/bookstore.v1.*", "/api/*"]
   },
 
-  // Two containers, each a Durable Object class exported from worker/src/index.ts.
-  // Each image builds from its own folder (the Dockerfiles expect that context).
-  "containers": [
-    {
-      "class_name": "BackendContainer",
-      "image": "./backend/Dockerfile",
-      "image_build_context": "./backend",
-      "max_instances": 1,
-      "instance_type": "basic"
-    },
-    {
-      // torch + the embedding model need more than the 1 GiB "basic" size.
-      "class_name": "AiServiceContainer",
-      "image": "./ai-service/Dockerfile",
-      "image_build_context": "./ai-service",
-      "max_instances": 1,
-      "instance_type": "standard-1"
-    }
-  ],
-  "durable_objects": {
-    "bindings": [
-      { "name": "BACKEND", "class_name": "BackendContainer" },
-      { "name": "AI_SERVICE", "class_name": "AiServiceContainer" }
-    ]
-  },
-  "exports": {
-    "BackendContainer": { "type": "durable-object", "storage": "sqlite" },
-    "AiServiceContainer": { "type": "durable-object", "storage": "sqlite" }
-  },
+  // P4 PR 5 (§12 decision 12 / §15 sequencing): the container
+  // declarations are OUT. The Go backend and Python ai-service
+  // containers (which need the paid plan) are no longer declared, no
+  // Durable Object classes back them, and /api/* answers 501 from
+  // worker/src/index.ts until Act 2 ports those routes. The F2
+  // embedding switch in this same PR retires the Python ai-service's
+  // 384-dim contract. The Dockerfiles and sources stay in the repo
+  // (the preserved Go/Python stack is Act 2's differential oracle).
+
+  // The cron sweep (plan §5): one Workers cron trigger drives the
+  // task-table reconciler in worker/src/db/sweep.ts. No Cloudflare
+  // Queue is built in Act 1 (decision D2).
+  "triggers": { "crons": ["*/15 * * * *"] },
 
   // Non-secret settings. Confirm DB_HOST / DB_USER in the Supabase dashboard:
   // Connect → Session pooler (the direct host is IPv6-only).

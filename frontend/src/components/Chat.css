@@ -422,6 +422,20 @@
   cursor: not-allowed;
 }
 
+/* Honest unavailable state (assistant answers 501 until Act 2) */
+.chat-unavailable {
+  padding: 8px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #64748b;
+  background: #f1f5f9;
+}
+
+:root.dark .chat-unavailable {
+  color: #94a3b8;
+  background: #1e293b;
+}
+
 /* Chat Footer */
 .chat-footer {
   padding: 6px 16px 10px;

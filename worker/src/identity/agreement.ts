@@ -21,12 +21,21 @@ export type AgreementBands = {
 };
 
 /**
- * Lowercase, punctuation to spaces, whitespace collapsed. CJK text has
- * no case or word spaces and passes through untouched apart from
- * punctuation, which is what the guard needs for equality checks.
+ * Unicode NFKC, lowercase, punctuation to spaces, whitespace
+ * collapsed. NFKC comes first so full-width forms (e.g. 第１２册's
+ * digits) fold to their ASCII equivalents before any comparison —
+ * the same first step as Python's facets.normalize_text (NFKC +
+ * OpenCC). Residue: OpenCC traditional→simplified conversion has no
+ * TS counterpart here, so a traditional-only listing title can still
+ * differ from a simplified reference key; the reference-side keys in
+ * the DB were built by the Python loader with OpenCC applied.
+ * CJK text has no case or word spaces and passes through untouched
+ * apart from punctuation, which is what the guard needs for equality
+ * checks.
  */
 export function normalizeForAgreement(text: string): string {
   return text
+    .normalize("NFKC")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .replace(/\s+/g, " ")
