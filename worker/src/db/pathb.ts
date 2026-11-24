@@ -260,17 +260,24 @@ export function hasAbridgedMarker(title: string | null): boolean {
 export function extractEditionStatementLite(title: string | null): string | null {
   if (title === null) return null;
   const norm = title.normalize("NFKC");
-  // facets.py's _EDITION_NUM_RE also reads the 第X版 form (Arabic or
-  // Chinese numerals, NFKC-folded) — included here for parity.
-  const cn = /第([0-9一二三四五六七八九十百千零〇两]+)版/.exec(norm);
-  if (cn) {
-    const n = chineseNumeralToInt(cn[1]);
-    if (n !== null) return `ed:${n}`;
-  }
+  // facets.py's _EDITION_NUM_RE is ONE regex with three alternatives,
+  // so Python's search finds the LEFTMOST edition statement across
+  // all forms (第X版, "Nth edition", "edition N"). The TS lite
+  // version previously tried the 第X版 pattern before the English
+  // patterns globally, so "Edition 3 第2版" gave ed:2 here vs ed:3
+  // in Python (F1, polish round). Ported as a single combined regex
+  // so the leftmost match wins in both orders, exactly as in Python.
   const m =
-    /([0-9]+)(?:st|nd|rd|th)\s+edition/i.exec(norm) ??
-    /edition\s*([0-9]+)/i.exec(norm);
-  if (m) return `ed:${Number(m[1])}`;
+    /第([0-9一二三四五六七八九十百千零〇两]+)版|\b([0-9]+)(?:st|nd|rd|th)\s+edition\b|\bedition\s*([0-9]+)\b/i.exec(
+      norm,
+    );
+  if (m) {
+    const raw = m[1] ?? m[2] ?? m[3];
+    if (raw) {
+      const n = chineseNumeralToInt(raw);
+      if (n !== null) return `ed:${n}`;
+    }
+  }
   if (/revised/i.test(title) || /修订/.test(title)) return "ed:revised";
   if (/expanded/i.test(title) || /增订/.test(title)) return "ed:expanded";
   if (/annotated/i.test(title) || /注释/.test(title)) return "ed:annotated";

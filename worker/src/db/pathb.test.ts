@@ -324,6 +324,11 @@ describe("extractEditionStatementLite — Python parity", () => {
     ["3rd edition", "ed:3"],
     ["Revised Edition", "ed:revised"],
     ["Effective Java", null],
+    // F1 regression (polish round): Python's single _EDITION_NUM_RE
+    // search is leftmost across all forms; the old TS tried 第X版
+    // globally first and returned ed:2 for the first case below.
+    ["Edition 3 第2版", "ed:3"],
+    ["第2版 Edition 3", "ed:2"],
   ])("extractEditionStatementLite(%j) = %j", (title, expected) => {
     expect(extractEditionStatementLite(title)).toBe(expected);
   });
