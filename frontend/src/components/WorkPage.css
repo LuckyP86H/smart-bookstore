@@ -82,5 +82,80 @@
   color: var(--text-secondary, #666);
 }
 
+/* PR 6: two-axis trust (§8) — the work aggregate and the per-offer
+   seller signals live in separate, labelled sections so the two
+   denominators can never be read as one number. */
+.work-trust-axis {
+  border: 1px solid var(--border-color, #e5e5e5);
+  border-radius: 8px;
+  padding: 0.5rem 1rem 0.75rem;
+  margin: 1rem 0;
+}
+
+.work-trust-work {
+  border-left: 4px solid var(--accent-color, #2563eb);
+}
+
+.work-trust-sellers {
+  border-left: 4px solid var(--text-secondary, #666);
+}
+
+.verified-badge {
+  border: 1px solid #15803d;
+  color: #15803d;
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  font-size: 0.8rem;
+  margin-left: 0.5rem;
+  white-space: nowrap;
+}
+
+.work-offer-buy {
+  margin-left: auto;
+}
+
+.work-buy-message {
+  border: 1px solid var(--border-color, #ccc);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+
+.work-create-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+
+.work-create-row input[type='text'] {
+  flex: 1 1 260px;
+}
+
+/* PR 6: a creation page's header IS its derivation (§8). */
+.work-derivation-header {
+  border: 1px solid var(--border-color, #ccc);
+  border-radius: 6px;
+  padding: 0.6rem 0.8rem;
+  font-size: 1.05rem;
+}
+
+/* PR 6: the gated reversibility demo surface. */
+.work-demo {
+  border: 1px dashed var(--border-color, #999);
+  border-radius: 8px;
+  padding: 0.5rem 1rem 0.75rem;
+  margin: 1rem 0;
+}
+
+.work-demo-results {
+  list-style: none;
+  padding-left: 0;
+}
+
+.work-demo-results li {
+  padding: 0.25rem 0;
+}
+
 /* .synthetic-badge is defined once in synthetic-badge.css (shared
    with BookCard; fix round 2026-11-16 dedupe) — not here. */
