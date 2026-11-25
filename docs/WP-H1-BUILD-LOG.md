@@ -2,7 +2,7 @@
 
 Branch `feat/p4-wp-h1`, cut from `8f70953` (`docs/p4-status-dispatch`
 = `feat/worker-native-route-b` @ `4cbbc31` + one docs commit). Built
-2026-11-25. Local commits only: nothing pushed, no PR opened, no live
+2026-11-25. Pushed as PR #82 (head `6d316f0`); no live
 system touched.
 
 ## Scope vs plan

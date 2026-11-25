@@ -2,7 +2,7 @@
   "name": "smart-bookstore-edge",
   "private": true,
   "type": "module",
-  "description": "Cloudflare Worker that serves the frontend and routes the API to the Go and AI containers",
+  "description": "Cloudflare Worker that serves the bookstore frontend and API",
   "scripts": {
     "build": "npm --prefix frontend ci && npm run generate && VITE_API_URL=same-origin npm --prefix frontend run build",
     "generate": "npm --prefix frontend run generate && npm run generate:worker",
