@@ -34,7 +34,7 @@ its place.
 | §3.7 pinyin author keys | Python: `facets.pinyin_key/pinyin_keys` (pypinyin, toneless; syllable-spaced + compact forms), per-author pinyin key sets in `pathb.Catalogue`, and a pinyin path in `author_verdict` returning `alias` (never `agree` — romanisation is many-to-one). TS serving: the alias lookup also matches `ref_authors.pinyin_key` (spaced or compact) and `authorVerdict` takes the pinyin path in both directions, using the stored keys the seed loader now fills (below). Wade–Giles forms come only from alias data — no Wade–Giles rules were built |
 | §3.7 Wikidata alias harvest | `scripts/catalogue/harvest_wikidata_aliases.py`: reproducible §4.2 harvest from the OL wikidata dump (verified present: `dumps/ol_dump_wikidata_latest.txt.gz`, 830,245,707 bytes, sha256 `4b2f1b25…`, fetched 2026-11-11; parsed parquet 166,665 author rows) into `out/enzh_author_aliases.parquet` + manifest `out/enzh_alias_harvest.json`, for slice authors. `pathb.Catalogue` merges the same rows into author comparison; `scripts/seed/load_slice.py` fills `ref_authors.pinyin_key` from the harvest when present (NULL, i.e. pre-PR-7 behaviour, when absent — no count or gate changes either way) |
 | §6 bge-m3 ANN witness live for ZH | The folded title comparison (§3.2 rule 3) is where the witness lives, exactly as PR 4 designed it: a precomputed cosine input to the one SQL band function, folded with the trigram band taking the stronger — never double-counted. It is ACTIVE in the offline stratum measurement (`enzh_eval.py` `+emb`/`full` variants, PR 4's 4,993-work parquet). It is NOT wired in TS serving: `pathb.ts` still passes a NULL title embedding, because serving vectors do not exist yet — `ref_works.embedding` in the live DB stays NULL (owner-gated write, parked) and there is no listing vector before the F2 re-embed runs (also parked). Coverage measured below |
-| §3.1/§3.2 统一书号 as witness identifier | `facets.normalize_ubn/ubn_identifier` (Python) and `worker/src/identity/ubn.ts` (TS mirror): canonical `ubn:<class>.<serial>` entries join the identifier sets in `pathb.py`'s edition/case records, and `bandsFor` in TS compares a listing's `unified_book_number` (loaded from `listing_facets` by the sweep) as identifier evidence. Never a key, never a Path A join. Data reality: the OL editions dump carries NO UBN field (verified against the parsed editions schema), so dump-sourced candidates never carry one today; the witness fires where a UBN exists — listing facets and future B-shelf data. Pre-1987 items therefore still resolve or rest as local works by decision; nothing in this PR force-links any of them |
+| §3.1/§3.2 统一书号 as witness identifier | `facets.normalize_ubn/ubn_identifier` (Python) and `worker/src/identity/ubn.ts` (TS mirror): canonical `ubn:<class>.<serial>` entries join the identifier sets in `pathb.py`'s edition/case records, and `bandsFor` in TS compares a listing's `unified_book_number` (loaded from `listing_facets` by the sweep) as identifier evidence. Never a key, never a Path A join. Data reality: the OL editions dump carries NO UBN field (verified against the parsed editions schema), so dump-sourced candidates never carry one today; the witness fires where a UBN exists — in principle listing facets and future B-shelf data, but no writer populates listing-side UBN today, so it is data-empty on both sides in production (see deviation 3). Pre-1987 items therefore still resolve or rest as local works by decision; nothing in this PR force-links any of them |
 | §3.4/§9 Step 8 B-enzh executed separately, with intervals | `scripts/catalogue/enzh_eval.py`, results in §"B-enzh results" below. Frozen PR 4 model — NO refit (the §11 two-round budget is untouched; PR 7 changes witnesses, then measures them under the frozen model and says so) |
 | B-shelf harness | `scripts/enzh/README.md`: the one-step future run (case-file shape incl. the `unified_book_number` column the machinery already reads, the automatic detection in `enzh_eval.py`, and the one absent-answer adaptation still owed). NOT executed — no owner data |
 
@@ -191,12 +191,23 @@ in that README. This PR's §15 gate claim covers B-enzh only.
    (which could in principle re-derive thresholds) remains an
    owner decision, and the propose-only outcome above is recorded
    without one.
-3. **UBN witness is machinery-complete but data-empty on the
-   reference side.** The OL dump carries no UBN field, so no
-   reference candidate can agree on one today; the witness is
-   live in the identifier sets, the TS band input, and unit
-   tests, and fires on listing-side data (facets/B-shelf) when it
-   exists. Stated here rather than implied otherwise.
+3. **UBN witness is machinery-complete but data-empty on BOTH
+   sides.** The OL dump carries no UBN field, so no reference
+   candidate can agree on one today; and the listing side is
+   equally empty in production: no writer populates
+   `listing_facets.unified_book_number` today — neither facets
+   writer sets it (the Path A writer in `worker/src/db/
+   identity.ts` writes isbn13/title_key/author_keys/language;
+   the ISBN-recovery writer in `worker/src/db/pathb.ts` writes
+   isbn13 only), the `books` table has no UBN column, the proto
+   has no UBN field, and AddBookForm has no UBN input. The only
+   UBN-bearing input anywhere is the offline B-shelf case-file
+   column — evaluation data, not serving data. So the witness
+   is live in the identifier sets, the TS band input, and unit
+   tests, but the `bandsFor` UBN branch and the sweep's read of
+   the column cannot fire until a writer lands; that writer is
+   parked future work, not part of this PR. Stated here rather
+   than implied otherwise.
 4. **TS pinyin is data-driven, not a TS pinyin library.** Serving
    compares against `ref_authors.pinyin_key` values derived
    offline by pypinyin (harvest → loader). A listing author typed
