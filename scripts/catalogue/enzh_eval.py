@@ -42,6 +42,16 @@ data dir it is evaluated with the identical code path; if it does
 not exist (it is owner-provided data, §10 item 6), the result
 records ``b_shelf: PENDING OWNER DATA`` and nothing is fabricated.
 
+Absent-answer accounting (WP-S1): a case with a null true work (the
+decided answer "no reference work", e.g. a pre-1987 local work) is
+scored B-open-style -- false-link rate and proposal rate with Wilson
+intervals under ``absent_answer`` -- and excluded from the recall /
+top-1 / band-share denominators, which then count present-answer
+cases only. Suites with no such case (B-enzh) produce output
+identical to the pre-WP-S1 code (see ``account_variant``).
+B-shelf author keys are printed-name keys, registered through
+``register_listing_authors`` before case records are built.
+
 Usage:
     PATHB_PG_USER=nobody $DATA_DIR/venv/bin/python enzh_eval.py \
         [--data-dir DIR]
@@ -96,6 +106,133 @@ def verdict_with(author_keys, name_keys, pinyin_keys,
 
 
 VARIANTS = ("base", "+emb", "+wikidata", "+pinyin", "full")
+
+
+def is_present_answer(case: dict) -> bool:
+    """True when the case names a reference work as its answer.
+
+    A null/empty ``work_key`` (from ``true_work_key``) is the decided
+    answer "no reference work" (B-shelf's local works, §9 Step 8):
+    an absent-answer case, scored B-open-style, never as a miss."""
+    return bool(case.get("work_key"))
+
+
+ABSENT_VACUOUS_NOTE = (
+    "vacuous: the upper threshold is None, so nothing can auto-link "
+    "and the false-link rate is 0 by construction (same reading as "
+    "pathb.py's B-open row); proposal_rate is the informative figure")
+
+
+def account_variant(case_records: list, candidates: dict, by_case: dict,
+                    ed_by_key: dict, thresholds: dict) -> dict:
+    """Case-level accounting for one variant (pure; no I/O).
+
+    Present-answer cases (a true work named) give candidate recall,
+    top-1 accuracy and band share, exactly as before WP-S1.
+    Absent-answer cases (null true work) are EXCLUDED from those
+    denominators and scored the way pathb.py scores B-open
+    (``evaluate_cases`` + ``false_link_rate``): the correct outcome
+    is that nothing is auto-linked. Per case, the best
+    non-work-vetoed candidate decides:
+
+    * false link -- best score >= upper (an automatic link to some
+      work where the decided answer is "none");
+    * proposal   -- lower <= best score < upper (a person would be
+      shown a proposal; not an error under propose-only, but the
+      owner's reading cost, so it is reported);
+    * declined   -- no candidate, or best score below lower.
+
+    With no absent-answer case the returned dict is identical to the
+    pre-WP-S1 code path (no extra keys), which is what keeps B-enzh's
+    numbers unchanged (``scripts/enzh/test_absent_answer.py``).
+    """
+    upper = thresholds.get("upper")
+    lower = thresholds.get("lower")
+
+    def best_of(case: dict):
+        best = None
+        for p in by_case.get(case["key"], []):
+            if p["work_veto"]:
+                continue
+            if best is None or p["score"] > best["score"]:
+                best = p
+        return best
+
+    def in_band(best) -> bool:
+        return (best is not None and lower is not None
+                and best["score"] >= lower
+                and (upper is None or best["score"] < upper))
+
+    present = [c for c in case_records if is_present_answer(c)]
+    absent = [c for c in case_records if not is_present_answer(c)]
+
+    n_recalled = n_top1 = n_band = 0
+    for case in present:
+        cand_works = {ed_by_key[ek]["work_key"]
+                      for ek in candidates[case["key"]]}
+        if case["work_key"] in cand_works:
+            n_recalled += 1
+        best = best_of(case)
+        if best is not None and best["work_key"] == case["work_key"]:
+            n_top1 += 1
+        if in_band(best):
+            n_band += 1
+    n = len(present)
+    result = {
+        "candidate_recall": prop(n_recalled, n),
+        "top1_accuracy": prop(n_top1, n),
+        "band_share": prop(n_band, n),
+        "n_auto_links": 0 if upper is None else None,
+    }
+    if not absent:
+        return result
+
+    n_false = n_prop = 0
+    for case in absent:
+        best = best_of(case)
+        if best is None:
+            continue
+        if upper is not None and best["score"] >= upper:
+            n_false += 1
+        elif in_band(best):
+            n_prop += 1
+    m = len(absent)
+    result["absent_answer"] = {
+        "n_cases": m,
+        "false_link_rate": prop(n_false, m),
+        "proposal_rate": prop(n_prop, m),
+        "declined": prop(m - n_false - n_prop, m),
+        "n_auto_links": n_false,
+        "vacuous": upper is None,
+        "note": (ABSENT_VACUOUS_NOTE if upper is None else
+                 "false link = best non-vetoed score >= upper"),
+    }
+    # The §3.4 "share left for a person" over every item in the suite
+    # (present-answer band + absent-answer proposals).
+    result["band_share_all_cases"] = prop(n_band + n_prop, n + m)
+    return result
+
+
+def register_listing_authors(cat, case_rows: list) -> int:
+    """Register B-shelf author keys that are not OL author keys.
+
+    The capture converter (``scripts/enzh/capture_to_cases.py``)
+    writes ``author_keys`` as ``facets.author_name_key`` of the names
+    AS PRINTED -- the shelf has no OL author keys, exactly like a
+    merchant listing. ``Catalogue.case_record`` resolves name and
+    pinyin keys by author key, so an unregistered name key would
+    resolve to nothing and ``author_verdict`` would return
+    'conflict' (a hard work veto, ``author_conflict``) against every
+    candidate. Each such key is registered as an author record whose
+    name is the key itself (``author_name_key`` is idempotent),
+    giving it its name key and pinyin keys through the ONE
+    ``Catalogue.add_authors`` path. OL keys (``/authors/...``) are
+    left to ``ensure_authors``. Returns the number of keys passed.
+    """
+    keys = sorted({k for c in case_rows for k in (c.get("author_keys") or [])
+                   if k and not str(k).startswith("/authors/")})
+    cat.add_authors([{"key": k, "name": k} for k in keys])
+    return len(keys)
 
 
 def variant_author(case: dict, ed: dict, variant: str) -> str:
@@ -168,7 +305,11 @@ def evaluate_suite(cat, data_dir: Path, suite_name: str,
         extra += ann_keys(case)
         candidates[case["key"]] = blocker.candidates(case, extra_keys=extra)
 
-    # Coverage of the embedding witness (before any scoring).
+    # Coverage of the embedding witness (before any scoring). A case
+    # whose decided answer is "no reference work" has no true work to
+    # carry a vector, so the true-work coverage denominator is the
+    # present-answer cases (identical to len(case_records) when no
+    # case is absent-answer, i.e. on B-enzh).
     n_cases_with_emb = 0
     n_true_with_emb = 0
     for case in case_records:
@@ -176,8 +317,11 @@ def evaluate_suite(cat, data_dir: Path, suite_name: str,
         if any(emb_cos(case, ed_by_key[ek]["work_key"]) is not None
                for ek in cands):
             n_cases_with_emb += 1
-        if emb_cos(case, case["work_key"]) is not None:
+        if is_present_answer(case) \
+                and emb_cos(case, case["work_key"]) is not None:
             n_true_with_emb += 1
+    n_present = sum(1 for c in case_records if is_present_answer(c))
+    n_absent = len(case_records) - n_present
 
     results: dict = {}
     author_band_by_variant: dict = {}
@@ -218,33 +362,8 @@ def evaluate_suite(cat, data_dir: Path, suite_name: str,
                 "author_band": b["author"],
                 "title_band": b["title"],
             })
-        upper = thresholds.get("upper")
-        lower = thresholds.get("lower")
-        n_recalled = n_top1 = n_band = 0
-        for case in case_records:
-            cand_works = {ed_by_key[ek]["work_key"]
-                          for ek in candidates[case["key"]]}
-            if case["work_key"] in cand_works:
-                n_recalled += 1
-            best = None
-            for p in by_case.get(case["key"], []):
-                if p["work_veto"]:
-                    continue
-                if best is None or p["score"] > best["score"]:
-                    best = p
-            if best is not None and best["work_key"] == case["work_key"]:
-                n_top1 += 1
-            if best is not None and lower is not None \
-                    and best["score"] >= lower \
-                    and (upper is None or best["score"] < upper):
-                n_band += 1
-        n = len(case_records)
-        results[variant] = {
-            "candidate_recall": prop(n_recalled, n),
-            "top1_accuracy": prop(n_top1, n),
-            "band_share": prop(n_band, n),
-            "n_auto_links": 0 if upper is None else None,
-        }
+        results[variant] = account_variant(
+            case_records, candidates, by_case, ed_by_key, thresholds)
     # Author-band movement: pairs whose author band is 'alias' in a
     # variant but not in base (the witnesses' visible effect).
     base_bands = author_band_by_variant["base"]
@@ -258,14 +377,14 @@ def evaluate_suite(cat, data_dir: Path, suite_name: str,
             if b1["author"] == "alias" and b0["author"] != "alias")
         movement[variant] = {"pairs_author_band_changed": moved,
                              "pairs_alias_gained": alias_gained}
-    return {
+    out = {
         "suite": suite_name,
         "n_cases": len(case_records),
         "embedding_coverage": {
             "cases_with_any_candidate_vector": prop(
                 n_cases_with_emb, len(case_records)),
             "cases_whose_true_work_has_vector": prop(
-                n_true_with_emb, len(case_records)),
+                n_true_with_emb, n_present),
             "note": ("PR 4 work vectors cover the 4,993 slice works "
                      "only; B-enzh true works are mostly completion "
                      "works without vectors, so the embedding "
@@ -275,6 +394,12 @@ def evaluate_suite(cat, data_dir: Path, suite_name: str,
         "variants": results,
         "author_band_movement_vs_base": movement,
     }
+    if n_absent:
+        # Only when the suite holds absent-answer cases (B-shelf's
+        # "no reference work" rows): B-enzh output keeps its shape.
+        out["n_cases_present_answer"] = n_present
+        out["n_cases_absent_answer"] = n_absent
+    return out
 
 
 def author_cross_script_probe(cat, slice_authors: list) -> dict:
@@ -443,6 +568,7 @@ def main(argv=None) -> int:
     shelf_path = data_dir / "parquet" / "benchmarks" / "b_shelf.parquet"
     if shelf_path.exists():
         shelf_raw = pathb._read(shelf_path)
+        register_listing_authors(cat, shelf_raw)
         shelf_cases = [cat.case_record(c, "b_shelf") for c in shelf_raw]
         cat.ensure_authors({k for c in shelf_cases
                             for k in c["author_keys"]})
@@ -467,7 +593,12 @@ def main(argv=None) -> int:
     print(json.dumps(out["b_enzh"], indent=2, ensure_ascii=False))
     print("author_cross_script_probe:")
     print(json.dumps(probe, indent=2, ensure_ascii=False))
-    print(f"b_shelf: {out['b_shelf'] if isinstance(out['b_shelf'], str) else 'evaluated'}")
+    # B-shelf is reported on its own, never folded into B-enzh (§3.4).
+    if isinstance(out["b_shelf"], str):
+        print(f"b_shelf: {out['b_shelf']}")
+    else:
+        print("b_shelf (reported separately from b_enzh):")
+        print(json.dumps(out["b_shelf"], indent=2, ensure_ascii=False))
     print(f"written: {out_path}")
     return 0
 
