@@ -112,7 +112,7 @@ gate is a projection of ≤ ~250 MB loaded.
 |---|---|---|---|
 | ISBN index, ~1M ISBNs | 70–90 B/row incl. index | 70–90 MB | <!--TOK:ISBN_MAP_DISTINCT_ISBN13-->34612211<!--/TOK--> distinct ISBN-13s in the full map; index keeps ~1M of them (selection at load, Step 3) |
 | Full reference records: ~5k works + ~20k editions + authors/aliases, with trigram index | — | 15–25 MB | <!--TOK:SLICE_WORKS_ROWS-->4993<!--/TOK--> works (<!--TOK:SLICE_WORKS_BYTES-->920561<!--/TOK--> B Parquet), <!--TOK:SLICE_EDITIONS_ROWS-->20000<!--/TOK--> editions (<!--TOK:SLICE_EDITIONS_BYTES-->1143732<!--/TOK--> B), <!--TOK:SLICE_AUTHORS_ROWS-->5070<!--/TOK--> authors (<!--TOK:SLICE_AUTHORS_BYTES-->401980<!--/TOK--> B); Postgres + trigram index overhead lands at load |
-| Reference-work embeddings: 5,000 × bge-m3 1,024-dim `halfvec` + HNSW | ~2 KB/vector, as much again for the index | 20–25 MB | PENDING — embeddings are built in §4.2 step 6 / PR 2, not PR 1 |
+| Reference-work embeddings: 5,000 × bge-m3 1,024-dim `halfvec` + HNSW | ~2 KB/vector, as much again for the index | 20–25 MB | Built in PR 4, not PR 2: <!--TOK:SLICE_WORKS_ROWS-->4993<!--/TOK--> works embedded for 618.338 neurons (`scripts/catalogue/PATHB.md`, Embeddings run record); written to `ref_works.embedding` on the live DB only by the L1 runbook |
 | Listing embeddings (seed-scale listings) | ~2 KB/vector + index | 10–15 MB | PENDING — no listings exist until the Step 3 seed |
 | Evidence + assertions + events + tasks | — | 10–20 MB | PENDING — schema is PR 2 |
 | `ai_runs` with full input/output | ~4 KB/run | ~20 MB per 5,000 runs — retention rule required | PENDING — schema is PR 2 |
