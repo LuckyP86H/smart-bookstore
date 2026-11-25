@@ -34,7 +34,7 @@ each needs the owner's nod before WP-8D runs.
 | §7.3 candidate counts measured | PR-9: `candidates_raw` / `candidates_sent` / `subrequests` measurement rows; median/p90/p99/max, cap-binding share, and a client-side trigger (any invocation > 50 subrequests, or p99 > 40) |
 | §7.4 keep/replace rule with a margin | PR-7: per-flow primary field. Keep only if minimum n is met, Jev − fallback ≥ 0.10, Jev's Wilson lower bound > the fallback's point estimate, and no powered plan stratum regresses by > 0.10. Anything else → the fallback ships. `score.decide` + `DecisionParams` mirror it |
 | §7.1 free ISBN grader | `score.isbn_self_grade` (delegates to `canonicalise`), plus a per-system summary that splits labelled reads into valid-correct / valid-wrong (escaped) / invalid (caught) |
-| Tests on synthetic answer files | `scripts/photo/test_score.py`, 53 tests, tmp fixtures only |
+| Tests on synthetic answer files | `scripts/photo/test_score.py`, 55 tests, tmp fixtures only |
 
 Reuse (§16.5): `canonicalise` is imported from
 `scripts/catalogue/build_isbn_map.py`, `wilson` from
@@ -110,7 +110,7 @@ That is what B-photo itself measures.
 
 | Suite | Result |
 |---|---|
-| `python -m pytest scripts/photo/test_score.py -q` | **47 passed** at `a37683d`; **53 passed** after A1 (with S1's `capture_to_cases.py` @ `a6acf7c` on `PYTHONPATH`) |
+| `python -m pytest scripts/photo/test_score.py -q` | **47 passed** at `a37683d`; **53 passed** after A1 (with S1's `capture_to_cases.py` @ `a6acf7c` on `PYTHONPATH`); **55 passed** after A2 |
 | `python scripts/catalogue/test_benchmarks.py` (imports undisturbed; baseline 8/8) | **8/8 unit tests passed** |
 | `score.py selfgrade-check` (above) | 117,000 / 117,000 rejected |
 
@@ -182,6 +182,17 @@ the owned paths changed. As an integration check, S1's own
 
 Without #83, importing `score.py` fails with a `ModuleNotFoundError`.
 This was not run; it is a consequence of the import.
+
+## Follow-up: amendment A2 (Round 1 review)
+
+- Box admission is now scored per flow over that flow's PR-8 universe
+  (`score_boxes` filters targets through `flow_universe`). PR-5 is
+  amended to say so. Test: 60/60 zh boxes in flow (c), plus 40 en cases
+  with box truth outside (c), give n = 60 and admitted. Before the fix
+  that was n = 100 and not admitted.
+- PR-8 flow (b) wording is tightened to "scored-field row", matching
+  the scorer; test added (a measurement-only case is not in (b)).
+- Merged #83's `00fcdf0` (S1 docs fix) per the review.
 
 ## Owner decisions (before WP-8D runs; changes only before photos exist)
 

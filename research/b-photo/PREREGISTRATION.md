@@ -137,7 +137,8 @@ runner must not renumber.
   that a box on the neighbouring line, typically IoU < 0.3, misses)_,
   partial at 0.3 ≤ IoU < 0.5, wrong below 0.3.
 - Box is admitted to a flow only when its first-attempt hit rate on
-  B-photo box targets has a **Wilson 95% lower bound ≥ 0.80 on ≥ 60
+  the flow's B-photo box targets (amended, A2: Box targets on cases in
+  that flow's PR-8 universe) has a **Wilson 95% lower bound ≥ 0.80 on ≥ 60
   targets** _(proposed: at n = 60 a lower bound of 0.80 needs 55 hits
   (54/60 gives 0.7985), i.e. ~0.92 observed, so Box earns its place only by being
   reliably better than "usually right")_.
@@ -255,7 +256,7 @@ interval helper.
 | Flow | Scored on |
 |---|---|
 | (a) copyright page → edition | every photographed case |
-| (b) self-questioning shortlist | photographed cases with any first-attempt row for flow (b) from either system. WP-8D must trigger (b) from the pre-model shortlist (≥ 2 candidates left after blocking/scoring), so both systems face the same cases |
+| (b) self-questioning shortlist | photographed cases with any first-attempt scored-field row for flow (b) from either system (amended, A2: measurement-only rows do not count; a (b) run that asked nothing is not a (b) case). WP-8D must trigger (b) from the pre-model shortlist (≥ 2 candidates left after blocking/scoring), so both systems face the same cases |
 | (c) EN/ZH cross-lingual | photographed cases in stratum `zh` |
 
 A case in the universe with no row from a system scores `no_answer`
@@ -343,3 +344,13 @@ holds only synthetic example rows. Trigger: WP-S1 commit `a6acf7c`
 | PR-5 Box truth | "Not in the capture contract"; Box unadmitted until annotations exist | Box truth = the four `box_*` columns. Answer shape, outcome rules and pooled admission as written in §6 | Box can now be measured, so admission is decided by the pre-set bar, not by default |
 | PR-10 (new) | Proof of order rested on the git timestamp alone. Photo dates were unrecorded | `captured_at` ≥ 2026-11-26, or the row is not scored | The proof needs a date on each photo, not just on the rules |
 | §7 adverse | "A second row with its own `case_id`" | The re-shoot row convention | Same convention, now named by S1 |
+
+### A2 — 2026-11-25: Box universe and flow-(b) universe (before any photo exists)
+
+Made on 2026-11-25, **before any B-photo photograph exists**. Trigger:
+PR #84 Round 1 review. No _(proposed)_ number changed.
+
+| Rule | Was (A1) | Now | Reason |
+|---|---|---|---|
+| PR-5 admission | "on B-photo box targets": every photographed case's box truth counted for every flow, and a target with no row for that flow scored `no_answer` | On the flow's B-photo box targets: only cases in that flow's PR-8 universe. Within it, "No row is `no_answer`" stands | Otherwise flows (b)/(c) are scored on cases they never see, and per-flow admission is meaningless |
+| PR-8 flow (b) | "any first-attempt row for flow (b)" | "any first-attempt scored-field row for flow (b)" | Measurement rows (PR-9) record a run, not an answer. This matches what the scorer counted |

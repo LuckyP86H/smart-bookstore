@@ -551,6 +551,8 @@ def flow_universe(flow: str, cases: dict, first: dict) -> list:
         return photographed
     if rule == "zh":
         return [c for c in photographed if "zh" in c.strata]
+    # PR-8 (A2): any first-attempt *scored-field* row. A (b) run that
+    # asked nothing (measurement rows only) is not a (b) case.
     answered = {cid for (_s, f, cid, fld) in first if f == flow and fld in SCORED_FIELDS}
     return [c for c in photographed if c.case_id in answered]
 
@@ -640,15 +642,20 @@ def score(cases: dict, answers: list, params: DecisionParams | None = None,
 
 
 def score_boxes(cases: dict, first: dict) -> dict:
-    """PR-5: per system/flow, Box outcomes over every Box target (per box
-    column and pooled) and the admission verdict: pooled Wilson lower
+    """PR-5: per system/flow, Box outcomes over the flow's Box targets
+    (A2: targets on cases in the flow's PR-8 universe only), per box
+    column and pooled, and the admission verdict: pooled Wilson lower
     bound >= BOX_ADMIT_LOWER on >= BOX_ADMIT_MIN_N targets."""
     targets = load_box_targets(cases)
     pairs = sorted({(s, f) for (s, f, _cid, fld) in first if fld in BOX_ANSWER_FIELDS})
+    universes = {f: {c.case_id for c in flow_universe(f, cases, first)}
+                 for f in {f for _s, f in pairs}}
     out: dict = {}
     for s, f in pairs:
         per_col = defaultdict(list)
         for cid, col, _fld, box in targets:
+            if cid not in universes[f]:
+                continue
             oc = score_box(box, first.get((s, f, cid, col), _NO_ROW))
             per_col[col].append(oc)
             per_col["pooled"].append(oc)

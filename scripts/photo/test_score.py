@@ -424,6 +424,34 @@ def test_box_admission_both_ways(tmp_path):
     assert not score.score(cases, answers)["box"]["jev"]["a"]["admitted"]
 
 
+def test_box_admission_scoped_to_flow_universe(tmp_path):
+    # Reviewer case: flow (c) is the zh stratum. 60 zh targets all hit;
+    # 40 en cases also carry box truth but have no flow-(c) rows. They
+    # are outside (c)'s universe, so they are not counted (A2).
+    rows, answers = [], []
+    for i in range(60):
+        rows.append(make_row(f"z{i}", languages="chi", isbn13_printed="9787020002207",
+                             box_isbn13="0.10 0.80 0.60 0.84"))
+        answers.append(ans("jev", "c", f"z{i}", "box_isbn13", "0.10 0.80 0.60 0.84"))
+    for i in range(40):
+        rows.append(make_row(f"e{i}", isbn13_printed="9787020002207",
+                             box_isbn13="0.10 0.80 0.60 0.84"))
+    p = tmp_path / "cap.csv"
+    write_csv(p, rows)
+    b = score.score(score.load_truth(p)[0], answers)["box"]["jev"]["c"]
+    assert b["admission"]["n"] == 60 and b["cells"]["pooled"]["k"] == 60
+    assert b["admitted"]
+
+
+def test_flow_b_universe_needs_a_scored_field_row(tmp_path):
+    # PR-8 (A2): measurement-only (b) rows do not put a case in (b).
+    p = tmp_path / "cap.csv"
+    write_csv(p, [make_row("q1"), make_row("m1")])
+    cases = score.load_truth(p)[0]
+    first = {("jev", "b", "q1", "publisher"): "P", ("jev", "b", "m1", "candidates_raw"): 5}
+    assert [c.case_id for c in score.flow_universe("b", cases, first)] == ["q1"]
+
+
 def test_captured_at_proof(tmp_path):
     p = tmp_path / "cap.csv"
     write_csv(p, [
