@@ -343,7 +343,10 @@ Three items, all addressed:
    `author_key` (the OL author key): 910 cross-script rows
    cover **909 distinct authors**. The harvest table row above
    is worded accordingly. The PR body was corrected the same
-   way for pinyin (1,110 rows covering 1,109 distinct authors),
+   way for pinyin (1,110 rows covering 1,109 distinct authors)
+   and for cross-script (910 rows covering 909 distinct
+   authors), its Verification line now carries the current
+   gate/selftest figures (11/11; 27 PASS / 1 WARN / 0 FAIL),
    and its stacked-on line now records that #79 is open and
    APPROVED by Lily, awaiting the owner's merge.
 
