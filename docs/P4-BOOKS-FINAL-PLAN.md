@@ -714,7 +714,11 @@ Nothing below can be done by the implementer; per the frontload lesson, all of i
 **Status annotation (2026-11-25):** item 1 is partly answered (decisions 6, 8, 10, 12 are on the
 record; the rest default as recommended); items 2–3 are partly done: the reference slice is live
 (2026-11-21), but migrations `130600`–`130800` are not applied and the store-side seed is not
-loaded; item 4 is done; items 5–7 are open; item 9 is done (PR #51 closed unmerged 2026-11-15).
+loaded; item 4 is done; items 5–7 are open; item 8 is open in part: credential rotation is still
+parked (the PR 6 log parks "Supabase DB password rotation") and `GOOGLE_BOOKS_API_KEY` is unchanged,
+while first-deploy Durable-Object provisioning is superseded, since no DO class remains and the
+`wrangler.jsonc` tombstones retire the container namespaces on the next production deploy; item 9
+is done (PR #51 closed unmerged 2026-11-15).
 The complete list of open owner inputs, with what each one unblocks, is §16.2. It has **eight**
 entries, not only PR 8's four.
 
@@ -951,7 +955,10 @@ one palette and status date (`scripts/docs/visual_style.py`) with the board and 
 
 ### 16.2 Owner inputs — the complete open list
 
-The bookstore track has more open owner inputs than PR 8's four (O1–O4). Each one below unblocks
+This ledger covers owner **inputs** (things only the owner can supply or do). Open owner
+**decisions** (分册, the NFKC choice for the seeds, the review questions raised in each WP PR) live in
+§16.4 item 12 and in each WP PR body. The bookstore track has more open owner inputs than PR 8's
+four (O1–O4). Each one below unblocks
 named packages. No START NOW package waits on any of them.
 
 | ID | Input | Unblocks | Note |
@@ -962,10 +969,18 @@ named packages. No START NOW package waits on any of them.
 | **O4** | Photo-retention decision (§7.5, §12 item 9): store-with-listing (default) or delete-after-extract | WP-8E *live* | WP-8B builds both modes behind one switch, so the code never waits on this |
 | **O5** | Photo storage: a private bucket (R2 or Supabase Storage) bound to the Worker | WP-8E *live* | **Not in §10 before.** §7.5 assumes a store for originals, but nothing provisions one |
 | **O6** | B-shelf data: ~150 hand-checked books (§10 item 6) | WP-S1 run | Carried from PR 7: Step 8's gate is met for B-enzh only |
-| **O7** | A newer OL monthly dump + a VM window for the refresh drill | WP-9B | The current snapshot was fetched 2026-11-11 |
+| **O7** | A newer OL monthly dump + a VM window for the refresh drill | WP-9B | The live rows carry `snapshot_id` `ol-2026-11-13` (manifest regenerated 2026-11-13; PR 3 log D3-1); the 9B drill keys on that id |
 | **O8** | Run the live-apply kit: migrations `130600` → `130700` → `130800`, backfills, store-side seed, staging redeploy + flags, staging gate runs | WP-L2 | Includes the open **re-embed timing** decision (§12 candidate additions), which must be made before `130700` |
 
 ### 16.3 Work packages
+
+**Wave 1 dispatched (2026-11-25):** H1 #82, S1 first half #83, 8A #84, 8C #85, 9A #86, 8B #87 and
+L1 #88 are open against `feat/worker-native-route-b`, each with its build log
+`docs/WP-<id>-BUILD-LOG.md` and its owner questions in the PR body. The board below still shows the
+dispatch plan, not review state. Cross-package needs the wave surfaced, for whoever picks up next:
+`pathb.ts deriveListingInTx` skips 9A's group-level check (fix with 9B or 8E); `/api/photos` needs
+rate-limiting before a photo store is bound (8E); `reembed_books` likely records token totals as 0
+(`cost_metric_value_1`; before the L1 re-embed run).
 
 Shared rules for every package are in §16.5. "Owns" lists the only paths the package may create or
 change. Two packages never own the same path; a needed change outside a package's paths is
@@ -977,7 +992,7 @@ reported back, not made.
 | **8B** | PR 8 | **START NOW** | Capture pipeline (§7.5): client-side HEIC→JPEG, location metadata stripped, rotation baked into the pixels, resize; a Worker upload route under the body cap; a storage interface with a local/dev implementation; a retention switch `PHOTO_RETENTION=store\|delete_after_extract` (default `store`) | `frontend/src/components/photo/**`, `worker/src/photo/**` | — | Unit tests: output has no GPS/EXIF tags and is upright; route rejects oversize and non-image bodies; both retention modes covered. No live bucket is touched |
 | **8C** | PR 8 | **START NOW** | Jev client (pinned ≥1.14, the image opt-in header, UUID asset keys, each image in the state once, `ai_runs` logging with token counts — §7.3) and a Workers AI vision client (`@cf/meta/llama-3.2-11b-vision-instruct`), both over a mock transport. Shortlist cap + per-candidate-set batching under the 50-subrequest limit. Flow (b): the discriminating-question generator, a pure function over candidate editions | `worker/src/ai/jev.ts`, `worker/src/ai/vision.ts`, `worker/src/identity/shortlist.ts` (+ `*.test.ts`) | — · **reuse:** `ai/runs.ts` for the ledger; the existing `AI` binding for vision (no REST client in the Worker); request shape and pinned model from `second_opinion.py` | Tests: no asset key is a substring of any question; the cap holds at worst-case candidate counts; flow (b) picks the field that best splits the set, checked on fixture edition groups from the slice |
 | **8D** | PR 8 | NEEDS O1 O3 | Run the pre-registered benchmark: Jev vs Workers AI vision on the identical B-photo set, first attempt only; apply the §7.4 rule per flow; measure candidate counts (§7.3 "week 1") | `research/b-photo/RESULTS.md`, `scripts/photo/run_benchmark.py` | 8A, 8C · **reuse:** `second_opinion.jev_ask` and the Workers AI REST client (after H1, the one shared client) | Per-flow keep/replace verdict recorded with intervals; total Jev spend read from the run log |
-| **8E** | PR 8 | AFTER 8D | Wire **only the kept flows** into the SPA behind `PHOTO_FLOWS_ENABLED` (default off), merchant confirms every listing. Flow (a) writes the facets the photo yields, including `listing_facets.unified_book_number` and the printing line: this is the missing UBN writer (PR 7 deviation 3). Fallback path (typed + assisted entry) ships a listing end to end with Jev disabled | `frontend/src/components/AddBookForm.tsx` (photo entry only), `worker/src/services/*photo*`, proto additive fields | 8B, 8C, 8D | §9 Step 9 gate. Live use additionally needs O2, O4, O5 |
+| **8E** | PR 8 | AFTER 8D | Wire **only the kept flows** into the SPA behind `PHOTO_FLOWS_ENABLED` (default off), merchant confirms every listing. Flow (a) writes the facets the photo yields, including `listing_facets.unified_book_number` and the printing line: this is the missing UBN writer (PR 7 deviation 3). Fallback path (typed + assisted entry) ships a listing end to end with Jev disabled | `frontend/src/components/AddBookForm.tsx` (photo entry only), `worker/src/services/*photo*`, additive fields in `backend/proto/bookstore.proto` plus the regenerated `worker/src/gen/` and `frontend/src/gen/` | 8B, 8C, 8D | §9 Step 9 gate. Live use additionally needs O2, O4, O5 |
 | **9A** | PR 9 | **START NOW** | Path C: group the residue under explicit group-level constraint checks (§3.2 rule 5: two groups holding a vetoed pair never merge), offline + SQL, on fixtures | `scripts/residue/**`, `worker/src/db/residue.ts` (+ test) | — | Test: a chain A~B~C where A⊥C never yields {A,B,C}; singletons rest by decision; receipts written per group change |
 | **9B** | PR 9 | NEEDS O7 | Snapshot-refresh drill: new dump → new snapshot id → re-derive every link on scratch Postgres | `scripts/refresh/**` | 9A (for residue re-grouping) | **Zero assertions lost**, every link re-derived, diff report written (§9 Step 10) |
 | **9C** | PR 9 | LAST | DEPLOY.md Act 1 section (migration order, owner steps, measured neurons / Jev spend / sweep activity from `ai_runs`, final benchmark table); README Route B section with the UML + demo GIF (docs standard) | `DEPLOY.md`, `README.md`, `docs/PR8-*`, `docs/PR9-*` | all others | Docs-vs-code pass: every command executed or marked owner-dashboard |
@@ -1038,8 +1053,12 @@ references to items 1–12 stay stable.)
    day's Free allocation, at no monetary cost. The "cost decision" in the PR 7 log is small enough
    to approve on sight.
 10. **Watch the Worker's startup time, not its size.** With the size cap gone (16.1), opencc-js's
-    risk moves to the 1 s global-scope startup limit. Keep converter construction lazy (inside
-    the facet call sites), and measure cold start on the first staging redeploy.
+    risk moves to the 1 s global-scope startup limit. **As built, construction is not lazy:**
+    `OpenCC.Converter` runs at module scope (`worker/src/identity/opencc.ts:19`) and reaches startup
+    via `index.ts → connect-app.ts → services/merchant.ts → db/pathb.ts → identity/opencc.ts`, so the
+    dictionaries load in global scope today. The `7546df5` preview upload passed Cloudflare's
+    startup check, so it fits now; make it lazy (build the converter on first call) in whichever WP
+    next touches `opencc.ts`, and measure cold start on the first staging redeploy.
 11. **Before any production deploy (Act 2 entry):** demo and creation RPCs have no ownership checks
     (PR 6 finding 5, accepted at owner scale), and `works.author_display` stays NULL for
     online-derived rows until the reference schema carries a work→author link (a
@@ -1047,7 +1066,13 @@ references to items 1–12 stay stable.)
     on the Act 2 entry list so they are not rediscovered.
 12. **Still-open small items, carried so they stay visible:** the P3 parity harness's real-Postgres
     concurrency check (DEPLOY.md owner follow-up 2); the VOLUME_RE / 分册 question; the selftest's
-    standing WARN (`stratum_collisions` 1,448 > cap ~800); a ZH refit under §11.
+    standing WARN (`stratum_collisions` 1,448 > cap ~800); a ZH refit under §11; #72 R2 (a parse
+    resume silently duplicates rows; #72 still open, its 1024-dim half fixed by annotation and
+    `scripts/catalogue/BASELINES.md`); #66 (README GIFs plus backend/ai-service READMEs; WP-9C's
+    Route B README section is not the product demo GIF #66 asks for); #78 N16 (AddBookForm's
+    discard note says the add "was discarded" though the earlier listing still exists) and N17
+    (stale present-tense F1 paragraph in the #78 body); the #80 PR-body UBN bullet wording nit.
+    The list is what was known on 2026-11-25, not a guarantee of completeness.
 13. **Duplicated helpers and a dead dependency (verified 2026-11-25).** The ISBN-13 check digit
     exists three times in Python (`load_slice.py`'s check-digit function is byte-identical to
     `build_isbn_map.py`'s), and the Workers AI REST client exists twice. `@cloudflare/containers` is
@@ -1059,8 +1084,11 @@ references to items 1–12 stay stable.)
 
 Paste this block, plus one WP row from §16.3, into each agent's brief. That is the whole brief.
 
-- **Base and branch:** branch from `feat/worker-native-route-b` at its current head; name it
-  `feat/p4-wp-<id>` (for example `feat/p4-wp-8a`). Open the PR against `feat/worker-native-route-b`.
+- **Base and branch:** branch from `docs/p4-status-dispatch` (PR #81: this section plus the
+  container tombstones in `wrangler.jsonc`, without which every Workers Build fails) until #81
+  merges, then from `feat/worker-native-route-b` at its current head; name it `feat/p4-wp-<id>`
+  (for example `feat/p4-wp-8a`). Open the PR against `feat/worker-native-route-b`; its diff shows
+  #81's commits too until #81 merges.
   Merging is the owner's word.
 - **Stay in your files.** Touch only the paths your WP owns. A needed change elsewhere is written up
   in the PR body under "Needs from other WPs", not made.
@@ -1104,7 +1132,10 @@ Paste this block, plus one WP row from §16.3, into each agent's brief. That is 
   - Remove a dependency in the same PR that removes its last importer. `@cloudflare/containers`
     is what happens otherwise.
   - WP-8B's HEIC decoder is the first live case: write the comparison into its PR before adding
-    anything.
+    anything. (As built, #87 added none; the comparison is in its build log.)
+  - **Who edits `package.json`:** H1 owns the removals in wave 1. A WP that must add a dependency
+    edits `package.json` / `package-lock.json` in its own PR, branched after H1 merges (or rebased
+    onto it), and regenerates the lockfile with `npm install` rather than hand-merging it.
 - **No live writes, ever.** No Supabase writes, no dashboard actions, no secrets, no deploys. Scratch
   Postgres (the PR 5–7 gate pattern) and mocks only. Live steps go into L1's runbook for the owner.
 - **No scored Jev call before 8A is merged.** Before that, Jev calls are smoke tests on generated
