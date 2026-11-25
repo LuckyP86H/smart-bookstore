@@ -1,0 +1,258 @@
+{
+ "source": "slice_editions.parquet + slice_works.parquet (OL snapshot fetched 2026-11-11), extracted read-only by WP-8C",
+ "fields_note": "editionId = digits of the OL edition key (JSON has no bigint); editionStatementRaw = OL edition_name, which ref_editions does NOT carry",
+ "groups": [
+  {
+   "name": "light_that_failed",
+   "workKey": "/works/OL20169W",
+   "workTitle": "The  light that failed",
+   "note": "EN work, 7 editions, distinct publishers",
+   "editions": [
+    {
+     "editionId": "11824367",
+     "olKey": "/books/OL11824367M",
+     "editionTitle": "The Light That Failed",
+     "publisher": "1st World Library - Literary Society",
+     "publishYear": 2007,
+     "pageCount": 268,
+     "isbn13": "9781421840093",
+     "language": "eng",
+     "editionStatementRaw": null
+    },
+    {
+     "editionId": "17946804",
+     "olKey": "/books/OL17946804M",
+     "editionTitle": "The  light that failed",
+     "publisher": "United States Book Co.",
+     "publishYear": 1890,
+     "pageCount": 186,
+     "isbn13": null,
+     "language": "eng",
+     "editionStatementRaw": "Authorized ed."
+    },
+    {
+     "editionId": "26343922",
+     "olKey": "/books/OL26343922M",
+     "editionTitle": "The light that failed",
+     "publisher": "Doubleday, Page",
+     "publishYear": 1903,
+     "pageCount": 339,
+     "isbn13": null,
+     "language": "eng",
+     "editionStatementRaw": "Illustrated popular ed."
+    },
+    {
+     "editionId": "41535973",
+     "olKey": "/books/OL41535973M",
+     "editionTitle": "Light That Failed",
+     "publisher": "Independently Published",
+     "publishYear": 2019,
+     "pageCount": null,
+     "isbn13": "9781691585212",
+     "language": "eng",
+     "editionStatementRaw": null
+    },
+    {
+     "editionId": "46998859",
+     "olKey": "/books/OL46998859M",
+     "editionTitle": "The Light That Failed",
+     "publisher": "The F. M. Lupton Publishing Company",
+     "publishYear": null,
+     "pageCount": null,
+     "isbn13": null,
+     "language": null,
+     "editionStatementRaw": null
+    },
+    {
+     "editionId": "47013215",
+     "olKey": "/books/OL47013215M",
+     "editionTitle": "The light that failed",
+     "publisher": "Macmillan",
+     "publishYear": 1940,
+     "pageCount": null,
+     "isbn13": null,
+     "language": null,
+     "editionStatementRaw": null
+    },
+    {
+     "editionId": "55408135",
+     "olKey": "/books/OL55408135M",
+     "editionTitle": "Light That Failed",
+     "publisher": "CreateSpace Independent Publishing Platform",
+     "publishYear": 2017,
+     "pageCount": 364,
+     "isbn13": "9781979835961",
+     "language": "eng",
+     "editionStatementRaw": null
+    }
+   ]
+  },
+  {
+   "name": "hong_lou_meng",
+   "workKey": "/works/OL11675949W",
+   "workTitle": "Hong lou meng",
+   "note": "ZH work (chi), romanised + traditional-script titles, one ISBN",
+   "editions": [
+    {
+     "editionId": "13542057",
+     "olKey": "/books/OL13542057M",
+     "editionTitle": "Hong lou meng",
+     "publisher": "Guang zhi shu ju",
+     "publishYear": 1900,
+     "pageCount": 1976,
+     "isbn13": null,
+     "language": "chi",
+     "editionStatementRaw": "Jing ji ban."
+    },
+    {
+     "editionId": "27720938",
+     "olKey": "/books/OL27720938M",
+     "editionTitle": "Hong lou meng",
+     "publisher": "Ren min wen xue chu ban she",
+     "publishYear": 2000,
+     "pageCount": null,
+     "isbn13": "9787020070534",
+     "language": "chi",
+     "editionStatementRaw": "Zeng ding ban"
+    },
+    {
+     "editionId": "45397659",
+     "olKey": "/books/OL45397659M",
+     "editionTitle": "Hong lou meng",
+     "publisher": "Tianjin Yangliuqing hua dian",
+     "publishYear": 1980,
+     "pageCount": 16,
+     "isbn13": null,
+     "language": "chi",
+     "editionStatementRaw": null
+    },
+    {
+     "editionId": "50181154",
+     "olKey": "/books/OL50181154M",
+     "editionTitle": "紅樓夢",
+     "publisher": "Chen Xiangji shu ju",
+     "publishYear": null,
+     "pageCount": null,
+     "isbn13": null,
+     "language": "chi",
+     "editionStatementRaw": null
+    }
+   ]
+  },
+  {
+   "name": "the_bayonet",
+   "workKey": "/works/OL17320543W",
+   "workTitle": "The Bayonet",
+   "note": "one publisher across all editions; years differ",
+   "editions": [
+    {
+     "editionId": "25898517",
+     "olKey": "/books/OL25898517M",
+     "editionTitle": "The Bayonet",
+     "publisher": "Ledger-Enquirer Co.",
+     "publishYear": 1942,
+     "pageCount": null,
+     "isbn13": null,
+     "language": "eng",
+     "editionStatementRaw": null
+    },
+    {
+     "editionId": "25898569",
+     "olKey": "/books/OL25898569M",
+     "editionTitle": "The Bayonet",
+     "publisher": "Ledger-Enquirer Co.",
+     "publishYear": 1943,
+     "pageCount": null,
+     "isbn13": null,
+     "language": "eng",
+     "editionStatementRaw": null
+    },
+    {
+     "editionId": "25898607",
+     "olKey": "/books/OL25898607M",
+     "editionTitle": "The Bayonet",
+     "publisher": "Ledger-Enquirer Co.",
+     "publishYear": 1946,
+     "pageCount": null,
+     "isbn13": null,
+     "language": "eng",
+     "editionStatementRaw": null
+    },
+    {
+     "editionId": "25917360",
+     "olKey": "/books/OL25917360M",
+     "editionTitle": "The Bayonet",
+     "publisher": "Ledger-Enquirer Co.",
+     "publishYear": 1944,
+     "pageCount": null,
+     "isbn13": null,
+     "language": "eng",
+     "editionStatementRaw": null
+    },
+    {
+     "editionId": "25940432",
+     "olKey": "/books/OL25940432M",
+     "editionTitle": "The Bayonet",
+     "publisher": "Ledger-Enquirer Co.",
+     "publishYear": 1945,
+     "pageCount": null,
+     "isbn13": null,
+     "language": null,
+     "editionStatementRaw": null
+    }
+   ]
+  },
+  {
+   "name": "publications_no_split",
+   "workKey": "/works/OL240252W",
+   "workTitle": "[Publications]",
+   "note": "4 editions identical on every copyright-page field",
+   "editions": [
+    {
+     "editionId": "13998502",
+     "olKey": "/books/OL13998502M",
+     "editionTitle": "[Publications]",
+     "publisher": "Longmans, Green [etc.]",
+     "publishYear": 1838,
+     "pageCount": null,
+     "isbn13": null,
+     "language": "eng",
+     "editionStatementRaw": null
+    },
+    {
+     "editionId": "7103841",
+     "olKey": "/books/OL7103841M",
+     "editionTitle": "[Publications]",
+     "publisher": "Longmans, Green [etc.]",
+     "publishYear": 1838,
+     "pageCount": null,
+     "isbn13": null,
+     "language": null,
+     "editionStatementRaw": null
+    },
+    {
+     "editionId": "7173013",
+     "olKey": "/books/OL7173013M",
+     "editionTitle": "[Publications]",
+     "publisher": "Longmans, Green [etc.]",
+     "publishYear": 1838,
+     "pageCount": null,
+     "isbn13": null,
+     "language": null,
+     "editionStatementRaw": null
+    },
+    {
+     "editionId": "7252679",
+     "olKey": "/books/OL7252679M",
+     "editionTitle": "[Publications]",
+     "publisher": "Longmans, Green [etc.]",
+     "publishYear": 1838,
+     "pageCount": null,
+     "isbn13": null,
+     "language": null,
+     "editionStatementRaw": null
+    }
+   ]
+  }
+ ]
+}
