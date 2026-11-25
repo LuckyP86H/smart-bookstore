@@ -57,12 +57,12 @@
   //
   // Tombstones (2026-11-25): PR 5 dropped the two classes from code but
   // the deployed Worker still owns their Durable Object namespaces, so
-  // every upload since failed with code 10064. "state": "deleted" retires
-  // the namespaces (and the container instances' storage — irreversible;
-  // no rollback past this deploy). Only `wrangler deploy` (the
-  // feat/worker-native-route-b trigger) applies it; `versions upload`
-  // previews keep failing until it has. Remove this block once a deploy
-  // reports the tombstones stale.
+  // every upload after it failed (code 10064/10070). "state": "deleted"
+  // retires the namespaces (and the container instances' storage —
+  // irreversible; no rollback past this deploy). Previews (`versions
+  // upload`) pass with this block present; only the production `wrangler
+  // deploy` (the feat/worker-native-route-b trigger) applies the deletion.
+  // Remove this block once a deploy reports the tombstones stale.
   "exports": {
     "BackendContainer": { "type": "durable-object", "state": "deleted" },
     "AiServiceContainer": { "type": "durable-object", "state": "deleted" }

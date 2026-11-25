@@ -1059,8 +1059,11 @@ references to items 1–12 stay stable.)
 
 Paste this block, plus one WP row from §16.3, into each agent's brief. That is the whole brief.
 
-- **Base and branch:** branch from `feat/worker-native-route-b` at its current head; name it
-  `feat/p4-wp-<id>` (for example `feat/p4-wp-8a`). Open the PR against `feat/worker-native-route-b`.
+- **Base and branch:** branch from `docs/p4-status-dispatch` (PR #81: this section plus the
+  container tombstones in `wrangler.jsonc`, without which every Workers Build fails) until #81
+  merges, then from `feat/worker-native-route-b` at its current head; name it `feat/p4-wp-<id>`
+  (for example `feat/p4-wp-8a`). Open the PR against `feat/worker-native-route-b`; its diff shows
+  #81's commits too until #81 merges.
   Merging is the owner's word.
 - **Stay in your files.** Touch only the paths your WP owns. A needed change elsewhere is written up
   in the PR body under "Needs from other WPs", not made.
