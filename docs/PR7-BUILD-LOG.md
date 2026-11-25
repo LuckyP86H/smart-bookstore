@@ -70,7 +70,7 @@ Expectations were produced by running Python `facets.py` first
 | Slice authors with a wikidata row | 1,296 wikidata rows covering 1,292 distinct slice authors |
 | Harvested alias rows (wikidata source, PR 7-normalised keys) | 7,983 |
 | — by script: en / zh-hans / zh-hant | 4,194 / 2,311 / 1,478 |
-| Cross-script authors (both en and zh forms) | 910 |
+| Cross-script authors (both en and zh forms) | 910 wikidata rows covering 909 distinct authors |
 | Authors with a derived pinyin key | 1,110 rows covering 1,109 distinct authors with pinyin keys |
 | Work-title alias rows | **0** — the OL wikidata dump is authors-only (plan §1; `parse_wikidata.py` keeps P648 author entities only). Cross-language work identity rests on the reference holding both-language editions under one work (§3.7), not on harvested work titles. Recorded as a deviation from the brief's expectation, with the reason |
 
@@ -309,3 +309,47 @@ manifest `out/enzh_alias_harvest.json` is left as-is (generated
 artefacts are not hand-edited; its values are the row counts);
 this log entry is the clarification of record. Docs-only fix —
 no code, tests, or data changed.
+
+## Review fix round 2 (Lily's CHANGES_REQUESTED review of PR #80)
+
+Three items, all addressed:
+
+1. **Deviation 3 corrected (docs).** The deviation previously
+   implied the UBN witness "fires on listing-side data when it
+   exists"; in fact no repo path can produce listing-side UBN
+   data today, so the witness is data-empty on BOTH sides in
+   production. Deviation 3 and the §3.1/§3.2 "What shipped" row
+   now state this plainly (no writer populates
+   `listing_facets.unified_book_number`; the only UBN-bearing
+   input is the offline B-shelf case-file column, evaluation
+   data not serving data), and the writer is recorded there as
+   parked future work. No writer was wired in this round.
+2. **`displayPinyinKey` same-name collision (code + gate).**
+   `name_key` has no unique constraint and same-name authors
+   are common, so the unordered `LIMIT 1` could pick a
+   NULL-pinyin namesake row and silently miss the alias
+   evidence. The query now orders by `pinyin_key NULLS LAST`,
+   and its doc comment no longer claims an indexed lookup (no
+   index exists on `name_key`, `pinyin_key`, or `alias_key` in
+   any migration — sequential scan, fine at Act 1 scale; no new
+   migration). The PR 7 gate's verbatim SQL copy matches, and
+   the gate gains a collision case (two `ref_authors` rows
+   sharing one `name_key`, the NULL-pinyin row inserted first):
+   verified to FAIL against the old query (which returns the
+   NULL row) and PASS with the fix. PR 7 gate is now **11/11**.
+3. **Cross-script distinct count (records).** The harvest's
+   910 is a per-wikidata-row count (the harvest increments per
+   row). Recomputed from the harvest data, deduping on
+   `author_key` (the OL author key): 910 cross-script rows
+   cover **909 distinct authors**. The harvest table row above
+   is worded accordingly. The PR body was corrected the same
+   way for pinyin (1,110 rows covering 1,109 distinct authors),
+   and its stacked-on line now records that #79 is open and
+   APPROVED by Lily, awaiting the owner's merge.
+
+Verification for this round (copied from run logs): npm
+293/293 (25 files) · worker typecheck clean · `test_pathb.py`
+28/28 · `test_benchmarks.py` 8/8 · `test_reembed_books.py`
+9/9 · PR 7 gate 11/11 · PR 5 gate 17/17 · PR 6 gate 19/19 ·
+catalogue selftest 27 PASS / 1 WARN / 0 FAIL (full run; the
+same pre-existing WARN as the baseline).
