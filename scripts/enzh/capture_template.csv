@@ -1,0 +1,4 @@
+case_id,title,subtitle,authors,publish_year,publishers,number_of_pages,languages,isbn13_printed,unified_book_number,edition_statement,printing_line,list_price,true_edition_key,true_work_key,photo_file,photo_condition,notes
+EXAMPLE-001,An Example English Novel,,Jane Example,1990,Example Press,245,eng,978-0-306-40615-7,,First Example Press Edition,10 9 8 7 6 5 4 3 2 1,,/books/OL0000001M,/works/OL0000001W,photos/EXAMPLE-001.jpg,clean,EXAMPLE ROW (synthetic; keys are placeholders) - delete before converting
+EXAMPLE-002,示例小说,上册,张三;李四,1982,示例出版社,606,chi,,10019·3050,第1版,1982年3月第1次印刷,,,/works/OL0000002W,photos/EXAMPLE-002.jpg,sideways,EXAMPLE ROW (synthetic; keys are placeholders) - delete before converting
+EXAMPLE-003,我们村的故事,,李明,1975,本县文化馆,88,chi,,,,1975年6月第1次印刷,0.35,,,,,EXAMPLE ROW (synthetic) - no reference work: true_work_key left empty by decision

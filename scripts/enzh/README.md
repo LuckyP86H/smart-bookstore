@@ -22,32 +22,103 @@ its module docstring for the protocol.
 
 B-shelf (~150 hand-checked books from the owner's own shelf,
 including ISBN-less and pre-1987 Chinese items) is owner-provided
-data (plan §10 item 6). It has NOT been provided, so PR 7 does not
-execute it and fabricates nothing. What a future run needs is one
-step:
+data (plan §10 item 6, §16.2 O6). It has NOT been provided, so
+nothing has been executed and nothing is fabricated: the
+`"b_shelf": "PENDING OWNER DATA"` marker in `out/enzh_results.json`
+stays until real data exists. WP-S1 built everything the run needs:
 
-1. The owner enters the shelf as a store (the §4.4 path) or hands
-   over an equivalent list; it is converted to a case file with
-   the benchmark case columns (`case_id, title, subtitle,
-   author_keys, publish_year, publishers, number_of_pages,
-   languages, true_edition_key, true_work_key, isbn_masked`) plus
-   the optional `unified_book_number` column the PR 7 machinery
-   already reads, and written to
-   `$DATA_DIR/parquet/benchmarks/b_shelf.parquet`.
-   For hand-checked local works (the pre-1987 items that resolve
-   or rest as local works BY DECISION, §9 Step 8), `true_work_key`
-   names the OL work when one exists and is null when the decided
-   answer is "no reference work".
-2. Run `enzh_eval.py` — it detects `b_shelf.parquet` automatically
-   and evaluates it through the same code path as B-enzh (same
-   variants, same intervals), replacing the
-   `PENDING OWNER DATA` marker in `out/enzh_results.json`. One
-   adaptation is owed at that point, recorded here so it is not
-   forgotten: null-true-work cases need the absent-answer
-   treatment (their correct outcome is "no link proposed above
-   threshold", B-open style), which the current per-case top-1 /
-   recall accounting does not special-case.
-3. Report the B-shelf section of the build log from that output.
+1. **Capture** — the owner fills `capture_template.csv` (guide
+   below). The same pass collects B-photo (§7.1, O3): one labour
+   session, the same books in both suites (§16.4 item 5).
+2. **Convert** — `capture_to_cases.py CAPTURE.csv` validates every
+   row and writes `$DATA_DIR/parquet/benchmarks/b_shelf.parquet`
+   (benchmark case schema + `unified_book_number`). Rejected rows go
+   to `$DATA_DIR/out/b_shelf_rejected.jsonl` with every reason; by
+   default nothing is written while any row is rejected
+   (`--allow-rejects` overrides). Summary:
+   `$DATA_DIR/out/b_shelf_capture.json`.
+3. **Run** — `enzh_eval.py` detects `b_shelf.parquet` and reports
+   it under its own `b_shelf` key, never averaged into B-enzh.
+4. Report the B-shelf section of a build log from that output.
 
-Until step 1 happens, every B-shelf number in PR 7's records is
-the marker above, not a measurement.
+**Absent-answer accounting (the adaptation PR 7 recorded as owed —
+now built).** A case whose `true_work_key` is empty has the decided
+answer "no reference work". It is scored the way `pathb.py` scores
+B-open: the correct outcome is that nothing auto-links. Per variant,
+`absent_answer` reports `false_link_rate` (best non-vetoed score ≥
+upper), `proposal_rate` (lower ≤ best < upper) and `declined`, each
+with a Wilson 95% interval, plus `band_share_all_cases`. These cases
+are excluded from the candidate-recall / top-1 / band-share
+denominators, which count present-answer cases only; the suite
+reports `n_cases_present_answer` and `n_cases_absent_answer`. With
+the frozen model's upper threshold NULL the false-link rate is 0 by
+construction and is flagged `vacuous` (pathb's B-open reading);
+`proposal_rate` is then the informative figure. A suite with no
+absent-answer case (B-enzh) produces output identical to the
+pre-WP-S1 code (`test_absent_answer.py`).
+
+**Author keys.** The shelf has no OL author keys, so the converter
+writes `facets.author_name_key` of each printed name, and
+`enzh_eval.register_listing_authors` registers those keys before
+scoring (without it, every pair would read `author_conflict`, a hard
+veto). Author blocking therefore does not fire for shelf cases;
+candidates come from title tokens, trigram neighbours and the ANN
+witness — the same position a merchant listing is in.
+
+### Owner guide — one pass per book
+
+Work through the shelf one book at a time. For each book, with the
+book open at its copyright page （版权页 / imprint page）:
+
+1. **Photograph the copyright page first**, before writing anything,
+   so the photo is not "helped" by what you have typed. Save it as
+   `photos/<case_id>.jpg` next to the CSV (any of `.jpg .jpeg .png
+   .heic .webp`; one photo per row — the row's `photo_file`). Put
+   `photo_condition` = `clean` for a normal flat, well-lit shot.
+   Aim for some deliberately hard shots, as in the owner's 2026-11-10
+   test conditions: `sideways` (rotated 90°/180°), `low_light`, or
+   `other` (glare, curved page, partial — say which in `notes`).
+   No photo? Leave both `photo_file` and `photo_condition` empty.
+2. **Fill the row from the book in your hand, exactly as printed.**
+   - `case_id`: your own unique id, e.g. `S-001`, `S-002` (letters,
+     digits, `_ - .`; never starting with `EXAMPLE`).
+   - `title`, `subtitle`: as on the title page.
+   - `authors`: the creators' names as printed (script and spelling
+     as on the page), separated by `;`. Names only: leave out role
+     words such as 著 / 编 / 译 / "edited by". List translators only
+     when no author is printed.
+   - `publish_year`: the year of THIS edition/printing on the page.
+   - `publishers`: as printed, `;`-separated.
+   - `number_of_pages`: the last numbered page.
+   - `languages`: three-letter codes, `;`-separated: `eng`, `chi`
+     (Open Library's code for Chinese), etc.
+   - `isbn13_printed`: copy as printed, hyphens and all; ISBN-10 is
+     fine. Empty if the book has none. The converter checks the check
+     digit — a rejected ISBN almost always means a typo, so look
+     again.
+   - `unified_book_number`: the 统一书号 as printed (e.g.
+     `10019·3050`), empty if none.
+   - `edition_statement`: e.g. `第2版`, `Revised edition`; empty if
+     none is printed.
+   - `printing_line`: e.g. `10 9 8 7 6 5 4 3 2 1` or
+     `2001年5月第3次印刷`.
+   - `list_price`: optional, as printed.
+3. **Decide the answer.** Look the book up on openlibrary.org.
+   `true_work_key` = the OL work (`OL…W`, or paste the URL); add
+   `true_edition_key` (`OL…M`) only if you can tell which OL edition
+   is this exact one. If you decide there is **no reference work**
+   (e.g. a pre-1987 local item), leave BOTH keys empty and say why in
+   `notes` — that row is then an absent-answer case, which is a
+   valued test, not a gap.
+4. Delete the three `EXAMPLE-` rows before converting (the converter
+   rejects them in any case). Save as UTF-8 CSV (Excel's "CSV UTF-8"
+   is fine).
+
+The column contract is fixed (WP-8A's B-photo scorer reads this CSV
+directly): `case_id, title, subtitle, authors, publish_year,
+publishers, number_of_pages, languages, isbn13_printed,
+unified_book_number, edition_statement, printing_line, list_price,
+true_edition_key, true_work_key, photo_file, photo_condition, notes`.
+
+Tests: `python -m pytest scripts/enzh` (data-free; every row in them
+is a synthetic fixture).
