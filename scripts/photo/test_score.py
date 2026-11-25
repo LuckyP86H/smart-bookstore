@@ -26,7 +26,7 @@ from score import (  # noqa: E402
 def make_row(case_id, **kw):
     row = {c: "" for c in score.REQUIRED_COLUMNS}
     row.update(case_id=case_id, title="T", languages="eng", photo_file=f"{case_id}.jpg",
-               photo_condition="clean")
+               photo_condition="clean", captured_at="2026-12-01")
     row.update(kw)
     return row
 
@@ -154,7 +154,7 @@ def test_truth_loading_and_strata(tmp_path):
     ]
     p = tmp_path / "cap.csv"
     write_csv(p, rows)
-    cases = score.load_truth(p)
+    cases = score.load_truth(p)[0]
     assert cases["en1"].strata == {"all", "en"}
     assert cases["zh1"].strata == {"all", "zh", "adverse", "no_isbn", "no_isbn_ubn"}
     assert cases["zh2"].strata == {"all", "zh", "adverse", "no_isbn", "no_isbn_no_ubn"}
@@ -173,7 +173,7 @@ def test_truth_missing_column(tmp_path):
 def test_first_attempt_only(tmp_path):
     p = tmp_path / "cap.csv"
     write_csv(p, [make_row("c1", isbn13_printed="9787020002207")])
-    cases = score.load_truth(p)
+    cases = score.load_truth(p)[0]
     answers = [
         ans("jev", "a", "c1", "isbn13", "9787020002208", attempt=1),  # wrong
         ans("jev", "a", "c1", "isbn13", "9787020002207", attempt=2),  # right, re-ask
@@ -209,7 +209,7 @@ def test_per_stratum_math(tmp_path):
     rows.append(make_row("nophoto", photo_file="", publishers="X"))
     p = tmp_path / "cap.csv"
     write_csv(p, rows)
-    res = score.score(score.load_truth(p), answers)
+    res = score.score(score.load_truth(p)[0], answers)
     st = res["cells"]["jev"]["a"]["publisher"]
     assert (st["all"]["k"], st["all"]["n"]) == (5, 10)
     assert (st["en"]["k"], st["en"]["n"]) == (4, 6)
@@ -326,7 +326,7 @@ def test_self_grade_summary(tmp_path):
     answers = [ans("jev", "a", "c1", "isbn13", "9787020002207"),
                ans("jev", "a", "c2", "isbn13", "9780306406158"),       # caught
                ans("jev", "a", "unlabelled", "isbn13", "9787020002207")]
-    sg = score.score(score.load_truth(p), answers)["isbn_self_grade"]["jev"]["a"]
+    sg = score.score(score.load_truth(p)[0], answers)["isbn_self_grade"]["jev"]["a"]
     assert sg["read"] == 3 and sg["valid"] == 2 and sg["invalid"] == 1
     assert sg["labelled"] == 2 and sg["valid_correct"] == 1 and sg["invalid_caught"] == 1
 
@@ -365,3 +365,106 @@ def test_cli_end_to_end(tmp_path, capsys):
     assert res["cells"]["jev"]["a"]["publisher"]["all"]["k"] == 1
     assert res["decisions"]["a"]["verdict"] == "replace"  # no fallback rows
     assert "DECISION flow a" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# Amendment 1: Box truth from the capture, captured_at proof, re-shoots
+# ---------------------------------------------------------------------------
+
+
+def test_box_targets_from_capture(tmp_path):
+    p = tmp_path / "cap.csv"
+    write_csv(p, [
+        make_row("c1", isbn13_printed="9787020002207", printing_line="10 9 8 7 6",
+                 box_isbn13="0.10 0.80 0.60 0.84", box_printing_line="0.1,0.9,0.5,0.93"),
+        make_row("c2", isbn13_printed="9787020002207", box_isbn13="0.6 0.8 0.1 0.84"),  # x0 > x1
+        make_row("c3", photo_file="", isbn13_printed="9787020002207",
+                 box_isbn13="0.1 0.8 0.6 0.84"),  # not photographed
+    ])
+    cases, _ = score.load_truth(p)
+    targets = score.load_box_targets(cases)
+    assert targets == [
+        ("c1", "box_isbn13", "isbn13", [0.10, 0.80, 0.60, 0.84]),
+        ("c1", "box_printing_line", "printing_line", [0.1, 0.9, 0.5, 0.93]),
+    ]
+    assert "box_isbn13" in cases["c2"].capture_errors
+    assert score.REQUIRED_COLUMNS == score.COLUMNS  # one contract, imported from WP-S1
+
+
+def test_score_box_outcomes():
+    truth = [0.0, 0.0, 0.5, 0.1]
+    assert score.score_box(truth, "0 0 0.5 0.1") == "exact"
+    assert score.score_box(truth, [0.05, 0.0, 0.55, 0.1]) == "exact"     # IoU 0.82
+    assert score.score_box(truth, [0.25, 0.0, 0.75, 0.1]) == "partial"   # IoU 1/3
+    assert score.score_box(truth, [0.0, 0.5, 0.5, 0.6]) == "wrong"       # next line down
+    assert score.score_box(truth, "garbage") == "wrong"
+    assert score.score_box(truth, None) == "miss"
+    assert score.score_box(truth) == "no_answer"
+
+
+def _box_fixture(n_targets, n_hits, tmp_path):
+    rows, answers = [], []
+    for i in range(n_targets):
+        rows.append(make_row(f"b{i}", isbn13_printed="9787020002207",
+                             box_isbn13="0.10 0.80 0.60 0.84"))
+        answers.append(ans("jev", "a", f"b{i}", "box_isbn13",
+                           "0.10 0.80 0.60 0.84" if i < n_hits else "0.10 0.40 0.60 0.44"))
+    p = tmp_path / "cap.csv"
+    write_csv(p, rows)
+    return score.load_truth(p)[0], answers
+
+
+def test_box_admission_both_ways(tmp_path):
+    cases, answers = _box_fixture(60, 58, tmp_path)   # 58/60: Wilson lo 0.887
+    b = score.score(cases, answers)["box"]["jev"]["a"]
+    assert b["admitted"] and b["cells"]["box_isbn13"]["k"] == 58
+    cases, answers = _box_fixture(60, 54, tmp_path)   # 54/60: Wilson lo 0.7985
+    assert not score.score(cases, answers)["box"]["jev"]["a"]["admitted"]
+    cases, answers = _box_fixture(40, 40, tmp_path)   # perfect, but n < 60
+    assert not score.score(cases, answers)["box"]["jev"]["a"]["admitted"]
+
+
+def test_captured_at_proof(tmp_path):
+    p = tmp_path / "cap.csv"
+    write_csv(p, [
+        make_row("ok", captured_at="2026-11-26"),
+        make_row("late", captured_at="2027-01-03T10:00:00Z"),
+        make_row("early", captured_at="2026-11-25"),   # same day as the pre-registration
+        make_row("undated", captured_at=""),
+        make_row("baddate", captured_at="last week"),
+        make_row("shelfonly", photo_file="", captured_at=""),
+    ])
+    cases, proof = score.load_truth(p)
+    assert {c for c, v in cases.items() if v.photographed} == {"ok", "late"}
+    assert set(proof["excluded"]) == {"early", "undated", "baddate"}
+    assert (proof["earliest"], proof["latest"]) == ("2026-11-26", "2027-01-03")
+    assert proof["not_before"] == score.NOT_BEFORE
+    cases, proof = score.load_truth(p, not_before="2026-11-20")
+    assert "early" not in proof["excluded"]
+    cases, proof = score.load_truth(p, not_before=None)
+    assert proof is None and cases["undated"].photographed
+
+
+def test_reshoot_rows(tmp_path):
+    p = tmp_path / "cap.csv"
+    write_csv(p, [make_row("S-007", publishers="中华书局"),
+                  make_row("S-007-R1", publishers="中华书局", photo_condition="sideways"),
+                  make_row("S-008", publishers="中华书局")])
+    cases, _ = score.load_truth(p)
+    assert cases["S-007-R1"].base_case_id == "S-007"
+    assert "adverse" in cases["S-007-R1"].strata
+    answers = [ans("jev", "a", c, "publisher", "中華書局") for c in cases]
+    res = score.score(cases, answers)
+    assert res["inputs"]["distinct_books_photographed"] == 2
+    assert res["inputs"]["reshoot_rows_photographed"] == 1
+    assert res["cells"]["jev"]["a"]["publisher"]["all"]["n"] == 3  # a re-shoot is its own case
+
+
+def test_cli_not_before(tmp_path, capsys):
+    cap, ansf = tmp_path / "cap.csv", tmp_path / "a.jsonl"
+    write_csv(cap, [make_row("c1", captured_at="2026-12-01", publishers="X")])
+    write_jsonl(ansf, [ans("jev", "a", "c1", "publisher", "X")])
+    score.main(["score", "--truth", str(cap), "--answers", str(ansf),
+                "--not-before", "2027-01-01"])
+    out = capsys.readouterr().out
+    assert "0 photos dated >= 2027-01-01" in out and "1 excluded" in out

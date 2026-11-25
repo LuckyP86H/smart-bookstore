@@ -111,7 +111,7 @@ That is what B-photo itself measures.
 
 | Suite | Result |
 |---|---|
-| `python -m pytest scripts/photo/test_score.py -q` | **47 passed** |
+| `python -m pytest scripts/photo/test_score.py -q` | **47 passed** at `a37683d`; **53 passed** after A1 (with S1's `capture_to_cases.py` @ `a6acf7c` on `PYTHONPATH`) |
 | `python scripts/catalogue/test_benchmarks.py` (imports undisturbed; baseline 8/8) | **8/8 unit tests passed** |
 | `score.py selfgrade-check` (above) | 117,000 / 117,000 rejected |
 
@@ -126,19 +126,11 @@ Not run, with the reason:
 
 ## Needs from other WPs
 
-- **WP-S1 (capture contract):**
-  (a) Confirm that an empty `true_edition_key` means a *decided* "no
-  reference edition", the same as `true_work_key`. The scorer assumes
-  it does.
-  (b) One `photo_condition` per row means an adverse re-shoot of the
-  same book needs its own row and `case_id`. Say so in the template
-  notes, or add a re-shoot convention.
-  (c) The proof that this pre-registration came first needs each
-  photo's capture date. The contract has no date column, and WP-8B
-  strips EXIF. A `captured_at` column, or committing photo hashes with
-  dates, would close that.
-  (d) Box truth is not in the contract. If the owner wants Box scored,
-  S1 must define box annotations. Until then Box is unadmitted (PR-5).
+- **WP-S1 (capture contract):** all four original items (a)–(d) were
+  closed by S1 commit `a6acf7c` (PR #83). See "Follow-up: amendment
+  A1" below. What remains: **PR #84 now imports
+  `scripts/enzh/capture_to_cases.py`, so #83 must merge before #84**
+  (or #84 is stacked on it).
 - **WP-8D (runner):** write answers in the JSONL shape above, with
   explicit `null` for "not printed". Keep `attempt` truthful (a retry
   after a transport error is attempt 2). Write the three PR-9
@@ -155,6 +147,43 @@ Not run, with the reason:
   wording: the 1,000-ISBN check ran on the slice parquet, not
   `isbn_index` (deviation 1).
 
+## Follow-up: amendment A1 (Box truth, date proof, re-shoots)
+
+Trigger: WP-S1 commit `a6acf7c` (PR #83) extended the capture
+contract. It added `captured_at` (required with a photo, plus a
+`--not-before` check), four optional `box_*` columns (`x0 y0 x1 y1`
+fractions of the upright image), re-shoot rows `<base>-R<n>`, and
+confirmed that an empty `true_edition_key` means a decided "no
+reference edition". This is one local commit on `feat/p4-wp-8a`
+(PR #84), not pushed.
+
+| Request | Shipped |
+|---|---|
+| (1) Reader turning `box_*` into Box targets | `score.load_box_targets(cases)` → `(case_id, box column, scored field, [x0, y0, x1, y1])`, photographed and date-proven rows only. A bad box is a capture error. `score_box` scores an answer, and `score_boxes` adds per-column and pooled cells plus the PR-5 admission verdict (`result["box"]`) |
+| (2) Pre-registration amended | §1 (23-column contract imported, re-shoots, `true_edition_key` confirmed), §6 PR-5 (Box truth source, answer shape, pooled admission), §7 (adverse via re-shoots), new §12 PR-10, and §13 amendment **A1** dated 2026-11-25 with a was/now/reason table. It states that no photo exists yet. No _(proposed)_ number changed |
+| (3) `captured_at` as the order proof | PR-10: a photographed row counts only with `captured_at` ≥ **2026-11-26**, the first full day after `f37a8ff`. Same-day photos are excluded because a date-only value cannot prove they came after 02:30. A failing row is demoted to unphotographed and listed in `date_proof`. CLI `--not-before`, default 2026-11-26. `load_truth` now returns `(cases, date_proof)` |
+| (4) Tests, README, build log | 6 new tests (53 total). README documents Box answer rows, `--not-before` and the dependency on #83 |
+
+**Reuse:** `COLUMNS`, `BOX_FIELDS`, `RESHOOT_RE`, `parse_box` and
+`parse_captured_at` are imported from WP-S1's
+`scripts/enzh/capture_to_cases.py`, not re-implemented. The scorer's
+`REQUIRED_COLUMNS` *is* S1's `COLUMNS`, so the contract has exactly
+one definition. Cost: the capture contract now has one definition
+instead of two, and #84 cannot run until #83 merges.
+
+**Verification:** `capture_to_cases.py` is not on this branch. The
+tests ran with S1's file at `a6acf7c` exported to a scratch directory
+on `PYTHONPATH`, which stands in for #83 being merged. Nothing outside
+the owned paths changed. As an integration check, S1's own
+`capture_template.csv` at `a6acf7c` loads cleanly through `load_truth`:
+- 3 photographed rows, 1 B-shelf-only row;
+- `EXAMPLE-002-R1` maps to base `EXAMPLE-002` and lands in `adverse`;
+- 5 Box targets;
+- `date_proof` shows 3 photos dated 2026-12-01 and 0 excluded.
+
+Without #83, importing `score.py` fails with a `ModuleNotFoundError`.
+This was not run; it is a consequence of the import.
+
 ## Owner decisions (before WP-8D runs; changes only before photos exist)
 
 1. Nod to or amend each _(proposed)_ number: margin 0.10, stratum
@@ -166,3 +195,8 @@ Not run, with the reason:
    The alternative is "matches any one", which is more lenient.
 4. Whether the no-ISBN minimum should rise from 30 to 40. At 30, the
    intervals for 0.8 and 0.5 still overlap slightly.
+5. (A1) Box admission is pooled across the four box columns. Should it
+   instead be decided per column, which needs ≥ 60 boxes of each kind?
+6. (A1) The `captured_at` cutoff is 2026-11-26, which excludes
+   same-day photos. Does the owner accept a date-only attested value as
+   the proof, or also want photo hashes committed at capture?

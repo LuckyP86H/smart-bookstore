@@ -8,9 +8,14 @@ pre-registration violation.
 
 Inputs
 ------
-* Truth: the shared capture CSV owned by WP-S1 (one row per physical
-  book; this module reads its columns and defines no other format).
-  Only rows with a non-empty ``photo_file`` are B-photo cases.
+* Truth: the shared capture CSV owned by WP-S1. Its column list,
+  ``box_*`` parsing, ``captured_at`` parsing and re-shoot pattern are
+  imported from ``scripts/enzh/capture_to_cases.py``, so this module
+  defines no other format. Only rows with a non-empty ``photo_file``
+  and a ``captured_at`` passing PR-10 are B-photo cases. Re-shoot rows
+  ``<base>-R<n>`` are their own cases. The ``box_*`` columns are the
+  Box targets (PR-5, amendment A1); a Box answer row uses the column
+  name as its ``field``.
 * Answers: JSONL, one object per line::
 
       {"system": "jev", "flow": "a", "case_id": "c001",
@@ -25,7 +30,8 @@ Reuse (plan §16.5): ISBN canonicalisation / check digit is
 ``build_isbn_map.canonicalise``; Wilson intervals are
 ``enzh_eval.wilson``; text normalisation (NFKC + OpenCC t2s +
 casefold), edition keys, UBN canonical form and language tags come
-from ``facets``. Importing ``enzh_eval`` pulls numpy, pyarrow,
+from ``facets``; the capture contract from WP-S1's ``capture_to_cases``.
+Importing ``enzh_eval`` pulls numpy, pyarrow,
 opencc, pypinyin and ``pathb`` (about 0.3 s cold); that cost is
 accepted rather than copying a 9-line function. The only new parser
 here is the printing-line key: nothing in the repo parses one.
@@ -33,7 +39,8 @@ here is the printing-line key: nothing in the repo parses one.
 Usage::
 
     python score.py score --truth capture.csv --answers answers.jsonl \
-        [--out results.json] [--candidate jev] [--fallback workers_ai_vision]
+        [--out results.json] [--candidate jev] [--fallback workers_ai_vision] \
+        [--not-before 2026-11-26]
     python score.py selfgrade-check --parquet slice_editions.parquet [--n 1000]
     python score.py n-table
 """
@@ -50,13 +57,18 @@ import sys
 import unicodedata
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
+from datetime import date
 from pathlib import Path
 
-_CATALOGUE = Path(__file__).resolve().parent.parent / "catalogue"
-sys.path.insert(0, str(_CATALOGUE))
+_SCRIPTS = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_SCRIPTS / "catalogue"))
+sys.path.insert(0, str(_SCRIPTS / "enzh"))
 
 import facets  # noqa: E402
 from build_isbn_map import canonicalise  # noqa: E402
+from capture_to_cases import (  # noqa: E402  (WP-S1: the capture contract)
+    BOX_FIELDS, COLUMNS, RESHOOT_RE, parse_box, parse_captured_at,
+)
 from enzh_eval import wilson  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -68,6 +80,16 @@ SCORED_FIELDS = (
     "unified_book_number", "edition_key", "work_key",
 )
 MEASURE_FIELDS = ("candidates_raw", "candidates_sent", "subrequests")
+
+# PR-5 Box targets: capture box column -> the scored field whose printed
+# line it boxes. A Box answer row uses the capture column name as its
+# ``field`` (e.g. "box_isbn13").
+_CAPTURE_TO_FIELD = {"isbn13_printed": "isbn13",
+                     "unified_book_number": "unified_book_number",
+                     "edition_statement": "edition_statement",
+                     "printing_line": "printing_line"}
+BOX_TARGETS = {col: _CAPTURE_TO_FIELD[src] for col, src in BOX_FIELDS.items()}
+BOX_ANSWER_FIELDS = tuple(BOX_TARGETS)
 
 # PR-2: the only spellings that mean "not printed / no answer value".
 ABSENT_TOKENS = frozenset({"", "none", "null", "n/a", "absent", "无"})
@@ -83,6 +105,12 @@ ADVERSE_CONDITIONS = frozenset({"sideways", "low_light"})
 # PR-5 Locate/Box.
 IOU_HIT = 0.5
 IOU_PARTIAL = 0.3
+BOX_ADMIT_LOWER = 0.80
+BOX_ADMIT_MIN_N = 60
+
+# PR-10 (amendment 1): a photo counts only if dated strictly after the
+# day the pre-registration was committed (f37a8ff, 2026-11-25).
+NOT_BEFORE = "2026-11-26"
 
 # PR-9 §7.3 call budget.
 SUBREQUEST_LIMIT = 50
@@ -91,12 +119,7 @@ SUBREQUEST_HEADROOM = 10
 # PR-8 flow universes: which photographed cases each flow is scored on.
 FLOW_UNIVERSE = {"a": "photographed", "b": "answered", "c": "zh"}
 
-REQUIRED_COLUMNS = (
-    "case_id", "title", "subtitle", "authors", "publish_year", "publishers",
-    "number_of_pages", "languages", "isbn13_printed", "unified_book_number",
-    "edition_statement", "printing_line", "list_price", "true_edition_key",
-    "true_work_key", "photo_file", "photo_condition", "notes",
-)
+REQUIRED_COLUMNS = COLUMNS  # WP-S1's contract, imported; never redefined here
 
 
 @dataclass(frozen=True)
@@ -190,6 +213,8 @@ def key_tail(value) -> str:
     return str(value).strip().rstrip("/").rsplit("/", 1)[-1].casefold()
 
 
+_NO_ROW = object()
+
 # ---------------------------------------------------------------------------
 # Per-field comparison (PR-1, PR-3)
 # ---------------------------------------------------------------------------
@@ -260,9 +285,6 @@ _COMPARE = {
     "unified_book_number": _cmp_ubn, "edition_key": _cmp_key, "work_key": _cmp_key,
 }
 
-_NO_ROW = object()
-
-
 def score_field(field_name: str, truth, answer=_NO_ROW) -> str:
     """Outcome for one (case, field). ``truth`` is None when the field
     is not printed / decided absent; ``answer`` defaults to "no row"."""
@@ -303,6 +325,27 @@ def iou(box_a, box_b) -> float:
     return inter / union if union > 0 else 0.0
 
 
+def parse_box_answer(value):
+    """A Box answer: a 4-number list or an 'x0 y0 x1 y1' string, in the
+    capture columns' frame (fractions of the upright image). None when
+    it cannot be read as a box (WP-S1's ``parse_box`` rules)."""
+    if isinstance(value, (list, tuple)):
+        value = " ".join(str(v) for v in value)
+    box, _why = parse_box(str(value))
+    return box
+
+
+def score_box(truth_box, answer=_NO_ROW) -> str:
+    """Outcome for one Box target. Truth is always present: a target
+    exists only where the capture row carries a box."""
+    if answer is _NO_ROW:
+        return "no_answer"
+    if is_absent(answer):
+        return "miss"
+    box = parse_box_answer(answer)
+    return "wrong" if box is None else box_outcome(box, truth_box)
+
+
 def box_outcome(box_answer, box_truth) -> str:
     v = iou(box_answer, box_truth)
     if v >= IOU_HIT:
@@ -323,6 +366,17 @@ class Case:
     strata: frozenset
     truth: dict          # field -> canonical truth string, or None (absent)
     capture_errors: dict  # field -> reason (field excluded from n)
+    boxes: dict = field(default_factory=dict)  # box column -> [x0, y0, x1, y1]
+    captured_at: object = None                  # datetime.date or None
+    base_case_id: str = ""                      # re-shoot rows: the book's case_id
+
+
+def load_box_targets(cases: dict) -> list:
+    """Box targets from the capture's box_* columns, photographed cases
+    only: [(case_id, box column, scored field, [x0, y0, x1, y1])]."""
+    return [(c.case_id, col, BOX_TARGETS[col], box)
+            for c in cases.values() if c.photographed
+            for col, box in sorted(c.boxes.items())]
 
 
 def _split(value: str) -> list:
@@ -367,6 +421,24 @@ def case_from_row(row: dict) -> Case:
         errors["unified_book_number"] = f"unified_book_number not UBN-shaped: {ubn!r}"
     truth["unified_book_number"] = ubn or None
 
+    boxes = {}
+    for col in BOX_TARGETS:
+        braw = (row.get(col) or "").strip()
+        if braw:
+            box, why = parse_box(braw)
+            if box is None:
+                errors[col] = f"{col} invalid: {why}"
+            else:
+                boxes[col] = box
+
+    craw = (row.get("captured_at") or "").strip()
+    captured = parse_captured_at(craw) if craw else None
+    if craw and captured is None:
+        errors["captured_at"] = f"captured_at not an ISO date: {craw!r}"
+
+    cid = row["case_id"].strip()
+    reshoot = RESHOOT_RE.match(cid)
+
     langs = facets.language_tags(_split(row.get("languages", "")))
     strata = {"all"}
     if "zho" in langs:
@@ -381,12 +453,42 @@ def case_from_row(row: dict) -> Case:
         strata.add("no_isbn")
         strata.add("no_isbn_ubn" if ubn else "no_isbn_no_ubn")
 
-    return Case(case_id=row["case_id"].strip(),
+    return Case(case_id=cid,
                 photographed=bool((row.get("photo_file") or "").strip()),
-                strata=frozenset(strata), truth=truth, capture_errors=errors)
+                strata=frozenset(strata), truth=truth, capture_errors=errors,
+                boxes=boxes, captured_at=captured,
+                base_case_id=reshoot.group("base") if reshoot else cid)
 
 
-def load_truth(path) -> dict:
+def apply_date_proof(cases: dict, not_before=NOT_BEFORE) -> dict:
+    """PR-10: a photographed case with no readable captured_at, or one
+    dated before ``not_before``, cannot be shown to postdate the
+    pre-registration. It is demoted to unphotographed (never scored)
+    and listed. Returns the proof summary."""
+    nb = not_before if isinstance(not_before, date) else date.fromisoformat(str(not_before))
+    excluded, dates = {}, []
+    for c in cases.values():
+        if not c.photographed:
+            continue
+        if c.captured_at is None:
+            excluded[c.case_id] = "no readable captured_at"
+        elif c.captured_at < nb:
+            excluded[c.case_id] = f"captured_at {c.captured_at.isoformat()} < {nb.isoformat()}"
+        else:
+            dates.append(c.captured_at)
+            continue
+        c.photographed = False
+    return {"not_before": nb.isoformat(), "photos_dated_ok": len(dates),
+            "earliest": min(dates).isoformat() if dates else None,
+            "latest": max(dates).isoformat() if dates else None,
+            "excluded": excluded}
+
+
+def load_truth(path, not_before=NOT_BEFORE) -> tuple:
+    """Read the capture CSV -> (cases, date_proof). With ``not_before``
+    set (the default) PR-10 is applied: undated or early photos are
+    demoted to unphotographed and listed in ``date_proof``.
+    ``not_before=None`` skips it (tests of other rules only)."""
     with open(path, newline="", encoding="utf-8-sig") as fh:
         reader = csv.DictReader(fh)
         missing = [c for c in REQUIRED_COLUMNS if c not in (reader.fieldnames or [])]
@@ -400,7 +502,8 @@ def load_truth(path) -> dict:
             if case.case_id in cases:
                 raise ValueError(f"duplicate case_id {case.case_id!r}")
             cases[case.case_id] = case
-    return cases
+    proof = apply_date_proof(cases, not_before) if not_before is not None else None
+    return cases, proof
 
 
 def load_answers(path) -> list:
@@ -452,7 +555,8 @@ def flow_universe(flow: str, cases: dict, first: dict) -> list:
     return [c for c in photographed if c.case_id in answered]
 
 
-def score(cases: dict, answers: list, params: DecisionParams | None = None) -> dict:
+def score(cases: dict, answers: list, params: DecisionParams | None = None,
+          date_proof: dict | None = None) -> dict:
     params = params or DecisionParams()
     first: dict = {}
     attempts = defaultdict(lambda: defaultdict(lambda: {"first": 0, "reasks": 0}))
@@ -460,7 +564,7 @@ def score(cases: dict, answers: list, params: DecisionParams | None = None) -> d
     ignored_fields = defaultdict(int)
     for row in answers:
         s, f, cid, fld = str(row["system"]), str(row["flow"]), str(row["case_id"]), str(row["field"])
-        if fld not in SCORED_FIELDS and fld not in MEASURE_FIELDS:
+        if fld not in SCORED_FIELDS + MEASURE_FIELDS + BOX_ANSWER_FIELDS:
             ignored_fields[fld] += 1
             continue
         if row["attempt"] > 1:
@@ -514,6 +618,10 @@ def score(cases: dict, answers: list, params: DecisionParams | None = None) -> d
             "cases_total": len(cases),
             "cases_photographed": sum(c.photographed for c in cases.values()),
             "cases_unphotographed": sum(not c.photographed for c in cases.values()),
+            "distinct_books_photographed": len({c.base_case_id for c in cases.values()
+                                                if c.photographed}),
+            "reshoot_rows_photographed": sum(c.photographed and c.base_case_id != c.case_id
+                                             for c in cases.values()),
             "capture_errors": {cid: c.capture_errors for cid, c in cases.items()
                                if c.capture_errors},
             "ignored_fields": dict(ignored_fields),
@@ -522,11 +630,38 @@ def score(cases: dict, answers: list, params: DecisionParams | None = None) -> d
         "unknown_case_ids": {s: dict(v) for s, v in unknown.items()},
         "cells": cells,
         "paired_primary": paired,
+        "date_proof": date_proof,
+        "box": score_boxes(cases, first),
         "isbn_self_grade": summarise_self_grade(cases, first),
         "candidate_counts": summarise_candidate_counts(first),
         "decisions": {f: decide(f, cells, params) for f in flows},
         "params": asdict(params),
     }
+
+
+def score_boxes(cases: dict, first: dict) -> dict:
+    """PR-5: per system/flow, Box outcomes over every Box target (per box
+    column and pooled) and the admission verdict: pooled Wilson lower
+    bound >= BOX_ADMIT_LOWER on >= BOX_ADMIT_MIN_N targets."""
+    targets = load_box_targets(cases)
+    pairs = sorted({(s, f) for (s, f, _cid, fld) in first if fld in BOX_ANSWER_FIELDS})
+    out: dict = {}
+    for s, f in pairs:
+        per_col = defaultdict(list)
+        for cid, col, _fld, box in targets:
+            oc = score_box(box, first.get((s, f, cid, col), _NO_ROW))
+            per_col[col].append(oc)
+            per_col["pooled"].append(oc)
+        cells = {col: _cell(v) for col, v in per_col.items()}
+        pooled = cells.get("pooled", _cell([]))
+        lo = pooled["wilson95"][0]
+        admitted = (pooled["n"] >= BOX_ADMIT_MIN_N and lo is not None
+                    and lo >= BOX_ADMIT_LOWER)
+        out.setdefault(s, {})[f] = {
+            "cells": cells, "admitted": admitted,
+            "admission": {"n": pooled["n"], "min_n": BOX_ADMIT_MIN_N,
+                          "wilson_lo": lo, "min_lo": BOX_ADMIT_LOWER}}
+    return out
 
 
 def summarise_self_grade(cases: dict, first: dict) -> dict:
@@ -633,6 +768,10 @@ def render(result: dict) -> str:
     inp = result["inputs"]
     lines.append(f"cases: {inp['cases_total']} total, {inp['cases_photographed']} photographed, "
                  f"{len(inp['capture_errors'])} with capture errors")
+    dp = result.get("date_proof")
+    if dp:
+        lines.append(f"date proof: {dp['photos_dated_ok']} photos dated >= {dp['not_before']} "
+                     f"({dp['earliest']}..{dp['latest']}); {len(dp['excluded'])} excluded")
     for s, flows in sorted(result["attempts"].items()):
         for f, a in sorted(flows.items()):
             lines.append(f"attempts {s}/{f}: first={a['first']} reasks={a['reasks']} (reasks not scored)")
@@ -647,6 +786,11 @@ def render(result: dict) -> str:
                         lo, hi = cl["wilson95"]
                         parts.append(f"{col} {cl['k']}/{cl['n']} [{lo:.2f},{hi:.2f}]")
                 lines.append(f"{s:>18} flow {f} {fld:<20} " + "  ".join(parts))
+    for s, flows in sorted(result.get("box", {}).items()):
+        for f, b in sorted(flows.items()):
+            a = b["admission"]
+            lines.append(f"BOX {s}/{f}: pooled n={a['n']} wilson_lo={a['wilson_lo']} -> "
+                         + ("admitted" if b["admitted"] else "not admitted"))
     for f, d in sorted(result["decisions"].items()):
         lines.append(f"DECISION flow {f} ({d['field']}): {d['verdict']} -> ships {d['ships']}"
                      + (f"  failed: {', '.join(d['reasons'])}" if d["reasons"] else ""))
@@ -708,6 +852,9 @@ def main(argv=None) -> int:
     sc.add_argument("--out")
     sc.add_argument("--candidate", default="jev")
     sc.add_argument("--fallback", default="workers_ai_vision")
+    sc.add_argument("--not-before", default=NOT_BEFORE,
+                    help="PR-10 earliest allowed captured_at (default: the day "
+                         "after the pre-registration commit)")
     sg = sub.add_parser("selfgrade-check")
     sg.add_argument("--parquet", required=True)
     sg.add_argument("--n", type=int, default=1000)
@@ -717,7 +864,8 @@ def main(argv=None) -> int:
 
     if args.cmd == "score":
         params = DecisionParams(candidate_system=args.candidate, fallback_system=args.fallback)
-        result = score(load_truth(args.truth), load_answers(args.answers), params)
+        cases, proof = load_truth(args.truth, not_before=args.not_before)
+        result = score(cases, load_answers(args.answers), params, date_proof=proof)
         if args.out:
             Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2),
                                       encoding="utf-8")

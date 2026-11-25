@@ -3,28 +3,41 @@
 Plan: `docs/P4-BOOKS-FINAL-PLAN.md` §7.1 (gold set and scoring defined
 before anything runs), §7.3 (call budget), §7.4 (keep/replace rule),
 §3.4 (small suites report with intervals). Written 2026-11-25, **before
-any B-photo photograph exists**. The git commit that adds this file is
-the timestamp that proves it. The scorer that implements it is
+any B-photo photograph exists**. The git commit that adds this file
+(`f37a8ff`, 2026-11-25) is the timestamp for the rules. Each photo's
+`captured_at` date is the timestamp for the photos (PR-10, amendment
+A1). The scorer that implements it is
 `scripts/photo/score.py`. Each rule below carries a `PR-n` tag, and the
 matching constant in the scorer carries the same tag.
 
 **Every number marked _(proposed)_ needs the owner's nod before WP-8D
-runs.** Silence is not consent (§12).
+runs.** Silence is not consent (plan §12).
 
 ## 0. What is fixed and what may still change
 
 | Class | What it covers | Who may change it, and when |
 |---|---|---|
-| **Pre-registered (fixed by this commit)** | PR-1 normalisation and exactness rules; PR-2 absent-value rule; PR-3 the "partial" definition and its exclusion from every decision; PR-4 first attempt only; PR-6 strata definitions; PR-7 the *structure* of the keep/replace rule (margin + interval + stratum guard + minimum n, and the fallback as the default); PR-8 flow universes; PR-9 what the candidate-count measurement records | Nobody, once a photo exists. Before then, only through a dated amendment (§12) |
+| **Pre-registered (fixed by this commit)** | PR-1 normalisation and exactness rules; PR-2 absent-value rule; PR-3 the "partial" definition and its exclusion from every decision; PR-4 first attempt only; PR-6 strata definitions; PR-7 the *structure* of the keep/replace rule (margin + interval + stratum guard + minimum n, and the fallback as the default); PR-8 flow universes; PR-9 what the candidate-count measurement records; PR-5's Box truth source and PR-10's date proof (both added by amendment A1, before any photo) | Nobody, once a photo exists. Before then, only through a dated amendment (§13) |
 | **Amendable before photos are taken** | Every _(proposed)_ number: the margin, the stratum margin, the minimum n values, the IoU thresholds, the Box admission bar, the subrequest headroom, and the primary field per flow | The owner, through a dated amendment committed before the first photo is taken |
 | **After the first photo, before WP-8D** | Nothing changes. The owner may still *nod to* the numbers as written. Any change after this point is reported as a deviation, and RESULTS.md must show the verdict under **both** the old and the new values | — |
 
 ## 1. Inputs
 
-- **Truth:** the shared capture CSV owned by WP-S1. One row per
-  physical book; this document defines no other truth format. A row is a
-  B-photo case only when `photo_file` is non-empty. Rows without a photo
-  are B-shelf-only rows; they are counted and never scored here.
+- **Truth:** the shared capture CSV owned by WP-S1 (23 columns as of
+  S1 commit `a6acf7c`). The scorer imports S1's column list, so this
+  document defines no other truth format. A row is a B-photo case only
+  when `photo_file` is non-empty **and** its `captured_at` passes PR-10.
+  Rows without a photo are B-shelf-only rows; they are counted and never
+  scored here.
+- **Re-shoots (A1):** an extra photo of the same book is its own row,
+  with `case_id` = `<base>-R<n>` and the book columns copied from the
+  base row (S1 enforces this). Each re-shoot is a separate B-photo case,
+  with its own `photo_condition`, so re-shoots are how the `adverse`
+  stratum is filled. Re-shoots of one book are not independent
+  observations. The scorer therefore reports
+  `inputs.distinct_books_photographed` next to the case counts. The
+  PR-6 minimum n counts cases, and the RESULTS write-up must state the
+  distinct-book count for every stratum that contains re-shoots.
 - **Answers:** JSONL, one object per line with
   `system, flow, case_id, field, value, attempt`. `value` may be JSON
   `null`. `attempt` is an integer ≥ 1.
@@ -38,14 +51,15 @@ runs.** Silence is not consent (§12).
   | `edition_statement` | `edition_statement` | empty (none printed) |
   | `printing_line` | `printing_line` | empty (none printed) |
   | `unified_book_number` | `unified_book_number` (统一书号) | empty |
-  | `edition_key` | `true_edition_key` | empty: the decided answer is "no reference edition" |
+  | `edition_key` | `true_edition_key` | empty: the decided answer is "no reference edition" (confirmed by WP-S1's contract, A1) |
   | `work_key` | `true_work_key` | empty: the decided answer is "no reference work" |
 
 - **Capture errors:** a truth value that is present but fails its own
   rule is a capture error, not a scoring event. That means an
   `isbn13_printed` that fails `canonicalise`, a non-integer
-  `publish_year`, or a `unified_book_number` that is not UBN-shaped. The
-  case is dropped from that field's n, and the scorer lists it under
+  `publish_year`, a `unified_book_number` that is not UBN-shaped, or
+  (A1) a `box_*` value that fails S1's `parse_box`. The case is dropped
+  from that field's n (or, for a bad box, from the Box targets), and the scorer lists it under
   `inputs.capture_errors` so the owner can fix the row.
 
 ## 2. PR-1 — per-field normalisation and exactness
@@ -127,10 +141,27 @@ runner must not renumber.
   targets** _(proposed: at n = 60 a lower bound of 0.80 needs 55 hits
   (54/60 gives 0.7985), i.e. ~0.92 observed, so Box earns its place only by being
   reliably better than "usually right")_.
-- Box truth is **not** in the capture contract. Scoring Box therefore
-  needs box annotations that do not exist yet (see the WP-8A build log,
-  "Needs"). Until they exist, Box is unadmitted by default.
-  `score.iou` / `score.box_outcome` implement the threshold.
+- **Box truth (amended, A1).** Box truth is in the capture contract.
+  It comes from four optional capture columns: `box_isbn13`,
+  `box_unified_book_number`, `box_edition_statement` and
+  `box_printing_line`. Each one is `x0 y0 x1 y1` as fractions (0–1) of
+  the **upright** image (the frame WP-8B bakes), with the origin at the
+  top left, and is parsed by S1's `parse_box`. One filled box column on
+  one photographed, date-proven row is one **Box target**. A target
+  exists only where the boxed field is printed (S1 rejects a box on an
+  empty field), so Box truth is never absent.
+- **Box answers.** A first-attempt answer row with `field` set to the
+  capture column name (`box_isbn13`, …), and `value` either
+  `"x0 y0 x1 y1"` or a 4-number list in the same frame. An answer that
+  `parse_box` cannot read is `wrong`. An explicit absent value is a
+  `miss`. No row is `no_answer`. PR-4 applies unchanged.
+- **Admission is pooled over all four box columns** per system and
+  flow, and each column is also reported on its own. An empty box
+  column is no target, not a failure: Box is judged only where the
+  owner drew a box. With fewer than 60 targets in total, Box stays
+  unadmitted. `score.load_box_targets`, `score.score_box` and
+  `score.score_boxes` implement this; `score.iou` / `box_outcome` apply
+  the thresholds.
 
 ## 7. PR-6 — strata
 
@@ -142,7 +173,7 @@ cell is also reported for `all`.
 | `zh` | `languages` contains `zho`/`chi`/`cmn`/`yue` (`facets.language_tags`); bilingual EN+ZH books count as `zh` | ZH pages（版权页） |
 | `en` | contains `eng` and not ZH | EN pages |
 | `other_lang` | neither | reported only |
-| `adverse` | `photo_condition` ∈ {`sideways`, `low_light`} | sideways / poor-light photos |
+| `adverse` | `photo_condition` ∈ {`sideways`, `low_light`}; usually re-shoot rows `<base>-R<n>` (A1) | sideways / poor-light photos |
 | `no_isbn` | `isbn13_printed` empty | pages with no ISBN |
 | `no_isbn_ubn` / `no_isbn_no_ubn` | `no_isbn` split by whether `unified_book_number` is present | 统一书号 items / pre-ISBN items (reported only) |
 
@@ -172,9 +203,8 @@ each n buys (computed with `enzh_eval.wilson`; reproduce with
 
 The ~200 photos of O3 meet these targets if the shelf pass aims for
 ≥ 60 EN, ≥ 60 ZH, ≥ 30 without an ISBN, and re-shoots ≥ 40 of them
-sideways or in low light. The capture contract allows one
-`photo_condition` per row, so a re-shot book becomes a second row with
-its own `case_id` (see Needs).
+sideways or in low light. A re-shot book becomes a re-shoot row
+`<base>-R<n>` with its own `photo_condition` (A1, §1).
 
 ## 8. PR-7 — the per-flow keep/replace rule (§7.4)
 
@@ -264,8 +294,52 @@ valid-correct, valid-wrong (escaped) and invalid (caught). That lets the
 unlabelled ISBN row grow to thousands of photos, with its escape rate
 measured on the labelled ones.
 
-## 12. Amendments
+## 12. PR-10 — proof that the photos came after this document (A1)
 
-None. An amendment is a dated subsection here, committed **before the
-first photo is taken**, that names the rule, the old value, the new
-value and the reason.
+The rules are dated by git (`f37a8ff`, committed 2026-11-25 02:30
+-05:00). The photos are dated by the capture column `captured_at`
+(ISO 8601 date or date-time, required by S1 whenever `photo_file` is
+set). It is the only date record, because WP-8B strips EXIF.
+
+- A photographed row counts as a B-photo case only if `captured_at`
+  parses (S1's `parse_captured_at`) to a date **on or after
+  2026-11-26**, the first full day after the pre-registration commit.
+  Same-day photos are excluded because a date-only value cannot show
+  that it came after 02:30.
+- A row that fails (no date, an unreadable date, or one that is too
+  early) is **demoted to unphotographed**: it is never scored, and it
+  is listed under `date_proof.excluded` with the reason. Excluded rows
+  are never rescued by editing the date after the fact. A corrected date
+  needs the owner's note in `notes` and is reported as a deviation.
+- The scorer applies this by default (`--not-before 2026-11-26`).
+  S1's converter applies the same check with its own `--not-before`
+  flag at capture time, so a bad date is caught at entry, not at
+  scoring.
+- RESULTS.md (WP-8D) must quote `date_proof`: the number of photos
+  dated, the earliest and latest `captured_at`, and the number
+  excluded.
+
+`captured_at` is owner-entered, so it is attested, not cryptographic.
+Committing photo hashes when the photos are taken would make it
+verifiable. That would be a WP-S1/8D option, not a rule here.
+
+## 13. Amendments
+
+An amendment is a dated subsection here, committed **before the first
+photo is taken**, that names the rule, the old value, the new value and
+the reason.
+
+### A1 — 2026-11-25: Box truth, date proof, re-shoots (before any photo exists)
+
+Made on 2026-11-25, after `f37a8ff` and **before any B-photo
+photograph exists**. No photo has been taken, and the capture template
+holds only synthetic example rows. Trigger: WP-S1 commit `a6acf7c`
+(PR #83) extended the capture contract in response to the original
+"Needs" list of the WP-8A build log. No _(proposed)_ number changed.
+
+| Rule | Was (`f37a8ff`) | Now | Reason |
+|---|---|---|---|
+| §1 Inputs | 18 columns. Re-shoots not addressed. Empty `true_edition_key` assumed to mean "no reference edition" | S1's 23 columns, imported. Re-shoot rows `<base>-R<n>` are separate cases, and distinct books are reported. Empty `true_edition_key` confirmed as decided | Contract extension |
+| PR-5 Box truth | "Not in the capture contract"; Box unadmitted until annotations exist | Box truth = the four `box_*` columns. Answer shape, outcome rules and pooled admission as written in §6 | Box can now be measured, so admission is decided by the pre-set bar, not by default |
+| PR-10 (new) | Proof of order rested on the git timestamp alone. Photo dates were unrecorded | `captured_at` ≥ 2026-11-26, or the row is not scored | The proof needs a date on each photo, not just on the rules |
+| §7 adverse | "A second row with its own `case_id`" | The re-shoot row convention | Same convention, now named by S1 |
