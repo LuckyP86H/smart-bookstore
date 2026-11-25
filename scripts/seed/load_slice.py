@@ -29,9 +29,10 @@ Supabase (plan §10 item 3).
 Runtime: Python + pyarrow + psycopg (see D3-3 in PR3-BUILD-LOG.md —
 the loader started on DuckDB's postgres extension, whose COPY write
 path cannot omit identity columns, and moved to psycopg in rehearsal;
-pyarrow alone reads the Parquet). ISBN canonicalisation below is a
-verbatim port of scripts/catalogue/build_isbn_map.py (PR 1), so the
-index cut here agrees with the full map by construction. One extra
+pyarrow alone reads the Parquet). ISBN canonicalisation below comes
+from scripts/catalogue/isbn.py, the implementation build_isbn_map.py
+(PR 1) re-exports, so the index cut here agrees with the full map by
+construction (one documented exception: no NFKC step, see below). One extra
 package over the PR 1 venv: ``pip install "psycopg[binary]"``.
 
 Usage:
@@ -55,68 +56,40 @@ import psycopg
 import pyarrow.parquet as pq
 
 # ---------------------------------------------------------------------------
-# ISBN canonicalisation — ported verbatim from PR 1's build_isbn_map.py
-# (cleaning: hyphens/whitespace removed, upper-cased; ISBN-13 is its own
-# canonical form when the mod-10 check digit holds; ISBN-10 converts as
-# 978 + first nine digits + recomputed check digit; anything else is
-# rejected with a reason).
+# ISBN canonicalisation — PR 1's rules, from the one implementation in
+# scripts/catalogue/isbn.py (WP-H1; stdlib only, so no new dependency
+# here). Cleaning: hyphens/whitespace removed, upper-cased; ISBN-13 is
+# its own canonical form when the mod-10 check digit holds; ISBN-10
+# converts as 978 + first nine digits + recomputed check digit; anything
+# else is rejected with a reason.
+#
+# nfkc=False keeps this loader's behaviour byte-for-byte what it was
+# before WP-H1: its former local copy predated PR 1 v3's NFKC fix and
+# never received it. Adopting NFKC here is an owner decision (see
+# docs/WP-H1-BUILD-LOG.md); on the slice it changes no row.
+#
+# Every name the former copy defined stays importable from this module
+# (spot_joins.py and WP-L1 import from here).
 # ---------------------------------------------------------------------------
 
-_CLEAN_RE = re.compile(r"[\s\-]+")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "catalogue"))
+import isbn as _isbn  # noqa: E402
+from isbn import (  # noqa: E402,F401  (re-exports)
+    _CLEAN_RE,
+    _isbn13_check_digit,
+    is_valid_isbn10,
+    is_valid_isbn13,
+    isbn10_to_isbn13,
+)
 
 
 def clean_isbn(raw: str) -> str:
-    return _CLEAN_RE.sub("", raw).upper()
-
-
-def _isbn13_check_digit(first_twelve: str) -> int:
-    total = sum(int(d) * (1 if i % 2 == 0 else 3)
-                for i, d in enumerate(first_twelve))
-    return (10 - (total % 10)) % 10
-
-
-def is_valid_isbn13(cleaned: str) -> bool:
-    return (len(cleaned) == 13 and cleaned.isdigit()
-            and _isbn13_check_digit(cleaned[:12]) == int(cleaned[12]))
-
-
-def is_valid_isbn10(cleaned: str) -> bool:
-    if len(cleaned) != 10 or not cleaned[:9].isdigit():
-        return False
-    last = cleaned[9]
-    if not (last.isdigit() or last == "X"):
-        return False
-    total = 0
-    for i, char in enumerate(cleaned):
-        value = 10 if char == "X" else int(char)
-        total += (10 - i) * value
-    return total % 11 == 0
-
-
-def isbn10_to_isbn13(cleaned: str) -> str:
-    core = "978" + cleaned[:9]
-    return core + str(_isbn13_check_digit(core))
+    return _isbn.clean_isbn(raw, nfkc=False)
 
 
 def canonicalise(raw: str) -> tuple[str | None, str | None]:
     """Return ``(canonical_isbn13, None)`` or ``(None, reason)``."""
-    cleaned = clean_isbn(raw)
-    if not cleaned:
-        return None, "empty_after_cleaning"
-    if len(cleaned) == 13:
-        if not cleaned.isdigit():
-            return None, "bad_characters: ISBN-13 must be all digits"
-        if not is_valid_isbn13(cleaned):
-            return None, "bad_checksum_isbn13"
-        return cleaned, None
-    if len(cleaned) == 10:
-        if not cleaned[:9].isdigit() or not (
-                cleaned[9].isdigit() or cleaned[9] == "X"):
-            return None, "bad_characters: malformed ISBN-10"
-        if not is_valid_isbn10(cleaned):
-            return None, "bad_checksum_isbn10"
-        return isbn10_to_isbn13(cleaned), None
-    return None, f"bad_length: {len(cleaned)} after cleaning"
+    return _isbn.canonicalise(raw, nfkc=False)
 
 
 # ---------------------------------------------------------------------------
