@@ -105,7 +105,7 @@ WORK_PACKAGES = [
 ]
 
 EDGES = [("8A", "8D"), ("8C", "8D"), ("8B", "8E"), ("8C", "8E"),
-         ("8D", "8E"), ("9B", "9C"), ("L1", "L2")]
+         ("8D", "8E"), ("9A", "9B"), ("9B", "9C"), ("L1", "L2")]
 
 OWNER_INPUTS = [
     ("O1", "TypeSafe prepaid top-up", "8D"),
