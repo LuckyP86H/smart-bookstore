@@ -715,7 +715,8 @@ Nothing below can be done by the implementer; per the frontload lesson, all of i
 record; the rest default as recommended); items 2–3 are partly done: the reference slice is live
 (2026-11-21), but migrations `130600`–`130800` are not applied and the store-side seed is not
 loaded; item 4 is done; items 5–7 are open; item 8 is open in part: credential rotation is still
-parked (the PR 6 log parks "Supabase DB password rotation") and `GOOGLE_BOOKS_API_KEY` is unchanged,
+parked (the PR 6 log parks "Supabase DB password rotation") and `GOOGLE_BOOKS_API_KEY` remains unset (it is read only by the Go backend, which has not been deployed
+since PR 5; the live Worker lists no secrets, checked read-only 2026-11-25),
 while first-deploy Durable-Object provisioning is superseded, since no DO class remains and the
 `wrangler.jsonc` tombstones retire the container namespaces on the next production deploy; item 9
 is done (PR #51 closed unmerged 2026-11-15).
