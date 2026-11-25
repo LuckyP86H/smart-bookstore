@@ -21,8 +21,9 @@ unit-tested, with two limits. (1) HEIC is decoded only where the browser
 decodes it natively (Safari). Elsewhere the user is told to convert to JPEG
 first; no decoder was added (decision below). (2) The canvas half of the
 pipeline (orientation baking, JPEG re-encode) runs only in a browser. It
-is **not** unit-tested, because Node has no canvas, and it was not exercised
-in a browser in this WP. "Upright" is covered server-side: the route refuses
+is **not** unit-tested, because Node has no canvas. It was exercised once
+in Chromium after review (see "Browser check" below); Safari and Firefox
+remain unchecked. "Upright" is covered server-side: the route refuses
 any JPEG whose EXIF orientation is not 1. No live bucket exists (O5), so the
 deployed route answers 503 until WP-8E binds one.
 
@@ -159,7 +160,7 @@ first staging run with a real store.
 | `localhost` strings in `frontend/dist` | 0 | **0** files |
 | Frontend eslint on `src/components/photo` | — | **clean** |
 | `test_pathb.py`, `test_benchmarks.py`, `test_reembed_books.py`, catalogue selftest, PR 5/6/7 Postgres gates | — | **not run**: no Python or SQL was touched in this WP, and the scratch-PG data dir is not available in this worktree |
-| Browser check of `canvas.ts` / `PhotoCapture.tsx` (orientation, HEIC on Safari) | — | **not run**: no browser session in this WP. The component is not mounted anywhere yet (WP-8E) |
+| Browser check of `canvas.ts` (orientation, metadata) | Chromium 156 | **pass**, both decode paths (see "Browser check"). Safari/Firefox and HEIC-on-Safari **not run**; `PhotoCapture.tsx` is not mounted anywhere yet (WP-8E) |
 
 Toolchain: Node (repo `npm ci`) · vitest 3.2.x · protoc 33.2 (Homebrew)
 for the build's codegen step.
@@ -170,6 +171,30 @@ PR-8B ships a capture component that **no page mounts yet**. WP-8E wires it
 into `AddBookForm` behind `PHOTO_FLOWS_ENABLED`. With no user-visible
 surface, no visual is staged. That is the PR 7 precedent, and this
 paragraph is the disclosure. 8E's visual should show the capture flow.
+
+## Browser check (Round 1 review)
+
+Run 2026-11-25 in the Claude desktop app's browser pane (Chrome 156,
+macOS), through a throwaway Vite page (not committed) that called
+`preparePhoto(blob, browserPhotoAdapters)`.
+
+- **Fixture:** a 400×200 JPEG made with Pillow, stored landscape, with
+  a red 80×80 block at the stored top left, EXIF orientation 6 and a GPS
+  IFD (N 45°30′, W 73°35′).
+- **Expected:** orientation 6 means "rotate 90° clockwise", so the
+  upright output is 200×400 with the red block at the top **right**, and
+  it has no APP1 (EXIF/XMP) segment.
+- **Result:** for both paths, `createImageBitmap(..., { imageOrientation:
+  "from-image" })` and the `<img>` fallback (with `createImageBitmap`
+  removed), the output was 200×400, the top-right pixel was red, the
+  top-left pixel was white, and the output had no APP1 segment. Rotation
+  is baked into the pixels and the GPS data is gone.
+
+**Residual risk:** Safari (the main iPhone camera path) and Firefox were
+not run. A browser that ignored the orientation would produce sideways
+pixels with no tag, which the server cannot detect. **Precondition for
+WP-8E's gate:** repeat this check on iOS Safari before `PhotoCapture` is
+mounted.
 
 ## Needs from other WPs
 
@@ -187,7 +212,9 @@ paragraph is the disclosure. 8E's visual should show the capture flow.
 3. **Frontend API owner (optional)**: export a `basicAuthHeader(username,
    password)` from `frontend/src/api/client.ts`, so `upload.ts` stops
    repeating the one-liner.
-4. **§16 docs pass**: 8B → done (pending review) on the board/table.
+4. **WP-8E (gate precondition)**: run the orientation-6 browser check
+   above on iOS Safari (and Firefox) before mounting `PhotoCapture`.
+5. **§16 docs pass**: 8B → done (pending review) on the board/table.
 
 ## Parked owner items (not done, by design)
 
