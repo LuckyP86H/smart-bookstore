@@ -2,8 +2,7 @@
 
 Branch `feat/p4-wp-8a`, cut from `8f70953` (`docs/p4-status-dispatch`,
 which is `feat/worker-native-route-b` @ `4cbbc31` plus one docs
-commit). Built 2026-11-25. Committed locally only: nothing was pushed,
-and no PR was opened.
+commit). Built 2026-11-25. Pushed as PR #84 (head `26481bd`).
 
 ## Scope vs plan
 
@@ -35,7 +34,7 @@ each needs the owner's nod before WP-8D runs.
 | §7.3 candidate counts measured | PR-9: `candidates_raw` / `candidates_sent` / `subrequests` measurement rows; median/p90/p99/max, cap-binding share, and a client-side trigger (any invocation > 50 subrequests, or p99 > 40) |
 | §7.4 keep/replace rule with a margin | PR-7: per-flow primary field. Keep only if minimum n is met, Jev − fallback ≥ 0.10, Jev's Wilson lower bound > the fallback's point estimate, and no powered plan stratum regresses by > 0.10. Anything else → the fallback ships. `score.decide` + `DecisionParams` mirror it |
 | §7.1 free ISBN grader | `score.isbn_self_grade` (delegates to `canonicalise`), plus a per-system summary that splits labelled reads into valid-correct / valid-wrong (escaped) / invalid (caught) |
-| Tests on synthetic answer files | `scripts/photo/test_score.py`, 47 tests, tmp fixtures only |
+| Tests on synthetic answer files | `scripts/photo/test_score.py`, 53 tests, tmp fixtures only |
 
 Reuse (§16.5): `canonicalise` is imported from
 `scripts/catalogue/build_isbn_map.py`, `wilson` from
@@ -155,7 +154,7 @@ contract. It added `captured_at` (required with a photo, plus a
 fractions of the upright image), re-shoot rows `<base>-R<n>`, and
 confirmed that an empty `true_edition_key` means a decided "no
 reference edition". This is one local commit on `feat/p4-wp-8a`
-(PR #84), not pushed.
+(PR #84).
 
 | Request | Shipped |
 |---|---|
