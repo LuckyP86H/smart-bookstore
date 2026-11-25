@@ -147,6 +147,40 @@ This paragraph is the disclosure (PR 7 precedent).
 2. Orphan OL editions (edition with no work) are rejected for now. Is
    that acceptable, or should they count as "no reference work"?
 
+## Follow-up round — WP-8A contract needs (PR #84)
+
+WP-8A's scorer (`scripts/photo/score.py`, `research/b-photo/
+PREREGISTRATION.md`, build-log "Needs" (a)–(d)) asked for four
+contract changes. All four are done in one additional local commit.
+The contract is now **23 columns**: the original 18, with five new
+columns inserted before `notes`. WP-8A's `REQUIRED_COLUMNS` checks
+presence only, so its reader is unaffected.
+
+| 8A need | Change |
+|---|---|
+| (c) capture date (WP-8B strips EXIF) | New `captured_at` column (ISO date, optional time), **required whenever `photo_file` is set**, rejected if unparseable or in the future. New `--not-before DATE` flag rejects photos dated before the pre-registration commit. The flag is a checker, not proof by itself: the owner records the date |
+| (d) Box truth | `box_isbn13`, `box_unified_book_number`, `box_edition_statement`, `box_printing_line`: optional, `x0 y0 x1 y1` as fractions (0..1) of the upright image. That is the `[x0, y0, x1, y1]` order `score.iou` / `box_outcome` take; IoU is scale-free, so fractions of the image are a valid frame. Validated: 4 numbers, in range, x0<x1 and y0<y1; needs a photo and that field's printed value. `capture_to_cases.parse_box` returns the list form. WP-8A still has to add the reader that maps these columns to Box targets (its PR-5 currently says Box truth is not in the contract) |
+| (b) one `photo_condition` per row → re-shoots | Documented convention: a re-shoot is its own row with `case_id` = `<base>-R<n>`. The book-truth columns must repeat the base row exactly (enforced); only `photo_file`, `photo_condition`, `captured_at`, `box_*` and `notes` may differ. Re-shoot rows are B-photo cases only: they are **not** written to `b_shelf.parquet` (one physical book = one B-shelf case), and they are counted in the summary as `reshoot_rows_photo_only` |
+| (a) empty `true_edition_key` | Documented in the converter docstring, the README owner guide and the template examples: an empty edition key is the *decided* "no reference edition", never "not looked up". This matches the scorer's assumption |
+
+The template now has 4 synthetic EXAMPLE rows: EN with boxes, ZH
+统一书号 with no edition key, its sideways re-shoot, and no reference
+work.
+
+**Compatibility check (run, read-only):** I extracted WP-8A's
+`score.py` from `feat/p4-wp-8a` @ `a37683d` into the scratchpad and
+ran `score.load_truth` on the template with EXAMPLE renamed. All 4
+rows loaded with no capture errors. Strata came out as expected:
+`en`; `zh`+`no_isbn_ubn`; the re-shoot adds `adverse`; the
+no-reference row is unphotographed.
+
+Tallies for this round: `scripts/enzh` **21/21** (converter 13: +4
+new tests for captured_at, Box, re-shoots and the edition-key
+decision, and 3 existing tests updated for the wider contract;
+absent-answer 8). `test_pathb.py` **28/28**, `test_benchmarks.py`
+**8/8**. Everything marked "not run" above remains not run, for the
+same reasons.
+
 ## Plan doc disposition
 
 `docs/P4-BOOKS-FINAL-PLAN.md` and `scripts/docs/*` are untouched. The

@@ -31,7 +31,18 @@ Conversions (reuse, never copy):
 * ``true_edition_key`` / ``true_work_key`` -- accepted as ``OL…M`` /
   ``/books/OL…M`` / an openlibrary.org URL, written in the dump's
   ``/books/…`` / ``/works/…`` form. An empty ``true_work_key`` is the
-  decided answer "no reference work" (scored B-open-style).
+  decided answer "no reference work" (scored B-open-style); an empty
+  ``true_edition_key`` is likewise the DECIDED answer "no reference
+  edition" (never "not looked up") -- WP-8A scores it that way.
+* ``captured_at`` -- ISO date, required with a photo; the only record
+  that a photo post-dates the B-photo pre-registration (WP-8B strips
+  EXIF). ``--not-before DATE`` rejects earlier photos.
+* ``box_*`` -- optional Box truth for WP-8A (PR-5): ``x0 y0 x1 y1`` as
+  fractions of the upright image, one per located printed field.
+* Re-shoots -- each photo row has one ``photo_condition``, so a second
+  photo of a book is its own row, ``case_id`` = ``<base>-R<n>``, with
+  the book-truth columns repeated exactly. Re-shoots are B-photo
+  cases only and are not written to the B-shelf case file.
 
 Rejected rows go to ``out/b_shelf_rejected.jsonl`` with every reason
 (§4.2 step 5). By default nothing is written when any row is rejected
@@ -40,7 +51,8 @@ the valid rows. A summary goes to ``out/b_shelf_capture.json``.
 
 Usage:
     python capture_to_cases.py CAPTURE.csv [--data-dir DIR]
-        [--capture-dir DIR] [--skip-photo-check] [--allow-rejects]
+        [--capture-dir DIR] [--skip-photo-check] [--not-before DATE]
+        [--allow-rejects]
 """
 
 from __future__ import annotations
@@ -68,8 +80,24 @@ COLUMNS = (
     "publishers", "number_of_pages", "languages", "isbn13_printed",
     "unified_book_number", "edition_statement", "printing_line",
     "list_price", "true_edition_key", "true_work_key", "photo_file",
-    "photo_condition", "notes",
+    "photo_condition", "captured_at", "box_isbn13",
+    "box_unified_book_number", "box_edition_statement",
+    "box_printing_line", "notes",
 )
+# Box truth (WP-8A PR-5): one optional box per located field, in the
+# [x0, y0, x1, y1] order score.iou/box_outcome take, written as four
+# space-separated fractions of the image width/height (0..1, origin
+# top-left, the image as displayed upright -- the frame WP-8B bakes).
+BOX_FIELDS = {"box_isbn13": "isbn13_printed",
+              "box_unified_book_number": "unified_book_number",
+              "box_edition_statement": "edition_statement",
+              "box_printing_line": "printing_line"}
+# Columns that may differ between a book's row and its re-shoot rows;
+# every other column is book truth and must match the base row.
+PER_PHOTO_COLUMNS = frozenset(
+    {"case_id", "photo_file", "photo_condition", "captured_at", "notes"}
+    | set(BOX_FIELDS))
+RESHOOT_RE = re.compile(r"^(?P<base>.+)-R(?P<n>[1-9]\d?)$")
 PHOTO_CONDITIONS = ("clean", "sideways", "low_light", "other")
 PHOTO_EXTENSIONS = (".jpg", ".jpeg", ".png", ".heic", ".webp")
 SHELF_SCHEMA = pa.schema(
@@ -115,8 +143,33 @@ def parse_int(raw: str, field: str, errors: list, lo=None, hi=None):
     return v
 
 
+def parse_box(raw: str):
+    """'x0 y0 x1 y1' (fractions 0..1) -> [x0, y0, x1, y1], or a reason."""
+    parts = raw.replace(",", " ").split()
+    if len(parts) != 4:
+        return None, "needs four numbers 'x0 y0 x1 y1'"
+    try:
+        x0, y0, x1, y1 = (float(p) for p in parts)
+    except ValueError:
+        return None, "not numbers"
+    if not all(0.0 <= v <= 1.0 for v in (x0, y0, x1, y1)):
+        return None, "values must be fractions of the image, 0..1"
+    if not (x0 < x1 and y0 < y1):
+        return None, "needs x0 < x1 and y0 < y1 (top-left, bottom-right)"
+    return [x0, y0, x1, y1], None
+
+
+def parse_captured_at(raw: str):
+    """ISO 8601 date or date-time -> date, or None."""
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).date()
+    except ValueError:
+        return None
+
+
 def validate_row(row: dict, capture_dir: Path | None,
-                 this_year: int) -> tuple[dict | None, list]:
+                 this_year: int, not_before=None,
+                 today=None) -> tuple[dict | None, list]:
     """One CSV row -> (case dict, []) or (None, [reasons])."""
     errors: list = []
     get = {k: (row.get(k) or "").strip() for k in COLUMNS}
@@ -192,6 +245,36 @@ def validate_row(row: dict, capture_dir: Path | None,
                           f"set; one of {'|'.join(PHOTO_CONDITIONS)}")
     elif cond:
         errors.append("photo_condition: set but photo_file is empty")
+    captured = get["captured_at"]
+    if captured:
+        day = parse_captured_at(captured)
+        today = today or datetime.now(timezone.utc).date()
+        if day is None:
+            errors.append(f"captured_at: {captured!r} is not an ISO date "
+                          "(YYYY-MM-DD, optionally with a time)")
+        elif day > today:
+            errors.append(f"captured_at: {captured!r} is in the future")
+        elif not_before is not None and day < not_before:
+            errors.append(f"captured_at: {captured!r} is before "
+                          f"{not_before.isoformat()} (the B-photo "
+                          "pre-registration must come first)")
+    elif photo:
+        errors.append("captured_at: required when photo_file is set (it "
+                      "is the only record that the photo post-dates the "
+                      "B-photo pre-registration; EXIF is stripped)")
+    for box_col, field in BOX_FIELDS.items():
+        if not get[box_col]:
+            continue
+        if not photo:
+            errors.append(f"{box_col}: set but photo_file is empty")
+            continue
+        if not get[field]:
+            errors.append(f"{box_col}: set but {field} is empty (a box "
+                          "marks where that printed value is)")
+            continue
+        _box, why = parse_box(get[box_col])
+        if why:
+            errors.append(f"{box_col}: {get[box_col]!r} {why}")
     if get["list_price"] and not re.fullmatch(
             r"[^\d]{0,4}\d+(?:\.\d{1,2})?[^\d]{0,4}", get["list_price"]):
         errors.append(f"list_price: {get['list_price']!r} not a price")
@@ -236,11 +319,21 @@ def read_capture(path: Path) -> tuple[list, list]:
 
 
 def convert(csv_path: Path, capture_dir: Path | None,
-            this_year: int | None = None) -> dict:
-    """Validate every row. Returns {cases, rejected, file_errors}."""
+            this_year: int | None = None, not_before=None,
+            today=None) -> dict:
+    """Validate every row.
+
+    Returns {cases, reshoots, rejected, file_errors}. A re-shoot row
+    (``case_id`` = ``<base case_id>-R<n>``) is a second photo of a book
+    already in the file: it must carry a photo, and every book-truth
+    column must equal its base row's. It is a B-photo case only; it is
+    never written to b_shelf.parquet (one physical book = one B-shelf
+    case)."""
     this_year = this_year or datetime.now(timezone.utc).year
     rows, file_errors = read_capture(csv_path)
-    cases, rejected, seen = [], [], {}
+    cases, reshoots, rejected, seen = [], [], [], {}
+    valid_raw: dict = {}
+    pending_reshoots = []
     for line, row in rows:
         if "__extra__" in row:
             rejected.append({"line": line, "case_id": None,
@@ -248,7 +341,8 @@ def convert(csv_path: Path, capture_dir: Path | None,
                                          "(an unquoted comma?)"],
                              "row": row})
             continue
-        case, errors = validate_row(row, capture_dir, this_year)
+        case, errors = validate_row(row, capture_dir, this_year,
+                                    not_before, today)
         cid = (row.get("case_id") or "").strip()
         if case is not None and cid in seen:
             case, errors = None, [f"case_id: duplicate of line {seen[cid]}"]
@@ -257,8 +351,35 @@ def convert(csv_path: Path, capture_dir: Path | None,
                              "reasons": errors, "row": row})
             continue
         seen[cid] = line
+        if RESHOOT_RE.match(cid):
+            pending_reshoots.append((line, row, case))
+            continue
+        valid_raw[cid] = row
         cases.append(case)
-    return {"cases": cases, "rejected": rejected,
+    for line, row, case in pending_reshoots:
+        cid = case["case_id"]
+        base_id = RESHOOT_RE.match(cid).group("base")
+        errors = []
+        base = valid_raw.get(base_id)
+        if base is None:
+            errors.append(f"case_id: re-shoot of {base_id!r}, which is "
+                          "not a valid row in this file")
+        else:
+            for col in COLUMNS:
+                if col in PER_PHOTO_COLUMNS:
+                    continue
+                if (row.get(col) or "").strip() != \
+                        (base.get(col) or "").strip():
+                    errors.append(f"{col}: re-shoot must repeat the "
+                                  f"base row {base_id!r} exactly")
+        if not (row.get("photo_file") or "").strip():
+            errors.append("photo_file: a re-shoot row needs its photo")
+        if errors:
+            rejected.append({"line": line, "case_id": cid,
+                             "reasons": errors, "row": row})
+            continue
+        reshoots.append(cid)
+    return {"cases": cases, "reshoots": reshoots, "rejected": rejected,
             "file_errors": file_errors}
 
 
@@ -279,6 +400,10 @@ def main(argv=None) -> int:
                              "(default: the CSV's folder)")
     parser.add_argument("--skip-photo-check", action="store_true",
                         help="do not require photo files to exist here")
+    parser.add_argument("--not-before", default=None,
+                        help="reject photos whose captured_at is before "
+                             "this ISO date (the B-photo "
+                             "pre-registration's commit date)")
     parser.add_argument("--allow-rejects", action="store_true",
                         help="write the valid rows even if some rows "
                              "are rejected")
@@ -286,7 +411,14 @@ def main(argv=None) -> int:
     data_dir = (args.data_dir or default_data_dir()).expanduser()
     capture_dir = None if args.skip_photo_check else (
         args.capture_dir or args.csv.resolve().parent)
-    result = convert(args.csv, capture_dir)
+    not_before = None
+    if args.not_before:
+        not_before = parse_captured_at(args.not_before)
+        if not_before is None:
+            print(f"error: --not-before {args.not_before!r} is not an "
+                  "ISO date", file=sys.stderr)
+            return 2
+    result = convert(args.csv, capture_dir, not_before=not_before)
     if result["file_errors"]:
         for e in result["file_errors"]:
             print(f"error: {e}", file=sys.stderr)
@@ -317,6 +449,8 @@ def main(argv=None) -> int:
         "rows_accepted": len(cases),
         "rows_rejected": n_rej,
         "present_answer_cases": sum(1 for c in cases if c["true_work_key"]),
+        "reshoot_rows_photo_only": len(result["reshoots"]),
+        "not_before": args.not_before,
         "absent_answer_cases": sum(1 for c in cases
                                    if not c["true_work_key"]),
         "with_isbn": sum(1 for c in cases if c["isbn_masked"]),

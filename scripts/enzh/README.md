@@ -79,6 +79,26 @@ book open at its copyright page （版权页 / imprint page）:
    test conditions: `sideways` (rotated 90°/180°), `low_light`, or
    `other` (glare, curved page, partial — say which in `notes`).
    No photo? Leave both `photo_file` and `photo_condition` empty.
+   - `captured_at`: the date you took the photo, `YYYY-MM-DD`
+     (a time is optional). **Required with every photo**: WP-8B strips
+     EXIF, so this column is the only record that the photo was taken
+     after the B-photo pre-registration was committed. Run the
+     converter with `--not-before <that commit's date>` to check it.
+   - **Re-shoots**: each row has one `photo_condition`, so every extra
+     photo of the same book (e.g. a deliberate sideways or low-light
+     shot) gets its **own row and its own `case_id`**: the base id plus
+     `-R1`, `-R2`, … (`S-007-R1`). Copy the book's columns exactly;
+     only `photo_file`, `photo_condition`, `captured_at`, the `box_*`
+     columns and `notes` may differ. A re-shoot row is a B-photo case
+     only; it is not a second B-shelf book.
+   - Box truth (optional; needed only if Box is to be scored, WP-8A
+     PR-5): `box_isbn13`, `box_unified_book_number`,
+     `box_edition_statement`, `box_printing_line` — where that printed
+     value sits on the photo, as `x0 y0 x1 y1` (four numbers separated
+     by spaces): left, top, right, bottom as **fractions of the image
+     width/height** (0 to 1, origin top-left, the photo viewed
+     upright). Example: `0.10 0.72 0.62 0.76`. Leave empty to skip; a
+     box needs both a photo and the field's value.
 2. **Fill the row from the book in your hand, exactly as printed.**
    - `case_id`: your own unique id, e.g. `S-001`, `S-002` (letters,
      digits, `_ - .`; never starting with `EXAMPLE`).
@@ -105,12 +125,16 @@ book open at its copyright page （版权页 / imprint page）:
    - `list_price`: optional, as printed.
 3. **Decide the answer.** Look the book up on openlibrary.org.
    `true_work_key` = the OL work (`OL…W`, or paste the URL); add
-   `true_edition_key` (`OL…M`) only if you can tell which OL edition
-   is this exact one. If you decide there is **no reference work**
-   (e.g. a pre-1987 local item), leave BOTH keys empty and say why in
-   `notes` — that row is then an absent-answer case, which is a
-   valued test, not a gap.
-4. Delete the three `EXAMPLE-` rows before converting (the converter
+   `true_edition_key` (`OL…M`) when one OL edition is this exact one.
+   **An empty key is a decision, not a blank**: an empty
+   `true_edition_key` means you decided there is *no reference
+   edition* for this book (WP-8A scores it that way), and an empty
+   `true_work_key` means you decided there is *no reference work*
+   (e.g. a pre-1987 local item). So fill both columns before moving
+   on; never leave one empty for "didn't look". No work means no
+   edition, so in that case leave both empty and say why in `notes`
+   — the row is then an absent-answer case, a valued test, not a gap.
+4. Delete the four `EXAMPLE-` rows before converting (the converter
    rejects them in any case). Save as UTF-8 CSV (Excel's "CSV UTF-8"
    is fine).
 
@@ -118,7 +142,10 @@ The column contract is fixed (WP-8A's B-photo scorer reads this CSV
 directly): `case_id, title, subtitle, authors, publish_year,
 publishers, number_of_pages, languages, isbn13_printed,
 unified_book_number, edition_statement, printing_line, list_price,
-true_edition_key, true_work_key, photo_file, photo_condition, notes`.
+true_edition_key, true_work_key, photo_file, photo_condition,
+captured_at, box_isbn13, box_unified_book_number,
+box_edition_statement, box_printing_line, notes` (23 columns; the
+last five before `notes` were added for WP-8A on 2026-11-25).
 
 Tests: `python -m pytest scripts/enzh` (data-free; every row in them
 is a synthetic fixture).
