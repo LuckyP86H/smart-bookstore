@@ -61,7 +61,7 @@ pre-WP-S1 code (`test_absent_answer.py`).
 writes `facets.author_name_key` of each printed name, and
 `enzh_eval.register_listing_authors` registers those keys before
 scoring (without it, every pair would read `author_conflict`, a hard
-veto). Author blocking therefore does not fire for shelf cases;
+veto). The `author_conflict` veto therefore does not fire for shelf cases;
 candidates come from title tokens, trigram neighbours and the ANN
 witness — the same position a merchant listing is in.
 

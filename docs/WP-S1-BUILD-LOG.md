@@ -104,10 +104,10 @@ proven by tests instead:
 
 | Suite | Baseline (`8f70953`) | WP-S1 |
 |---|---|---|
-| `scripts/enzh` pytest (new) | — | **17/17** (`test_capture_to_cases.py` 9, `test_absent_answer.py` 8) |
+| `scripts/enzh` pytest (new) | — | **21/21** (`test_capture_to_cases.py` 13, `test_absent_answer.py` 8) |
 | `test_pathb.py` | 28/28 | **28/28** (direct run and pytest) |
 | `test_benchmarks.py` | 8/8 | **8/8** (direct run and pytest) |
-| Converter smoke (template → scratch data dir) | — | exit 1, 3/3 EXAMPLE rows rejected, no parquet written (as designed) |
+| Converter smoke (template → scratch data dir) | — | exit 1, 4/4 EXAMPLE rows rejected, no parquet written (as designed) |
 | B-enzh full rerun | recall 1.000, top-1 0.986, band 1.000 (PR 7) | **not run** — needs the VM data dir + scratch PG |
 | `npm test`, worker typecheck, root build | 293/293, clean, green | **not run** — no TS/JS/frontend file touched |
 | `test_reembed_books.py` | 9/9 | **not run** — untouched module, unrelated to this WP |
@@ -128,7 +128,11 @@ This paragraph is the disclosure (PR 7 precedent).
   contract is fixed as above. The scorer must skip rows whose
   `case_id` starts with `EXAMPLE` and rows with empty `photo_file`.
   Use `photo_condition` (+ `languages`, empty `isbn13_printed`) for
-  strata.
+  strata. Verified 2026-11-25: #84's scorer at its current head
+  (`26481bd`) does **not** yet skip `EXAMPLE*` rows —
+  `score.load_truth` loads all 4 template EXAMPLE rows as cases —
+  so that requirement stays open on #84's side until its reader
+  lands it.
 - **pathb.py owner (follow-up):** carry `isbn_masked` through
   `Catalogue.case_record`, so B-shelf can report per stratum
   (no-ISBN / pre-1987 ZH) without a parallel record path.
