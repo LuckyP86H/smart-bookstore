@@ -1,0 +1,476 @@
+"""B-enzh evaluation for the EN/ZH stratum (PR 7, plan §3.4/§3.7/§9
+Step 8).
+
+Executes the B-enzh suite (built in PR 1: 1,000 masked Chinese-
+edition cases from works holding both English and Chinese editions)
+against the stratum machinery, with the PR 4 fitted model FROZEN
+(``out/pathb_model.json``, round 2 — no refit happens here, so the
+§11 two-round budget is untouched: this is measurement of new
+witnesses under a frozen model, reported as such).
+
+Per §3.4, B-enzh is a small suite: it reports with confidence
+intervals (Wilson score intervals, 95%), separately, never averaged
+into the English headline, and the 0.99-on-1,000 precision gate does
+NOT apply to it. With the frozen model's upper threshold NULL, the
+stratum outcome is propose-only by construction; what this script
+measures is whether each PR 7 witness moves the ranking:
+
+Ablation ladder (Rule 6 — no witness is added until a benchmark can
+say whether it helped). Every variant shares the same candidates,
+the same frozen weights, and the same SQL banding
+(``pathb_compare.sql`` via scratch Postgres, as in pathb.py); only
+the named witness changes:
+
+    base       pre-PR-7 author evidence (OL name keys only, no
+               wikidata merge, no pinyin), embedding witness OFF
+    +emb       base + the bge-m3 embedding witness folded into the
+               title band (§3.2 rule 3: trigram and embedding are
+               correlated — one folded comparison, never two)
+    +wikidata  author name keys merged with the wikidata harvest
+    +pinyin    base + pinyin author keys
+    full       wikidata + pinyin + embedding (the PR 7 stratum)
+
+Metrics per variant: candidate recall, top-1 accuracy (the best
+non-work-vetoed candidate work is the case's true work), review-band
+share at the frozen thresholds, each with a Wilson 95% interval;
+plus witness coverage (how many cases/pairs the embedding witness
+could actually see — the PR 4 work vectors cover the 4,993 slice
+works only) and the author-band movement between variants.
+
+B-shelf: if ``parquet/benchmarks/b_shelf.parquet`` exists in the
+data dir it is evaluated with the identical code path; if it does
+not exist (it is owner-provided data, §10 item 6), the result
+records ``b_shelf: PENDING OWNER DATA`` and nothing is fabricated.
+
+Usage:
+    PATHB_PG_USER=nobody $DATA_DIR/venv/bin/python enzh_eval.py \
+        [--data-dir DIR]
+Writes ``out/enzh_results.json`` in the data dir.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import pyarrow.parquet as pq
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import facets  # noqa: E402
+import pathb  # noqa: E402
+
+
+def wilson(k: int, n: int, z: float = 1.96) -> list:
+    """Wilson score interval for a binomial proportion."""
+    if n == 0:
+        return [None, None]
+    p = k / n
+    denom = 1.0 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = (z / denom) * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return [round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)]
+
+
+def prop(k: int, n: int) -> dict:
+    return {"k": k, "n": n,
+            "value": round(k / n, 4) if n else None,
+            "wilson95": wilson(k, n)}
+
+
+def verdict_with(author_keys, name_keys, pinyin_keys,
+                 other_keys, other_name_keys, other_pinyin_keys) -> str:
+    """pathb.author_verdict over explicit key sets (ablation)."""
+    a = {"author_keys": set(author_keys), "author_name_keys": set(name_keys),
+         "author_pinyin_keys": set(pinyin_keys)}
+    b = {"author_keys": set(other_keys),
+         "author_name_keys": set(other_name_keys),
+         "author_pinyin_keys": set(other_pinyin_keys)}
+    return pathb.author_verdict(a, b)
+
+
+VARIANTS = ("base", "+emb", "+wikidata", "+pinyin", "full")
+
+
+def variant_author(case: dict, ed: dict, variant: str) -> str:
+    """Author verdict for one pair under one ablation variant."""
+    if variant in ("base", "+emb"):
+        return verdict_with(
+            case["author_keys"], case["author_name_keys_base"], set(),
+            ed["author_keys"], ed["author_name_keys_base"], set())
+    if variant == "+wikidata":
+        return verdict_with(
+            case["author_keys"], case["author_name_keys"], set(),
+            ed["author_keys"], ed["author_name_keys"], set())
+    if variant == "+pinyin":
+        return verdict_with(
+            case["author_keys"], case["author_name_keys_base"],
+            case["author_pinyin_keys"],
+            ed["author_keys"], ed["author_name_keys_base"],
+            ed["author_pinyin_keys"])
+    return verdict_with(
+        case["author_keys"], case["author_name_keys"],
+        case["author_pinyin_keys"],
+        ed["author_keys"], ed["author_name_keys"],
+        ed["author_pinyin_keys"])
+
+
+def evaluate_suite(cat, data_dir: Path, suite_name: str,
+                   case_records: list, editions: list, ed_by_key: dict,
+                   weights, thresholds, conn, work_emb, case_vecs,
+                   tf) -> dict:
+    """Score one suite under every ablation variant."""
+    work_row = {}
+    mat = None
+    if work_emb is not None:
+        keys, mat = work_emb
+        work_row = {k: i for i, k in enumerate(keys)}
+
+    def emb_cos(case: dict, work_key):
+        if mat is None or work_key not in work_row:
+            return None
+        v = case_vecs.get(case["key"])
+        if v is None:
+            return None
+        norm = float(np.linalg.norm(v))
+        if norm == 0:
+            return None
+        return float(np.dot(v / norm, mat[work_row[work_key]]))
+
+    blocker = pathb.Blocker(editions)
+    trgm = pathb.pg_trgm_neighbours(conn, case_records, editions)
+
+    def ann_keys(case: dict, top_works: int = 20) -> list:
+        if mat is None or case["key"] not in case_vecs:
+            return []
+        v = case_vecs[case["key"]]
+        norm = float(np.linalg.norm(v))
+        if norm == 0:
+            return []
+        sims = mat @ (v / norm)
+        top = np.argsort(-sims)[:top_works]
+        keys_list, _ = work_emb
+        out = []
+        for i in top:
+            for ek in blocker.by_work.get(keys_list[int(i)], [])[:4]:
+                out.append(ek)
+        return out
+
+    candidates: dict = {}
+    for case in case_records:
+        extra = [ek for ek, _s in trgm.get(case["key"], [])]
+        extra += ann_keys(case)
+        candidates[case["key"]] = blocker.candidates(case, extra_keys=extra)
+
+    # Coverage of the embedding witness (before any scoring).
+    n_cases_with_emb = 0
+    n_true_with_emb = 0
+    for case in case_records:
+        cands = candidates[case["key"]]
+        if any(emb_cos(case, ed_by_key[ek]["work_key"]) is not None
+               for ek in cands):
+            n_cases_with_emb += 1
+        if emb_cos(case, case["work_key"]) is not None:
+            n_true_with_emb += 1
+
+    results: dict = {}
+    author_band_by_variant: dict = {}
+    for variant in VARIANTS:
+        use_emb = variant in ("+emb", "full")
+        feature_rows = []
+        pair_index = []  # (case, edition)
+        for case in case_records:
+            for ek in candidates[case["key"]]:
+                ed = ed_by_key[ek]
+                f = pathb.pair_features(case, ed,
+                                        emb_cos(case, ed["work_key"])
+                                        if use_emb else None)
+                # pair_features computed the author verdict from the
+                # records' FULL key sets; substitute the variant's
+                # ablated verdict — the SQL band function takes the
+                # verdict as an input, so this is the only change.
+                f["author_verdict"] = variant_author(case, ed, variant)
+                df_min = min((tf.df.get(t, 0) for t in f["shared_tokens"]),
+                             default=None)
+                f["tf_rarity"] = (0.0 if df_min is None else
+                                  max(-3.0, min(3.0, math.log2(
+                                      (tf.n + 1) / (df_min + 1)) - 6.0)))
+                feature_rows.append(f)
+                pair_index.append((case, ed))
+        bands = []
+        for start in range(0, len(feature_rows), 50000):
+            bands.extend(pathb.apply_sql_bands(
+                conn, feature_rows[start:start + 50000]))
+        author_band_by_variant[variant] = bands
+        by_case: dict = defaultdict(list)
+        for f, b, (case, ed) in zip(feature_rows, bands, pair_index):
+            tf_adj = f["tf_rarity"] if b["title"] in ("high", "mid") else 0.0
+            by_case[case["key"]].append({
+                "work_key": ed["work_key"],
+                "score": pathb.score_pair(b, weights, tf_adj),
+                "work_veto": b["work_veto"],
+                "author_band": b["author"],
+                "title_band": b["title"],
+            })
+        upper = thresholds.get("upper")
+        lower = thresholds.get("lower")
+        n_recalled = n_top1 = n_band = 0
+        for case in case_records:
+            cand_works = {ed_by_key[ek]["work_key"]
+                          for ek in candidates[case["key"]]}
+            if case["work_key"] in cand_works:
+                n_recalled += 1
+            best = None
+            for p in by_case.get(case["key"], []):
+                if p["work_veto"]:
+                    continue
+                if best is None or p["score"] > best["score"]:
+                    best = p
+            if best is not None and best["work_key"] == case["work_key"]:
+                n_top1 += 1
+            if best is not None and lower is not None \
+                    and best["score"] >= lower \
+                    and (upper is None or best["score"] < upper):
+                n_band += 1
+        n = len(case_records)
+        results[variant] = {
+            "candidate_recall": prop(n_recalled, n),
+            "top1_accuracy": prop(n_top1, n),
+            "band_share": prop(n_band, n),
+            "n_auto_links": 0 if upper is None else None,
+        }
+    # Author-band movement: pairs whose author band is 'alias' in a
+    # variant but not in base (the witnesses' visible effect).
+    base_bands = author_band_by_variant["base"]
+    movement = {}
+    for variant in ("+wikidata", "+pinyin", "full"):
+        moved = sum(1 for b0, b1 in zip(base_bands,
+                                        author_band_by_variant[variant])
+                    if b0["author"] != b1["author"])
+        alias_gained = sum(1 for b0, b1 in zip(
+            base_bands, author_band_by_variant[variant])
+            if b1["author"] == "alias" and b0["author"] != "alias")
+        movement[variant] = {"pairs_author_band_changed": moved,
+                             "pairs_alias_gained": alias_gained}
+    return {
+        "suite": suite_name,
+        "n_cases": len(case_records),
+        "embedding_coverage": {
+            "cases_with_any_candidate_vector": prop(
+                n_cases_with_emb, len(case_records)),
+            "cases_whose_true_work_has_vector": prop(
+                n_true_with_emb, len(case_records)),
+            "note": ("PR 4 work vectors cover the 4,993 slice works "
+                     "only; B-enzh true works are mostly completion "
+                     "works without vectors, so the embedding "
+                     "witness can only fire where a candidate work "
+                     "is a slice work."),
+        },
+        "variants": results,
+        "author_band_movement_vs_base": movement,
+    }
+
+
+def author_cross_script_probe(cat, slice_authors: list) -> dict:
+    """Per-witness author-verdict probe on REAL cross-script names.
+
+    B-enzh cases share their author keys with the candidate editions
+    (both come from the same OL work), so the case-level author band
+    is 'agree' there regardless of witnesses — it cannot show what
+    pinyin/wikidata add. This probe can: for every slice author whose
+    wikidata row carries BOTH an English and a Chinese label, it
+    builds the serving-shaped pair — a listing whose author was
+    typed as the English label, against a candidate whose author is
+    the author's Chinese canonical form — and reports the verdict
+    distribution under each ablation variant. The reverse direction
+    (typed Chinese, candidate English) is reported too.
+    """
+    from collections import Counter
+
+    def typed_record(typed: str) -> dict:
+        base = {facets.author_name_key(typed)} - {""}
+        pinyin = facets.pinyin_keys(typed)
+        if not facets._CJK_RE.search(typed):
+            compact = facets.compact_latin_key(typed)
+            if compact:
+                pinyin = set(pinyin) | {compact}
+        return {"author_keys": set(), "base": base, "pinyin": pinyin}
+
+    def candidate_record(author_key: str, canonical: str,
+                         wd: dict | None) -> dict:
+        base = {facets.author_name_key(canonical)} - {""}
+        full = set(base)
+        pinyin = set()
+        forms = [canonical]
+        if wd:
+            forms += [wd.get("label_en"), wd.get("label_zh")] \
+                + list(wd.get("aliases_en") or []) \
+                + list(wd.get("aliases_zh") or [])
+        for form in forms:
+            if not form:
+                continue
+            full.add(facets.author_name_key(form))
+            pinyin |= facets.pinyin_keys(form)
+            if not facets._CJK_RE.search(str(form)):
+                compact = facets.compact_latin_key(form)
+                if compact:
+                    pinyin.add(compact)
+        full.discard("")
+        return {"author_keys": set(), "base": base, "full": full,
+                "pinyin": pinyin}
+
+    def verdict(typed: dict, cand: dict, variant: str) -> str:
+        if variant == "base":
+            return verdict_with([], typed["base"], set(),
+                                [], cand["base"], set())
+        if variant == "+wikidata":
+            return verdict_with([], typed["base"], set(),
+                                [], cand["full"], set())
+        if variant == "+pinyin":
+            return verdict_with([], typed["base"], typed["pinyin"],
+                                [], cand["base"], cand["pinyin"])
+        return verdict_with([], typed["base"], typed["pinyin"],
+                            [], cand["full"], cand["pinyin"])
+
+    directions = {"en_typed_vs_zh_candidate": Counter(),
+                  "zh_typed_vs_en_candidate": Counter()}
+    n_pairs = {"en_typed_vs_zh_candidate": 0,
+               "zh_typed_vs_en_candidate": 0}
+    per_variant = {v: {d: Counter() for d in directions}
+                   for v in ("base", "+wikidata", "+pinyin", "full")}
+    for a in slice_authors:
+        wd = cat.wikidata_by_author.get(a["key"])
+        if not wd or not wd.get("label_en") or not wd.get("label_zh"):
+            continue
+        canonical = (a.get("name") or a.get("personal_name") or "").strip()
+        if not canonical:
+            continue
+        cand = candidate_record(a["key"], canonical, wd)
+        # Direction 1: typed English label, candidate = the Chinese
+        # form (label_zh as the candidate's canonical form).
+        cand_zh = {"author_keys": set(),
+                   "base": {facets.author_name_key(wd["label_zh"])},
+                   "full": cand["full"], "pinyin": cand["pinyin"]}
+        typed_en = typed_record(wd["label_en"])
+        n_pairs["en_typed_vs_zh_candidate"] += 1
+        for v in per_variant:
+            per_variant[v]["en_typed_vs_zh_candidate"][
+                verdict(typed_en, cand_zh, v)] += 1
+        # Direction 2: typed Chinese label, candidate = English form.
+        cand_en = {"author_keys": set(),
+                   "base": {facets.author_name_key(wd["label_en"])},
+                   "full": cand["full"], "pinyin": cand["pinyin"]}
+        typed_zh = typed_record(wd["label_zh"])
+        n_pairs["zh_typed_vs_en_candidate"] += 1
+        for v in per_variant:
+            per_variant[v]["zh_typed_vs_en_candidate"][
+                verdict(typed_zh, cand_en, v)] += 1
+    out = {"n_authors_probed": n_pairs,
+           "verdicts": {}}
+    for v, dirs in per_variant.items():
+        out["verdicts"][v] = {
+            d: {band: dirs[d][band]
+                for band in ("agree", "alias", "partial", "conflict",
+                             "missing") if dirs[d][band]}
+            for d in directions}
+    return out
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--data-dir", type=Path, default=None)
+    args = parser.parse_args(argv)
+    data_dir = (args.data_dir or pathb.default_data_dir()).expanduser()
+
+    model = json.loads((data_dir / "out" / "pathb_model.json").read_text())
+    # pathb_model.json stores weights as {field_name: {band: weight}};
+    # pathb.score_pair takes the list form indexed by field position.
+    weights = [model["weights"][name] for name in pathb.FIELD_NAMES]
+    thresholds = model["thresholds"]
+
+    cat = pathb.Catalogue(data_dir)
+    slice_raw = pathb._read(data_dir / "parquet" / "slice_editions.parquet")
+    editions = [cat.edition_record(e) for e in slice_raw]
+
+    enzh_raw = pathb._read(
+        data_dir / "parquet" / "benchmarks" / "b_enzh.parquet")
+    enzh_cases = [cat.case_record(c, "b_enzh") for c in enzh_raw]
+    cat.ensure_authors({k for c in enzh_cases for k in c["author_keys"]})
+    # case_record froze the author key sets before ensure_authors ran
+    # for non-slice authors; rebuild them now that all authors exist.
+    enzh_cases = [cat.case_record(c, "b_enzh") for c in enzh_raw]
+
+    completion = pathb.load_reference_completion(
+        cat, data_dir, {"b_mask": [], "b_enzh": enzh_cases})
+    seen = {e["key"] for e in editions}
+    editions = editions + [e for e in completion if e["key"] not in seen]
+    ed_by_key = {e["key"]: e for e in editions}
+    tf = pathb.TermFreq(editions)
+
+    work_emb = pathb.load_work_embeddings(data_dir)
+    case_vecs: dict = {}
+    cv_path = data_dir / "out" / "case_embeddings.parquet"
+    if cv_path.exists():
+        table = pq.read_table(cv_path)
+        for k, v in zip(table.column("case_key").to_pylist(),
+                        table.column("embedding").to_pylist()):
+            case_vecs[k] = np.array(v, dtype=np.float32)
+
+    slice_author_rows = pathb._read(
+        data_dir / "parquet" / "slice_authors.parquet")
+    probe = author_cross_script_probe(cat, slice_author_rows)
+
+    conn = pathb.pg_connect()
+    out: dict = {
+        "generated_at": datetime.now(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"),
+        "model": {"round": model.get("round"),
+                  "thresholds": thresholds,
+                  "note": "Frozen PR 4 model; no refit in PR 7."},
+        "reference_editions": len(editions),
+        "author_cross_script_probe": probe,
+    }
+    out["b_enzh"] = evaluate_suite(
+        cat, data_dir, "b_enzh", enzh_cases, editions, ed_by_key,
+        weights, thresholds, conn, work_emb, case_vecs, tf)
+
+    shelf_path = data_dir / "parquet" / "benchmarks" / "b_shelf.parquet"
+    if shelf_path.exists():
+        shelf_raw = pathb._read(shelf_path)
+        shelf_cases = [cat.case_record(c, "b_shelf") for c in shelf_raw]
+        cat.ensure_authors({k for c in shelf_cases
+                            for k in c["author_keys"]})
+        shelf_cases = [cat.case_record(c, "b_shelf") for c in shelf_raw]
+        completion2 = pathb.load_reference_completion(
+            cat, data_dir, {"b_mask": [], "b_enzh": shelf_cases})
+        seen2 = {e["key"] for e in editions}
+        editions2 = editions + [e for e in completion2
+                                if e["key"] not in seen2]
+        out["b_shelf"] = evaluate_suite(
+            cat, data_dir, "b_shelf", shelf_cases, editions2,
+            {e["key"]: e for e in editions2},
+            weights, thresholds, conn, work_emb, case_vecs,
+            pathb.TermFreq(editions2))
+    else:
+        out["b_shelf"] = "PENDING OWNER DATA"
+    conn.close()
+
+    out_path = data_dir / "out" / "enzh_results.json"
+    out_path.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n",
+                        encoding="utf-8")
+    print(json.dumps(out["b_enzh"], indent=2, ensure_ascii=False))
+    print("author_cross_script_probe:")
+    print(json.dumps(probe, indent=2, ensure_ascii=False))
+    print(f"b_shelf: {out['b_shelf'] if isinstance(out['b_shelf'], str) else 'evaluated'}")
+    print(f"written: {out_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

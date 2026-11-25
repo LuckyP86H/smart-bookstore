@@ -23,6 +23,18 @@ describe("normalizeForAgreement", () => {
     expect(normalizeForAgreement("红楼梦")).toBe("红楼梦");
     expect(normalizeForAgreement("红楼梦（校注本）")).toBe("红楼梦 校注本");
   });
+
+  it("simplifies traditional characters (PR 7: OpenCC in TS)", () => {
+    // Expectations produced by Python facets.normalize_text first
+    // (the fit/serve parity probe set): traditional and simplified
+    // forms of the same title now normalise to the SAME key.
+    expect(normalizeForAgreement("紅樓夢")).toBe("红楼梦");
+    expect(normalizeForAgreement("紅樓夢")).toBe(
+      normalizeForAgreement("红楼梦"),
+    );
+    expect(normalizeForAgreement("臺灣文學")).toBe("台湾文学");
+    expect(normalizeForAgreement("圖書館學")).toBe("图书馆学");
+  });
 });
 
 describe("agreementBands / bandsPass — the lying-ISBN guard", () => {
@@ -87,6 +99,19 @@ describe("agreementBands / bandsPass — the lying-ISBN guard", () => {
   it("handles the CJK case: 红楼梦 by 曹雪芹", () => {
     const bands = agreementBands(
       { title: "红楼梦", author: "曹雪芹" },
+      {
+        editionTitle: "红楼梦",
+        workTitle: "红楼梦",
+        authorDisplay: "曹雪芹",
+      },
+    );
+    expect(bands).toEqual({ title: "exact", author: "exact" });
+    expect(bandsPass(bands)).toBe(true);
+  });
+
+  it("passes a traditional-script listing against the simplified reference (PR 7)", () => {
+    const bands = agreementBands(
+      { title: "紅樓夢", author: "曹雪芹" },
       {
         editionTitle: "红楼梦",
         workTitle: "红楼梦",

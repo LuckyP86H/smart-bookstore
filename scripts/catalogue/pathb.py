@@ -325,8 +325,23 @@ class Catalogue:
         self.con.execute(f"SET temp_directory='{data_dir}'")
         self.author_names: dict = {}
         self.author_name_keys: dict = {}
+        self.author_name_keys_base: dict = {}
+        self.author_pinyin_keys: dict = {}
         self.work_authors: dict = {}
         self.work_titles: dict = {}
+        # Wikidata alias harvest (PR 7, §3.7): the OL wikidata dump's
+        # per-author labels/aliases across scripts, keyed by OL author
+        # key. Merged into an author's name/pinyin keys whenever the
+        # author is added (see add_authors), so cross-script forms --
+        # including Wade-Giles forms carried as alias DATA -- take
+        # part in author comparison. The dump is authors-only
+        # (plan §1), so no work-title aliases come from it.
+        self.wikidata_by_author: dict = {}
+        wd_path = data_dir / "parquet" / "wikidata_authors.parquet"
+        if wd_path.exists():
+            for row in _read(wd_path):
+                if row.get("ol_author_key"):
+                    self.wikidata_by_author[row["ol_author_key"]] = row
         self.add_authors(_read(data_dir / "parquet" / "slice_authors.parquet"))
         for w in _read(data_dir / "parquet" / "slice_works.parquet"):
             self.work_authors[w["key"]] = list(w.get("author_keys") or [])
@@ -352,10 +367,36 @@ class Catalogue:
                 continue
             names = [a.get("name"), a.get("personal_name")] \
                 + list(a.get("alternate_names") or [])
+            # The pre-PR-7 key set (OL author record only, no
+            # wikidata merge, no pinyin): kept so the EN/ZH
+            # evaluation can ablate each PR 7 witness's contribution
+            # instead of asserting it (enzh_eval.py).
+            base_keys = {facets.author_name_key(n) for n in names if n}
+            base_keys.discard("")
+            self.author_name_keys_base[a["key"]] = base_keys
+            wd = self.wikidata_by_author.get(a["key"])
+            if wd:
+                names += [wd.get("label_en"), wd.get("label_zh")] \
+                    + list(wd.get("aliases_en") or []) \
+                    + list(wd.get("aliases_zh") or [])
             keys = {facets.author_name_key(n) for n in names if n}
             keys.discard("")
+            # Pinyin keys (§3.7, PR 7): for every name form, the
+            # pinyin forms of its CJK forms plus the compact form of
+            # its Latin forms, so "曹雪芹" and "Cao Xueqin" meet on
+            # "caoxueqin" inside author_verdict.
+            pinyin: set = set()
+            for n in names:
+                if not n:
+                    continue
+                pinyin |= facets.pinyin_keys(n)
+                if not facets._CJK_RE.search(str(n)):
+                    compact = facets.compact_latin_key(n)
+                    if compact:
+                        pinyin.add(compact)
             self.author_names[a["key"]] = a.get("name") or a.get("personal_name")
             self.author_name_keys[a["key"]] = keys
+            self.author_pinyin_keys[a["key"]] = pinyin
 
     def ensure_authors(self, author_keys) -> None:
         missing = [k for k in author_keys if k not in self.author_names]
@@ -384,8 +425,12 @@ class Catalogue:
                                 e.get("languages"))
         author_keys = self.work_authors.get(e.get("work_key"), [])
         name_keys = set()
+        base_name_keys = set()
+        pinyin_keys = set()
         for k in author_keys:
             name_keys |= self.author_name_keys.get(k, set())
+            base_name_keys |= self.author_name_keys_base.get(k, set())
+            pinyin_keys |= self.author_pinyin_keys.get(k, set())
         ids = set()
         for v in (e.get("isbn_13") or []):
             ids.add("isbn:" + str(v).strip())
@@ -393,6 +438,17 @@ class Catalogue:
             ids.add("lccn:" + str(v).strip().lower())
         for v in (e.get("oclc_numbers") or []):
             ids.add("oclc:" + str(v).strip())
+        # Unified Book Number (§3.1/§3.2, PR 7): a witness identifier
+        # when a source carries one. The OL editions dump carries no
+        # UBN field (verified against the parsed schema), so this is
+        # empty for dump-sourced records today; listing-side records
+        # (B-shelf, merchant facets) are where the value exists.
+        ubn_raw = e.get("unified_book_number")
+        for v in ([ubn_raw] if isinstance(ubn_raw, str)
+                  else list(ubn_raw or [])):
+            ident = facets.ubn_identifier(v)
+            if ident:
+                ids.add(ident)
         publishers = e.get("publishers") or []
         return {
             "key": e["key"],
@@ -403,6 +459,8 @@ class Catalogue:
                 " ".join(p for p in (title, e.get("subtitle")) if p)),
             "author_keys": author_keys,
             "author_name_keys": name_keys,
+            "author_name_keys_base": base_name_keys,
+            "author_pinyin_keys": pinyin_keys,
             "publish_year": e.get("publish_year"),
             "publisher_norm": (facets.normalize_text(publishers[0])
                                if publishers else None),
@@ -416,9 +474,23 @@ class Catalogue:
                                 None, case.get("languages"))
         author_keys = list(case.get("author_keys") or [])
         name_keys = set()
+        base_name_keys = set()
+        pinyin_keys = set()
         for k in author_keys:
             name_keys |= self.author_name_keys.get(k, set())
+            base_name_keys |= self.author_name_keys_base.get(k, set())
+            pinyin_keys |= self.author_pinyin_keys.get(k, set())
         publishers = case.get("publishers") or []
+        # Benchmark cases mask ISBNs by construction, but a case may
+        # carry a Unified Book Number (B-shelf-style rows): it is a
+        # witness identifier, not masked and never a join key.
+        case_ids = set()
+        ubn_raw = case.get("unified_book_number")
+        for v in ([ubn_raw] if isinstance(ubn_raw, str)
+                  else list(ubn_raw or [])):
+            ident = facets.ubn_identifier(v)
+            if ident:
+                case_ids.add(ident)
         return {
             "key": f"{suite}:{case['case_id']}",
             "case_id": case["case_id"],
@@ -432,12 +504,14 @@ class Catalogue:
                                      case.get("subtitle")) if p)),
             "author_keys": author_keys,
             "author_name_keys": name_keys,
+            "author_name_keys_base": base_name_keys,
+            "author_pinyin_keys": pinyin_keys,
             "publish_year": case.get("publish_year"),
             "publisher_norm": (facets.normalize_text(publishers[0])
                                if publishers else None),
             "number_of_pages": case.get("number_of_pages"),
             "languages": list(case.get("languages") or []),
-            "identifiers": set(),  # masked by construction
+            "identifiers": case_ids,
             "stratum": case.get("stratum"),
         }
 
@@ -449,6 +523,14 @@ def author_verdict(a: dict, b: dict) -> str:
         return "agree"
     na, nb = a["author_name_keys"], b["author_name_keys"]
     if na and nb and na & nb:
+        return "alias"
+    # Pinyin evidence (§3.7, PR 7): a Chinese name and its pinyin
+    # romanisation (e.g. a merchant-typed "Cao Xueqin" against the
+    # reference's 曹雪芹) meet on the pinyin key set. This is alias
+    # evidence, never 'agree': romanisation is many-to-one.
+    pa, pb = a.get("author_pinyin_keys") or set(), \
+        b.get("author_pinyin_keys") or set()
+    if pa and pb and pa & pb:
         return "alias"
     if na and nb:
         tokens_a = set()

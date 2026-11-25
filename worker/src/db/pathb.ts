@@ -25,6 +25,8 @@
 
 import { finishRun, startRun } from "../ai/runs";
 import { normalizeForAgreement } from "../identity/agreement";
+import { normalizeScript } from "../identity/opencc";
+import { normalizeUbn } from "../identity/ubn";
 import type { Db, QueryRunner, TransactionRunner } from "./client";
 
 export interface PathBDeps {
@@ -43,6 +45,10 @@ export interface ListingForPathB {
   language?: string | null;
   /** Canonical ISBN-13 from listing_facets, when one is known. */
   isbn13?: string | null;
+  /** Unified Book Number (统一书号) from listing_facets, when the
+   * listing carries one (pre-1987 mainland Chinese books, §3.1).
+   * A witness identifier only — see bandsFor's id_state. */
+  unifiedBookNumber?: string | null;
 }
 
 export type Bands = {
@@ -225,8 +231,13 @@ export function chineseNumeralToInt(text: string): number | null {
 
 export function extractPartLite(title: string | null): string | null {
   if (title === null || title === "") return null;
-  if (!VOLUME_GATE_RE.test(title)) return null;
-  const norm = title.normalize("NFKC");
+  // PR 7 parity with facets.extract_part: the gate sees the raw
+  // title AND the NFKC + OpenCC-normalised title (VOLUME_RE's CJK
+  // alternatives are simplified, so a traditional 上冊 title could
+  // never pass a raw-only gate), and the part is read from the
+  // normalised text.
+  const norm = normalizeScript(title);
+  if (!VOLUME_GATE_RE.test(title) && !VOLUME_GATE_RE.test(norm)) return null;
   const m = PART_NUM_RE.exec(norm);
   if (m) {
     const raw = m[1] ?? m[2] ?? m[3];
@@ -247,19 +258,25 @@ export function extractPartLite(title: string | null): string | null {
 
 export function hasCompanionMarker(title: string | null): boolean {
   if (title === null) return false;
-  return /study guide|summary|workbook|companion|导读|解读|学习指导|学习辅导/i.test(
-    title,
-  );
+  // PR 7: the normalised (NFKC + OpenCC) form is tested too, so a
+  // traditional 導讀/解讀 marker fires exactly as in Python's
+  // facets.extract_companion (which gates on raw OR normalised).
+  const re = /study guide|summary|workbook|companion|导读|解读|学习指导|学习辅导/i;
+  return re.test(title) || re.test(normalizeScript(title));
 }
 
 export function hasAbridgedMarker(title: string | null): boolean {
   if (title === null) return false;
-  return /abridged|condensed|缩写|节选|删节|简写本/i.test(title);
+  const re = /abridged|condensed|缩写|节选|删节|简写本/i;
+  return re.test(title) || re.test(normalizeScript(title));
 }
 
 export function extractEditionStatementLite(title: string | null): string | null {
   if (title === null) return null;
-  const norm = title.normalize("NFKC");
+  // PR 7: NFKC + OpenCC (facets.normalize_text's script steps), so
+  // 修訂版/增訂版 normalise to 修订版/增订版 and the word checks
+  // below fire — the PR 5 sanctioned residue closes here.
+  const norm = normalizeScript(title);
   // facets.py's _EDITION_NUM_RE is ONE regex with three alternatives,
   // so Python's search finds the LEFTMOST edition statement across
   // all forms (第X版, "Nth edition", "edition N"). The TS lite
@@ -278,10 +295,10 @@ export function extractEditionStatementLite(title: string | null): string | null
       if (n !== null) return `ed:${n}`;
     }
   }
-  if (/revised/i.test(title) || /修订/.test(title)) return "ed:revised";
-  if (/expanded/i.test(title) || /增订/.test(title)) return "ed:expanded";
-  if (/annotated/i.test(title) || /注释/.test(title)) return "ed:annotated";
-  if (/illustrated/i.test(title) || /插图/.test(title)) return "ed:illustrated";
+  if (/revised/i.test(norm) || /修订/.test(norm)) return "ed:revised";
+  if (/expanded/i.test(norm) || /增订/.test(norm)) return "ed:expanded";
+  if (/annotated/i.test(norm) || /注释/.test(norm)) return "ed:annotated";
+  if (/illustrated/i.test(norm) || /插图/.test(norm)) return "ed:illustrated";
   return null;
 }
 
@@ -309,10 +326,19 @@ export function languageRelation(
   return na === nb ? "same" : "disjoint";
 }
 
+/** An author matched through the alias table: its canonical name
+ * plus its stored pinyin key (ref_authors.pinyin_key, filled by the
+ * seed loader from the PR 7 wikidata harvest), when one exists. */
+export interface AliasAuthor {
+  name: string;
+  pinyinKey: string | null;
+}
+
 export function authorVerdict(
   listingAuthor: string,
   authorDisplay: string | null,
-  aliasAuthorNames: string[],
+  aliasAuthors: AliasAuthor[],
+  displayPinyinKey?: string | null,
 ): string {
   const listing = normalizeForAgreement(listingAuthor);
   if (listing === "" || authorDisplay === null || authorDisplay.trim() === "") {
@@ -320,9 +346,29 @@ export function authorVerdict(
   }
   const display = normalizeForAgreement(authorDisplay);
   if (listing === display) return "agree";
-  for (const alias of aliasAuthorNames) {
-    const aliasNorm = normalizeForAgreement(alias);
+  for (const alias of aliasAuthors) {
+    const aliasNorm = normalizeForAgreement(alias.name);
     if (aliasNorm !== "" && display.includes(aliasNorm)) return "alias";
+    // Pinyin evidence (§3.7, PR 7): the DISPLAY name is the pinyin
+    // romanisation of an alias-matched author's Chinese name (the
+    // stored pinyin key, spaces ignored — "Cao Xueqin" the display
+    // vs "cao xue qin" the key). Alias evidence, never 'agree':
+    // romanisation is many-to-one, as in Python's author_verdict.
+    if (alias.pinyinKey !== null && alias.pinyinKey !== "") {
+      const pinyinCompact = alias.pinyinKey.replace(/\s+/g, "");
+      if (pinyinCompact !== "" && display.replace(/\s+/g, "") === pinyinCompact) {
+        return "alias";
+      }
+    }
+  }
+  // The other direction: the LISTING author is the pinyin form and
+  // the display author's stored pinyin key matches it.
+  if (displayPinyinKey !== null && displayPinyinKey !== undefined
+      && displayPinyinKey !== "") {
+    const pinyinCompact = displayPinyinKey.replace(/\s+/g, "");
+    if (pinyinCompact !== "" && listing.replace(/\s+/g, "") === pinyinCompact) {
+      return "alias";
+    }
   }
   // Python parity (pathb.py author_verdict): a shared token counts
   // toward "partial" only at length >= 3, not >= 2.
@@ -354,6 +400,13 @@ interface CandidateRow {
   language: string | null;
   pageCount: number | null;
   titleTrgm: number | null;
+  /** Always null for dump-sourced candidates: ref_editions has no
+   * UBN column and the OL dump carries no UBN field (PR 7). The
+   * field exists so the identifier witness in bandsFor is complete
+   * for any future UBN-bearing candidate source — which must also
+   * add the column to candidateRows' SELECT below, since this
+   * mapping alone does not fetch it. */
+  unifiedBookNumber: string | null;
 }
 
 async function candidateRows(
@@ -395,46 +448,107 @@ async function candidateRows(
         ? null
         : Math.trunc(toNumberOrNull(row["page_count"]) as number),
     titleTrgm: toNumberOrNull(row["title_trgm"]),
+    unifiedBookNumber: toTextOrNull(row["unified_book_number"]),
   }));
 }
 
 async function aliasAuthorNames(
   run: QueryRunner,
   listingAuthor: string,
-): Promise<string[]> {
+): Promise<AliasAuthor[]> {
   const key = normalizeForAgreement(listingAuthor);
   if (key === "") return [];
+  // PR 7: the listing author can now match an author through its
+  // alias_key (as before), its canonical name_key, or its stored
+  // pinyin_key — spaced ("cao xue qin") or compact ("caoxueqin"),
+  // since romanised spacing is inconsistent in the wild. The
+  // author's pinyin key rides along for authorVerdict's pinyin path.
   const rows = await run(
-    `SELECT ra.name AS author_name
-     FROM public.ref_author_aliases ala
-     JOIN public.ref_authors ra ON ra.id = ala.author_ref_id
-     WHERE ala.alias_key = $1`,
+    `SELECT ra.name AS author_name, ra.pinyin_key AS pinyin_key
+     FROM public.ref_authors ra
+     WHERE ra.name_key = $1
+        OR ra.pinyin_key = $1
+        OR ra.pinyin_key = $2
+        OR EXISTS (
+          SELECT 1 FROM public.ref_author_aliases ala
+          WHERE ala.author_ref_id = ra.id AND ala.alias_key = $1
+        )`,
+    [key, key.replace(/\s+/g, "")],
+  );
+  return rows.map((row) => ({
+    name: String(row["author_name"] ?? ""),
+    pinyinKey: toTextOrNull(row["pinyin_key"]),
+  }));
+}
+
+/** The stored pinyin key of the candidate's display author, looked
+ * up by its normalised name/alias key; null when unknown. One extra
+ * lookup per candidate — Act 1 candidate counts are ≤ 20. No index
+ * exists on ref_authors.name_key, ref_authors.pinyin_key, or
+ * ref_author_aliases.alias_key in any migration, so this is a
+ * sequential scan; fine at Act 1 scale. name_key has no unique
+ * constraint either and same-name authors are common, so the query
+ * orders by pinyin_key NULLS LAST: without it, LIMIT 1 could pick
+ * a NULL-pinyin namesake row and silently miss the alias evidence
+ * (only 1,109 of 5,070 slice authors carry a pinyin key). */
+async function displayPinyinKey(
+  run: QueryRunner,
+  authorDisplay: string | null,
+): Promise<string | null> {
+  if (authorDisplay === null || authorDisplay.trim() === "") return null;
+  const key = normalizeForAgreement(authorDisplay);
+  if (key === "") return null;
+  const rows = await run(
+    `SELECT ra.pinyin_key AS pinyin_key
+     FROM public.ref_authors ra
+     WHERE ra.name_key = $1
+        OR EXISTS (
+          SELECT 1 FROM public.ref_author_aliases ala
+          WHERE ala.author_ref_id = ra.id AND ala.alias_key = $1
+        )
+     ORDER BY ra.pinyin_key NULLS LAST
+     LIMIT 1`,
     [key],
   );
-  return rows.map((row) => String(row["author_name"] ?? ""));
+  return rows.length === 0 ? null : toTextOrNull(rows[0]["pinyin_key"]);
 }
 
 async function bandsFor(
   run: QueryRunner,
   listing: ListingForPathB,
   candidate: CandidateRow,
-  aliases: string[],
+  aliases: AliasAuthor[],
 ): Promise<Bands> {
-  const idState =
-    listing.isbn13 === null || listing.isbn13 === undefined
-      ? "missing"
-      : candidate.isbn13 === null
-        ? "missing"
-        : listing.isbn13 === candidate.isbn13
-          ? "agree"
-          : "disjoint";
+  // Identifier state (§3.2 witness: identifier agreement). A
+  // Unified Book Number agreement is identifier evidence exactly
+  // like an ISBN agreement — and like an ISBN it is never a join
+  // key. Reference editions carry no UBN in the OL dump (verified
+  // against the parsed editions schema), so candidate.ubn is null
+  // for every dump-sourced candidate today and the UBN branch is
+  // inert until a UBN-bearing candidate source exists; the ISBN
+  // logic below is unchanged.
+  const listingUbn = normalizeUbn(listing.unifiedBookNumber);
+  const candidateUbn = normalizeUbn(candidate.unifiedBookNumber);
+  let idState: string;
+  if (listingUbn !== null && candidateUbn !== null) {
+    idState = listingUbn === candidateUbn ? "agree" : "disjoint";
+  } else if (
+    listing.isbn13 !== null && listing.isbn13 !== undefined
+    && candidate.isbn13 !== null
+  ) {
+    idState = listing.isbn13 === candidate.isbn13 ? "agree" : "disjoint";
+  } else {
+    idState = "missing";
+  }
+  const candPinyinKey = await displayPinyinKey(run, candidate.authorDisplay);
   const rows = await run(
     `SELECT * FROM public.pathb_bands($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
     [
       idState,
       candidate.titleTrgm,
       null, // title_emb: no comparable listing vector pre-F2-apply; 'missing' band, as fitting treated edition-edition pairs
-      authorVerdict(listing.author, candidate.authorDisplay, aliases),
+      authorVerdict(listing.author, candidate.authorDisplay, aliases,
+                    candPinyinKey),
       listing.publicationYear ?? null,
       candidate.publishYear,
       normalizeForAgreement(listing.publisher ?? "") || null,

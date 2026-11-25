@@ -163,6 +163,61 @@ def test_edition_veto_statement_conflict() -> None:
 
 
 # ---------------------------------------------------------------------------
+# PR 7 (EN/ZH stratum) -- OpenCC-before-gate, pinyin keys, UBN witness
+# ---------------------------------------------------------------------------
+
+
+def test_traditional_part_gate_after_opencc() -> None:
+    # VOLUME_RE's CJK alternatives are simplified; the gate must see
+    # the OpenCC-normalised text or traditional volume markers are
+    # missed (PR 7 probe: both returned None / no companion before).
+    assert facets.extract_part("叢書（上冊）") == "pos:upper"
+    assert facets.extract_part("叢書（下卷）") == "pos:lower"
+    assert facets.extract_part("講義第十二冊") == "vol:12"
+
+
+def test_traditional_companion_gate_after_opencc() -> None:
+    assert facets.parse_facets("紅樓夢導讀")["is_companion"]
+    assert facets.parse_facets("紅樓夢解讀")["is_companion"]
+    assert facets.extract_companion("紅樓夢導讀") == "companion:daodu"
+    assert not facets.parse_facets("紅樓夢")["is_companion"]
+
+
+def test_pinyin_key() -> None:
+    assert facets.pinyin_key("曹雪芹") == "cao xue qin"
+    assert facets.pinyin_key("魯迅") == "lu xun"
+    assert facets.pinyin_key("Cao Xueqin") == ""  # Latin: not pinyin-derived
+    assert facets.pinyin_keys("曹雪芹") == {"cao xue qin", "caoxueqin"}
+    assert facets.compact_latin_key("Cao Xueqin") == "caoxueqin"
+    # The two sides meet: pinyin of the Chinese name vs the compact
+    # form of the romanised name.
+    assert facets.pinyin_keys("曹雪芹") & {facets.compact_latin_key("Cao Xueqin")}
+
+
+def test_ubn_normalisation() -> None:
+    assert facets.normalize_ubn("10047·123") == "10047.123"
+    assert facets.normalize_ubn("10047.123") == "10047.123"
+    assert facets.normalize_ubn("11001 - 25") == "11001.25"
+    assert facets.normalize_ubn("10047") is None       # no separator: not a UBN
+    assert facets.normalize_ubn("9780306406157") is None  # an ISBN is not a UBN
+    assert facets.normalize_ubn("") is None
+    assert facets.ubn_identifier("10047·123") == "ubn:10047.123"
+
+
+def test_author_verdict_pinyin_alias() -> None:
+    from pathb import author_verdict
+
+    zh = {"author_keys": [], "author_name_keys": {"曹雪芹"},
+          "author_pinyin_keys": facets.pinyin_keys("曹雪芹")}
+    latin = {"author_keys": [], "author_name_keys": {"cao xueqin"},
+             "author_pinyin_keys": {facets.compact_latin_key("Cao Xueqin")}}
+    assert author_verdict(zh, latin) == "alias"
+    other = {"author_keys": [], "author_name_keys": {"lu xun"},
+             "author_pinyin_keys": {facets.compact_latin_key("Lu Xun")}}
+    assert author_verdict(zh, other) == "conflict"
+
+
+# ---------------------------------------------------------------------------
 # Band edges, EM toy, threshold helper (pathb.py machinery)
 # ---------------------------------------------------------------------------
 

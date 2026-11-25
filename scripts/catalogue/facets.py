@@ -58,6 +58,15 @@ except Exception as exc:
         "facets.py requires opencc (pip install opencc-python-reimplemented)"
     ) from exc
 
+try:
+    from pypinyin import lazy_pinyin
+
+    _lazy_pinyin = lazy_pinyin
+except Exception as exc:
+    raise RuntimeError(
+        "facets.py requires pypinyin (pip install pypinyin)"
+    ) from exc
+
 
 def normalize_text(text) -> str:
     """NFKC + OpenCC traditional->simplified, case-folded, ws-collapsed.
@@ -198,9 +207,19 @@ def extract_part(title, subtitle=None) -> str | None:
     v3 pattern, used unchanged.
     """
     text = " ".join(p for p in (title, subtitle) if p)
-    if not text or not VOLUME_RE.search(text):
+    if not text:
         return None
     norm = normalize_text(text)
+    # The VOLUME_RE gate runs over the NORMALISED text as well as the
+    # raw text (PR 7, §3.7: OpenCC before any comparison step). The
+    # regex itself is unchanged, but its CJK alternatives are written
+    # in simplified characters (上册/第X册), so a traditional-only
+    # title (上冊) could never pass the raw-text gate even though the
+    # part number is then read from the normalised text. Searching
+    # the normalised form closes exactly that gap; the raw search is
+    # kept so no previously-firing case can stop firing.
+    if not (VOLUME_RE.search(text) or VOLUME_RE.search(norm)):
+        return None
     m = _PART_NUM_RE.search(norm)
     if m:
         raw = m.group(1) or m.group(2) or m.group(3)
@@ -272,9 +291,15 @@ def extract_companion(*texts) -> str | None:
     behaviour); this function only classifies which marker fired.
     """
     joined = " ".join(t for t in texts if t)
-    if not joined or not COMPANION_RE.search(joined):
+    if not joined:
         return None
     norm = normalize_text(joined)
+    # Same PR 7 gate fix as extract_part: COMPANION_RE's CJK
+    # alternatives are simplified (导读/解读), so the gate must also
+    # see the OpenCC-normalised text or a traditional companion
+    # marker (導讀) is missed entirely.
+    if not (COMPANION_RE.search(joined) or COMPANION_RE.search(norm)):
+        return None
     for needle, kind in _COMPANION_KINDS:
         if normalize_text(needle) in norm:
             return kind
@@ -375,6 +400,82 @@ def author_name_key(name) -> str:
     key = normalize_text(name)
     key = re.sub(r"[^\w ]+", " ", key, flags=re.UNICODE)
     return re.sub(r"\s+", " ", key).strip()
+
+
+_CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+
+
+def pinyin_key(name) -> str:
+    """Pinyin comparison key for a Chinese personal name (§3.7).
+
+    Returns the toneless pinyin of the (OpenCC-normalised) name with
+    syllables joined by single spaces -- ``曹雪芹`` -> ``"cao xue
+    qin"`` -- or "" when the name carries no CJK characters (a Latin
+    name's key is its author_name_key, not a pinyin form). Romanised
+    forms in the wild space the syllables inconsistently ("Cao
+    Xueqin" vs "Cao Xue Qin"), so callers comparing against a Latin
+    string should use :func:`pinyin_keys`, which also yields the
+    space-free compact form both sides can meet on. Wade-Giles forms
+    ("Tsao Hsueh-chin") are NOT derivable by rule and never produced
+    here -- they arrive only as alias data (§3.7).
+    """
+    if not name or not _CJK_RE.search(str(name)):
+        return ""
+    syllables = _lazy_pinyin(normalize_text(name))
+    cleaned = [s for s in (re.sub(r"[^a-z]", "", s) for s in syllables) if s]
+    return " ".join(cleaned)
+
+
+def pinyin_keys(name) -> set:
+    """All pinyin comparison forms for *name*: the syllable-spaced
+    key and its space-free compact form. Empty for non-CJK names."""
+    key = pinyin_key(name)
+    if not key:
+        return set()
+    return {key, key.replace(" ", "")}
+
+
+def compact_latin_key(name) -> str:
+    """Space-free form of a Latin author key ("Cao Xueqin" ->
+    "caoxueqin"): the form a romanised name meets a pinyin key on."""
+    return author_name_key(name).replace(" ", "")
+
+
+# ---------------------------------------------------------------------------
+# Unified Book Number (统一书号) -- §3.1/§3.2: a witness identifier for
+# pre-1987 mainland Chinese books, which carry a UBN instead of an
+# ISBN. A UBN is two numeric groups -- a subject-class number and a
+# serial number within the class -- printed with a middle-dot /
+# period / hyphen separator (e.g. "10047·123", "11001.25"). It is
+# evidence about a link, never a key: two records sharing a canonical
+# UBN agree on an identifier; it joins nothing by itself.
+# ---------------------------------------------------------------------------
+
+_UBN_RE = re.compile(
+    r"^\s*(\d{1,6})\s*[·.\-—/]\s*(\d{1,7})\s*$")
+
+
+def normalize_ubn(raw) -> str | None:
+    """Canonical UBN ("10047·123" / "10047.123" -> "10047.123"), or
+    None when the string is not UBN-shaped. Conservative by design:
+    a bare digit string (which could be anything, including a
+    truncated ISBN) is NOT a UBN -- the separator is part of the
+    printed form."""
+    if not raw:
+        return None
+    text = unicodedata.normalize("NFKC", str(raw))
+    m = _UBN_RE.match(text)
+    if not m:
+        return None
+    return f"{m.group(1)}.{m.group(2)}"
+
+
+def ubn_identifier(raw) -> str | None:
+    """The identifier-set entry for a UBN ("ubn:10047.123"), matching
+    the isbn:/lccn:/oclc: prefix convention of the identifier sets in
+    pathb.py, or None."""
+    canon = normalize_ubn(raw)
+    return f"ubn:{canon}" if canon else None
 
 
 def work_vetoes(fa: dict, fb: dict, author_verdict: str = "unknown") -> list:

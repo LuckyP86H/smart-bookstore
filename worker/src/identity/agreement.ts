@@ -12,6 +12,8 @@
 // guard, not the matcher — Path B in PR 4 does the real scoring):
 // normalised equality, then containment, then author token overlap.
 
+import { toSimplified } from "./opencc";
+
 // A type alias, not an interface: it is passed as a jsonb parameter
 // through db/client's QueryValue, which requires an index signature
 // (type aliases get one implicitly; interfaces do not).
@@ -21,21 +23,18 @@ export type AgreementBands = {
 };
 
 /**
- * Unicode NFKC, lowercase, punctuation to spaces, whitespace
- * collapsed. NFKC comes first so full-width forms (e.g. 第１２册's
- * digits) fold to their ASCII equivalents before any comparison —
- * the same first step as Python's facets.normalize_text (NFKC +
- * OpenCC). Residue: OpenCC traditional→simplified conversion has no
- * TS counterpart here, so a traditional-only listing title can still
- * differ from a simplified reference key; the reference-side keys in
- * the DB were built by the Python loader with OpenCC applied.
- * CJK text has no case or word spaces and passes through untouched
- * apart from punctuation, which is what the guard needs for equality
- * checks.
+ * Unicode NFKC, OpenCC traditional→simplified, lowercase,
+ * punctuation to spaces, whitespace collapsed — the same steps, in
+ * the same order, as Python's facets.normalize_text (NFKC + OpenCC
+ * + case-fold) plus this guard's punctuation folding. NFKC comes
+ * first so full-width forms (e.g. 第１２册's digits) fold to their
+ * ASCII equivalents before any comparison. PR 7 closed the former
+ * residue: OpenCC now runs here too (worker/src/identity/opencc.ts),
+ * so a traditional-only listing title normalises to the same key as
+ * its simplified form, matching the Python-built reference keys.
  */
 export function normalizeForAgreement(text: string): string {
-  return text
-    .normalize("NFKC")
+  return toSimplified(text.normalize("NFKC"))
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .replace(/\s+/g, " ")
