@@ -40,7 +40,9 @@
 
 with
 bt as (
-  select format_type(a.atttypid, a.atttypmod) as t
+  -- Strip any schema qualifier: format_type prints 'extensions.' when that
+  -- schema is not on search_path, so V06 must not depend on the session.
+  select regexp_replace(format_type(a.atttypid, a.atttypmod), '^[^(]*\.', '') as t
   from pg_attribute a
   where a.attrelid = 'public.books'::regclass
     and a.attname = 'embedding' and not a.attisdropped

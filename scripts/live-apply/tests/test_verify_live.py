@@ -35,8 +35,8 @@ PSQL = shutil.which("psql") or "/opt/homebrew/opt/postgresql@18/bin/psql"
 
 # Replica spelling of V06 (no pgvector on the scratch cluster).
 REPLICA = {
-    ("V06", "vector(384) (384)"): "extensions.vector_r384 (384)",
-    ("V06", "vector(1024) (1024)"): "extensions.vector_r1024 (1024)",
+    ("V06", "vector(384) (384)"): "vector_r384 (384)",
+    ("V06", "vector(1024) (1024)"): "vector_r1024 (1024)",
 }
 
 
