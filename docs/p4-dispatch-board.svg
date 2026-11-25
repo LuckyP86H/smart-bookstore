@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="864" viewBox="0 0 1280 864" font-family="Segoe UI, Helvetica, Arial, 'PingFang SC', 'Noto Sans CJK SC', sans-serif" role="img" aria-labelledby="t d"><title id="t">P4 Act 1 dispatch board</title><desc id="d">Status 2026-11-25: PRs 1-7 merged; remaining work packages for PR 8 (photo flows), PR 9 (closeout) and the live-apply kit, with the owner inputs each one waits on. Source: plan section 16.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#7cc4ff"/></marker></defs>
+<rect width="1280" height="864" fill="#0f131a"/>
+<text x="16" y="38" font-size="21" font-weight="bold" fill="#e8ecf3">P4 Act 1 — remaining work, dispatch board</text>
+<text x="16" y="58" font-size="12.5" fill="#aeb8c8">Status 2026-11-25 · branch feat/worker-native-route-b · source of truth: docs/P4-BOOKS-FINAL-PLAN.md §16</text>
+<text x="16" y="88" font-size="12" font-weight="bold" fill="#3fb950">MERGED</text>
+<rect x="16" y="98" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
+<text x="28" y="121" font-size="14" font-weight="bold" fill="#e8ecf3">PR 1 <tspan fill="#3fb950" font-size="12">✓ #62 · #74</tspan></text>
+<text x="28" y="141" font-size="11.5" fill="#aeb8c8">catalogue + benchmarks</text>
+<rect x="16" y="164" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
+<text x="28" y="187" font-size="14" font-weight="bold" fill="#e8ecf3">PR 2 <tspan fill="#3fb950" font-size="12">✓ #63</tspan></text>
+<text x="28" y="207" font-size="11.5" fill="#aeb8c8">schema + AI platform</text>
+<rect x="16" y="230" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
+<text x="28" y="253" font-size="14" font-weight="bold" fill="#e8ecf3">PR 3 <tspan fill="#3fb950" font-size="12">✓ #67</tspan></text>
+<text x="28" y="273" font-size="11.5" fill="#aeb8c8">seed + Path A + page</text>
+<rect x="16" y="296" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
+<text x="28" y="319" font-size="14" font-weight="bold" fill="#e8ecf3">PR 4 <tspan fill="#3fb950" font-size="12">✓ #75</tspan></text>
+<text x="28" y="339" font-size="11.5" fill="#aeb8c8">Path B offline</text>
+<rect x="16" y="362" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
+<text x="28" y="385" font-size="14" font-weight="bold" fill="#e8ecf3">PR 5 <tspan fill="#3fb950" font-size="12">✓ #78</tspan></text>
+<text x="28" y="405" font-size="11.5" fill="#aeb8c8">Path B online + band</text>
+<rect x="16" y="428" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
+<text x="28" y="451" font-size="14" font-weight="bold" fill="#e8ecf3">PR 6 <tspan fill="#3fb950" font-size="12">✓ #79</tspan></text>
+<text x="28" y="471" font-size="11.5" fill="#aeb8c8">work pages complete</text>
+<rect x="16" y="494" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
+<text x="28" y="517" font-size="14" font-weight="bold" fill="#e8ecf3">PR 7 <tspan fill="#3fb950" font-size="12">✓ #80</tspan></text>
+<text x="28" y="537" font-size="11.5" fill="#aeb8c8">EN/ZH stratum</text>
+<rect x="210" y="70" width="788" height="232" rx="12" fill="#141922" stroke="#3a4356"/>
+<text x="224" y="89" font-size="12.5" font-weight="bold" fill="#aeb8c8">PR 8 · photo flows (Step 9)</text>
+<rect x="210" y="312" width="788" height="124" rx="12" fill="#141922" stroke="#3a4356"/>
+<text x="224" y="331" font-size="12.5" font-weight="bold" fill="#aeb8c8">PR 9 · closeout (Step 10)</text>
+<rect x="210" y="446" width="788" height="124" rx="12" fill="#141922" stroke="#3a4356"/>
+<text x="224" y="465" font-size="12.5" font-weight="bold" fill="#aeb8c8">Live-apply kit + B-shelf (carried from PRs 5–7)</text>
+<rect x="210" y="580" width="788" height="114" rx="12" fill="#141922" stroke="#3a4356"/>
+<text x="224" y="599" font-size="12.5" font-weight="bold" fill="#aeb8c8">Hygiene · one implementation per job (no new behaviour)</text>
+<line x1="346" y1="184" x2="377" y2="206" stroke="#7cc4ff" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="604" y1="184" x2="573" y2="206" stroke="#7cc4ff" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="862" y1="184" x2="862" y2="206" stroke="#7cc4ff" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="604" y1="184" x2="764" y2="206" stroke="#7cc4ff" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="597" y1="249" x2="740" y2="249" stroke="#7cc4ff" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="726" y1="383" x2="740" y2="383" stroke="#7cc4ff" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="468" y1="517" x2="482" y2="517" stroke="#7cc4ff" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="224" y="98" width="244" height="86" rx="8" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="236" y="122" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-8A</text>
+<rect x="391.6" y="107" width="68" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
+<text x="426" y="120.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">START NOW</text>
+<text x="236" y="142" font-size="12.5" fill="#e8ecf3">Pre-register + scorer</text>
+<text x="236" y="160" font-size="11" fill="#aeb8c8">rules, IoU, keep/replace margin</text>
+<text x="236" y="175" font-size="11" fill="#aeb8c8">ISBN check-digit self-grader</text>
+<rect x="740" y="98" width="244" height="86" rx="8" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="752" y="122" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-8B</text>
+<rect x="907.6" y="107" width="68" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
+<text x="942" y="120.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">START NOW</text>
+<text x="752" y="142" font-size="12.5" fill="#e8ecf3">Photo capture pipeline</text>
+<text x="752" y="160" font-size="11" fill="#aeb8c8">HEIC→JPEG · EXIF strip · rotate</text>
+<text x="752" y="175" font-size="11" fill="#aeb8c8">upload route · retention switch</text>
+<rect x="482" y="98" width="244" height="86" rx="8" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="494" y="122" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-8C</text>
+<rect x="649.6" y="107" width="68" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
+<text x="684" y="120.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">START NOW</text>
+<text x="494" y="142" font-size="12.5" fill="#e8ecf3">Jev + vision clients</text>
+<text x="494" y="160" font-size="11" fill="#aeb8c8">mock transport · shortlist cap</text>
+<text x="494" y="175" font-size="11" fill="#aeb8c8">flow (b) question generator</text>
+<rect x="353" y="206" width="244" height="86" rx="8" fill="#1d232e" stroke="#d29922" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="365" y="230" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-8D</text>
+<rect x="507.4" y="215" width="82" height="19" rx="9.5" fill="#33270d" stroke="#d29922"/>
+<text x="548" y="228.5" font-size="10" font-weight="bold" fill="#d29922" text-anchor="middle">NEEDS O1 O3</text>
+<text x="365" y="250" font-size="12.5" fill="#e8ecf3">B-photo benchmark</text>
+<text x="365" y="268" font-size="11" fill="#aeb8c8">Jev vs Workers AI, first attempt</text>
+<text x="365" y="283" font-size="11" fill="#aeb8c8">per-flow keep/replace verdict</text>
+<rect x="740" y="206" width="244" height="86" rx="8" fill="#1d232e" stroke="#8b949e" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="752" y="230" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-8E</text>
+<rect x="914.2" y="215" width="62" height="19" rx="9.5" fill="#22272e" stroke="#8b949e"/>
+<text x="945" y="228.5" font-size="10" font-weight="bold" fill="#8b949e" text-anchor="middle">AFTER 8D</text>
+<text x="752" y="250" font-size="12.5" fill="#e8ecf3">Flows wired, flagged</text>
+<text x="752" y="268" font-size="11" fill="#aeb8c8">kept flows only · UBN + printing</text>
+<text x="752" y="283" font-size="11" fill="#aeb8c8">facets written · live: O2 O4 O5</text>
+<rect x="224" y="340" width="244" height="86" rx="8" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="236" y="364" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-9A</text>
+<rect x="391.6" y="349" width="68" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
+<text x="426" y="362.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">START NOW</text>
+<text x="236" y="384" font-size="12.5" fill="#e8ecf3">Path C residue</text>
+<text x="236" y="402" font-size="11" fill="#aeb8c8">group-level veto checks</text>
+<text x="236" y="417" font-size="11" fill="#aeb8c8">singletons rest by decision</text>
+<rect x="482" y="340" width="244" height="86" rx="8" fill="#1d232e" stroke="#d29922" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="494" y="364" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-9B</text>
+<rect x="656.2" y="349" width="62" height="19" rx="9.5" fill="#33270d" stroke="#d29922"/>
+<text x="687" y="362.5" font-size="10" font-weight="bold" fill="#d29922" text-anchor="middle">NEEDS O7</text>
+<text x="494" y="384" font-size="12.5" fill="#e8ecf3">Snapshot-refresh drill</text>
+<text x="494" y="402" font-size="11" fill="#aeb8c8">newer OL dump → re-derive all</text>
+<text x="494" y="417" font-size="11" fill="#aeb8c8">gate: zero assertions lost</text>
+<rect x="740" y="340" width="244" height="86" rx="8" fill="#1d232e" stroke="#8b949e" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="752" y="364" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-9C</text>
+<rect x="940.6" y="349" width="35" height="19" rx="9.5" fill="#22272e" stroke="#8b949e"/>
+<text x="958" y="362.5" font-size="10" font-weight="bold" fill="#8b949e" text-anchor="middle">LAST</text>
+<text x="752" y="384" font-size="12.5" fill="#e8ecf3">Closeout docs</text>
+<text x="752" y="402" font-size="11" fill="#aeb8c8">DEPLOY Act 1 · README UML + GIF</text>
+<text x="752" y="417" font-size="11" fill="#aeb8c8">measured neurons / Jev spend</text>
+<rect x="224" y="474" width="244" height="86" rx="8" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="236" y="498" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-L1</text>
+<rect x="391.6" y="483" width="68" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
+<text x="426" y="496.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">START NOW</text>
+<text x="236" y="518" font-size="12.5" fill="#e8ecf3">Live-apply kit</text>
+<text x="236" y="536" font-size="11" fill="#aeb8c8">pinyin_key backfill (UPDATE)</text>
+<text x="236" y="551" font-size="11" fill="#aeb8c8">ref vectors writer · runbook</text>
+<rect x="482" y="474" width="244" height="86" rx="8" fill="#1d232e" stroke="#d29922" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="494" y="498" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-L2</text>
+<rect x="656.2" y="483" width="62" height="19" rx="9.5" fill="#33270d" stroke="#d29922"/>
+<text x="687" y="496.5" font-size="10" font-weight="bold" fill="#d29922" text-anchor="middle">NEEDS O8</text>
+<text x="494" y="518" font-size="12.5" fill="#e8ecf3">Owner runs the kit</text>
+<text x="494" y="536" font-size="11" fill="#aeb8c8">130600 → 130700 → 130800</text>
+<text x="494" y="551" font-size="11" fill="#aeb8c8">backfills · redeploy staging</text>
+<rect x="740" y="474" width="244" height="86" rx="8" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="752" y="498" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-S1</text>
+<rect x="914.2" y="483" width="62" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
+<text x="945" y="496.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">PART NOW</text>
+<text x="752" y="518" font-size="12.5" fill="#e8ecf3">B-shelf</text>
+<text x="752" y="536" font-size="11" fill="#aeb8c8">absent-answer accounting: now</text>
+<text x="752" y="551" font-size="11" fill="#aeb8c8">the run itself waits on O6</text>
+<rect x="224" y="604" width="244" height="86" rx="8" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="236" y="628" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-H1</text>
+<rect x="391.6" y="613" width="68" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
+<text x="426" y="626.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">START NOW</text>
+<text x="236" y="648" font-size="12.5" fill="#e8ecf3">De-duplicate + drop dead deps</text>
+<text x="236" y="666" font-size="11" fill="#aeb8c8">ISBN ×3 → 1 · AI REST ×2 → 1</text>
+<text x="236" y="681" font-size="11" fill="#aeb8c8">drop @cloudflare/containers</text>
+<rect x="1014" y="70" width="250" height="500" rx="12" fill="#141922" stroke="#d29922"/>
+<text x="1028" y="92" font-size="12.5" font-weight="bold" fill="#d29922">OWNER INPUTS (only the owner)</text>
+<text x="1028" y="109" font-size="10.5" fill="#aeb8c8">PR 8's four = O1–O4 · O5–O8 also open</text>
+<rect x="1026" y="120" width="226" height="46" rx="7" fill="#33270d" stroke="#d29922" stroke-opacity="0.6"/>
+<text x="1038" y="139" font-size="12.5" font-weight="bold" fill="#d29922">O1<tspan fill="#e8ecf3" font-weight="normal"> TypeSafe prepaid top-up</tspan></text>
+<text x="1038" y="156" font-size="11" fill="#aeb8c8">unblocks → 8D</text>
+<rect x="1026" y="174" width="226" height="46" rx="7" fill="#33270d" stroke="#d29922" stroke-opacity="0.6"/>
+<text x="1038" y="193" font-size="12.5" font-weight="bold" fill="#d29922">O2<tspan fill="#e8ecf3" font-weight="normal"> TYPESAFE_API_KEY secret</tspan></text>
+<text x="1038" y="210" font-size="11" fill="#aeb8c8">unblocks → 8E live</text>
+<rect x="1026" y="228" width="226" height="46" rx="7" fill="#33270d" stroke="#d29922" stroke-opacity="0.6"/>
+<text x="1038" y="247" font-size="12.5" font-weight="bold" fill="#d29922">O3<tspan fill="#e8ecf3" font-weight="normal"> B-photo set (~200)</tspan></text>
+<text x="1038" y="264" font-size="11" fill="#aeb8c8">unblocks → 8D</text>
+<rect x="1026" y="282" width="226" height="46" rx="7" fill="#33270d" stroke="#d29922" stroke-opacity="0.6"/>
+<text x="1038" y="301" font-size="12.5" font-weight="bold" fill="#d29922">O4<tspan fill="#e8ecf3" font-weight="normal"> Photo-retention call</tspan></text>
+<text x="1038" y="318" font-size="11" fill="#aeb8c8">unblocks → 8E live</text>
+<rect x="1026" y="336" width="226" height="46" rx="7" fill="#33270d" stroke="#d29922" stroke-opacity="0.6"/>
+<text x="1038" y="355" font-size="12.5" font-weight="bold" fill="#d29922">O5<tspan fill="#e8ecf3" font-weight="normal"> Photo bucket (new)</tspan></text>
+<text x="1038" y="372" font-size="11" fill="#aeb8c8">unblocks → 8E live</text>
+<rect x="1026" y="390" width="226" height="46" rx="7" fill="#33270d" stroke="#d29922" stroke-opacity="0.6"/>
+<text x="1038" y="409" font-size="12.5" font-weight="bold" fill="#d29922">O6<tspan fill="#e8ecf3" font-weight="normal"> B-shelf data (~150)</tspan></text>
+<text x="1038" y="426" font-size="11" fill="#aeb8c8">unblocks → S1 run</text>
+<rect x="1026" y="444" width="226" height="46" rx="7" fill="#33270d" stroke="#d29922" stroke-opacity="0.6"/>
+<text x="1038" y="463" font-size="12.5" font-weight="bold" fill="#d29922">O7<tspan fill="#e8ecf3" font-weight="normal"> Newer OL dump + VM</tspan></text>
+<text x="1038" y="480" font-size="11" fill="#aeb8c8">unblocks → 9B</text>
+<rect x="1026" y="498" width="226" height="46" rx="7" fill="#33270d" stroke="#d29922" stroke-opacity="0.6"/>
+<text x="1038" y="517" font-size="12.5" font-weight="bold" fill="#d29922">O8<tspan fill="#e8ecf3" font-weight="normal"> Live apply + redeploy</tspan></text>
+<text x="1038" y="534" font-size="11" fill="#aeb8c8">unblocks → L2</text>
+<rect x="16" y="708" width="1248" height="58" rx="10" fill="#141922" stroke="#3a4356"/>
+<text x="30" y="732" font-size="12" fill="#e8ecf3">Owner decisions still open: F2 re-embed timing · Path B round 3 / ZH refit · embed ~1k completion works (Free tier) · decision 6 revisit (band = 100%) · VOLUME_RE / 分册</text>
+<text x="30" y="753" font-size="11" fill="#aeb8c8">None of these blocks a START NOW package; each is recorded with its evidence in plan §16.4.</text>
+<rect x="16" y="788" width="28" height="16" rx="4" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="52" y="800" font-size="11.5" fill="#aeb8c8">START NOW — dispatch to an agent today</text>
+<rect x="301" y="788" width="28" height="16" rx="4" fill="#1d232e" stroke="#d29922" stroke-width="1.6" stroke-dasharray="5 3"/>
+<text x="337" y="800" font-size="11.5" fill="#aeb8c8">NEEDS Oₙ — waits on an owner input</text>
+<rect x="561" y="788" width="28" height="16" rx="4" fill="#1d232e" stroke="#8b949e" stroke-width="1.6" stroke-dasharray="5 3"/>
+<text x="597" y="800" font-size="11.5" fill="#aeb8c8">AFTER / LAST — waits on other packages</text>
+<line x1="846" y125="796" x12526="126114" y12526="796" stroke="#7cc4ff" stroke-width="1.6" marker-end="url(#arr)"/>
+<text x="882" y="800" font-size="11.5" fill="#aeb8c8">depends on</text>
+<text x="16" y="836" font-size="11" fill="#6b7588">Generated by scripts/docs/make_dispatch_visuals.py from the same tables as docs/p4-dispatch-sequence.gif — edit the tables, not this file.</text>
+</svg>

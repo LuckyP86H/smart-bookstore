@@ -12,6 +12,13 @@
   ISBN-keyed works layer does **not**) → `V4-REVIEW.md` (transferable findings + failure lessons only).
 - Status: PLANNING ONLY. No code, no pushes, no DB changes were made for this document. Building
   starts only on the owner's nod on this plan.
+- **Status update (2026-11-25): BUILDING — PRs 1–7 are merged** (#62/#74, #63, #67, #75, #78,
+  #79, #80; branch head `4cbbc31`). What remains of Act 1 — PR 8, PR 9, the live-apply backlog
+  and the owner inputs — is in **§16**, laid out as work packages that can be handed to several
+  coding agents at once. The sections above §16 are the plan of record; dated annotations mark
+  where the build changed them.
+
+![P4 Act 1 dispatch board: merged PRs, remaining work packages, owner inputs](p4-dispatch-board.svg)
 - Scope in one line: replace the ISBN-derived `work_key` with a **computed identity engine**
   (link-first to an offline-built Open Library reference catalogue; score only the residue;
   assertions and evidence are the stored truth; links are derived and reversible), seed a **real
@@ -121,7 +128,8 @@ connects as table owner. **Live `books` count = 0** (P0); the database as a whol
   deliverables, as in the original plan.
 - **Route B does not deploy to production during Act 1, by the existing phase plan.** `wrangler.jsonc`
   still declares the Go and Python containers, which need the paid plan, and the original Act 1 plan
-  assigns their removal to P5. Two further owner-only blockers stand beside it (credential rotation
+  assigns their removal to P5. *(Superseded as built: PR 5, #78, removed the container declarations
+  — see the §12 item 12 annotation. The "no production deploy in Act 1" rule itself stands.)* Two further owner-only blockers stand beside it (credential rotation
   into secrets, first-deploy provisioning; V4 review B2). So every "staging" gate in §9 means the
   throwaway Worker used in P1–P3, with zero remote writes. §12 item 12 asks whether to change that.
 
@@ -669,6 +677,11 @@ RPC layer, per the dated annotation at §4.6 (decision D3-16, confirmed on revie
 SPA has no add-book form, so the transient-marking contract on `LookupBookByISBN` is the
 observable form of the criterion for P3/PR 3.
 
+**Status annotation (2026-11-25):** Steps 0–8 are built (PRs 1–7). Step 8's gate is met for
+B-enzh only — B-shelf waits on owner data (§16.2). The staging click-through parts of the gates for
+Steps 4, 6 and 7 were verified locally, never on staging: the staging Worker still runs a
+container-era deployment (§16.4 item 2). Steps 9–10 remain; §16.3 splits them into work packages.
+
 Cut order if time runs short (v2 §9.2's discipline): Step 9's flow (b), then (c) as a *shipped*
 flow (its test row still runs), then Step 10's Path C automation (residue rests as singletons).
 **Never cut Step 1** — every later choice needs its numbers.
@@ -697,6 +710,13 @@ Nothing below can be done by the implementer; per the frontload lesson, all of i
    fallback should be keyed.
 9. **PR #51 disposition and the superseding PR's merge** — his hand, as before (§12 carries the
    recommendation).
+
+**Status annotation (2026-11-25):** item 1 is partly answered (decisions 6, 8, 10, 12 are on the
+record; the rest default as recommended); items 2–3 are partly done: the reference slice is live
+(2026-11-21), but migrations `130600`–`130800` are not applied and the store-side seed is not
+loaded; item 4 is done; items 5–7 are open; item 9 is done (PR #51 closed unmerged 2026-11-15).
+The complete list of open owner inputs, with what each one unblocks, is §16.2. It has **eight**
+entries, not only PR 8's four.
 
 ## 11. Risks and stop conditions
 
@@ -754,6 +774,21 @@ singleton-by-default (2026-11-09, survives as the engine's prior, §3.2); PBKDF2
     writes; the container declarations come out in P5, as the original Act 1 plan already
     assigned. (This supersedes the remove-in-Step-2 lean recorded the previous evening —
     the owner's re-read of `P4-ACT1-PLAN.md` §0 governs.)
+
+    **Revised as built (PR 5, #78, merged 2026-11-24):** the container declarations came out in
+    PR 5 (§15 PR 5 row; `DEPLOY.md` status note), so `/api/*` answers 501 until Act 2. Act 1 still
+    does not deploy to production. Consequence, verified 2026-11-25: the staging Worker
+    `smart-bookstore.paulxu155.workers.dev` still serves a container-era version (every Connect POST
+    returns 500 "no container application assigned to this Durable Object namespace"), and the
+    branch head declares no container or Durable Object. A redeploy of the merged branch should clear
+    the "Durable Object provisioning" blocker that PR 3, PR 5 and PR 6 logged (§16.4 item 2).
+
+**Decision status (2026-11-25).** Item 6: measured in PR 4 (`scripts/catalogue/PATHB.md`,
+120-pair sample: Jev 0 veto violations, Workers AI 11) and kept **OFF**; §16.4 item 4 asks
+whether to revisit it, because the measured band share is 100%. Item 8: applied (all P4 RPCs are
+Worker-only, documented in `DEPLOY.md`). Item 9: **open**, and one of PR 8's four owner inputs
+(O4). Item 10: **resolved** — PR #51 closed unmerged 2026-11-15. Item 12: revised as built (above).
+Items 1–5, 7 and 11: no contrary instruction is recorded, and the build follows the stated defaults.
 
 **Review notes on items 1–11 (Claude, 2026-11-10; the owner's nod still decides).** All eleven
 defaults are sound. Conditions attached:
@@ -842,7 +877,12 @@ out per-PR below.
 | **PR 6** `feat/p4-pr6-work-pages` | 7 | `GetWork` complete over derived membership; two-axis trust; merged verified reviews with exact denominators; gated reversibility demo; born-identified shelf/bundle pages. | Work pages serve merged data with honest denominators; a merge can be reversed in the demo without touching an assertion. |
 | **PR 7** `feat/p4-pr7-enzh` | 8 | OpenCC normalisation before trigram indexing; pinyin author keys; Wikidata alias harvest; 统一书号 as witness. B-enzh and B-shelf reported separately, with intervals. | EN/ZH stratum measured on its own sets; no regression on the English suites. |
 | **PR 8** `feat/p4-pr8-photo-flows` | 9 | B-photo gold set (~200 copyright-page photos) with pre-registered scoring **before** any scored Jev call; Jev pinned ≥1.14; flows (a) copyright-page → edition, (b) self-questioning shortlist, (c) EN/ZH photo rows; Workers AI vision benchmarked on the identical set; per-flow keep/replace by the pre-registered rule. Owner gate: TypeSafe credit + dashboard-entered secret (§10). | **Pause point: the photo verdict** — each flow kept or replaced on measured accuracy, with the ISBN check-digit self-grading set as the scale path. |
-| **PR 9** `feat/p4-pr9-closeout` (small) | 10 | Path C residue under constraint checks; snapshot-refresh drill gated on zero assertions lost; DEPLOY.md updated with measured ops/neurons/Jev spend; README UML + demo GIF per the Route B docs standard. | Act 1 closes with measured operating numbers. Owner action alongside: close PR #51 unmerged (decision 10). |
+| **PR 9** `feat/p4-pr9-closeout` (small) | 10 | Path C residue under constraint checks; snapshot-refresh drill gated on zero assertions lost; DEPLOY.md updated with measured ops/neurons/Jev spend; README UML + demo GIF per the Route B docs standard. | Act 1 closes with measured operating numbers. Owner action alongside: close PR #51 unmerged (decision 10) — *done 2026-11-15*. |
+
+**PR status (2026-11-25):** PR 1 #62 (+ v3 pass #74) · PR 2 #63 · PR 3 #67 · PR 4 #75 ·
+PR 5 #78 · PR 6 #79 · PR 7 #80 — all merged into `feat/worker-native-route-b`. PR 8 and PR 9 are
+not started; §16 replaces their rows above with dispatchable work packages (same gates, finer
+grain).
 
 Sequencing notes:
 
@@ -858,3 +898,227 @@ Sequencing notes:
   per the standing pre-flight rule: PR 3 (seed load credentials — his run) and PR 8
   (TypeSafe prepaid credit + the secret entered in the dashboard, never via chat).
 - Merging each PR is the owner's word, as always; Pawlie builds, verifies, and opens.
+
+## 16. Status at 2026-11-25 and the remaining work, as agent work packages
+
+PRs 1–7 are merged, so this section takes over as the working index for the rest of Act 1. It
+does three things: it records what is verified true today, it lists every input only the owner
+can supply, and it splits PR 8 and PR 9 into **work packages (WPs)**. Each WP is sized for one
+coding agent, owns a disjoint set of files, and has its own gate, so several agents can build in
+parallel without merge conflicts. The gates are the §9/§15 gates, cut finer; nothing here lowers
+a gate.
+
+![Dispatch sequence: wave 1 in parallel, then owner-gated packages, then closeout](p4-dispatch-sequence.gif)
+
+The board and the animation are generated from one table
+(`scripts/docs/make_dispatch_visuals.py`). When a WP changes state, edit that table and this
+section together, then re-run the script.
+
+### 16.0 Architecture at a glance (as built, with the planned slots)
+
+![P4 Act 1 architecture: UML component view of SPA, Worker, Postgres, external services and the offline pipeline](p4-architecture.svg)
+
+The figure shows five packages, the real deployment and ownership boundaries. Each box is named by
+its repo path, so an agent can go straight from a box to the code. Edges are real dependencies:
+they were checked against the Worker's import graph and RPC wiring on 2026-11-25. One
+relationship is stated in text instead of drawn: every `db/*` module and `ai/runs.ts` query
+through `db/client.ts`, which would otherwise mean a dozen parallel arrows. Dashed boxes are the
+§16.3 packages' landing slots. Red chips mark what is built but not live. Numbered markers ①–⑥
+put each binding constraint on the component it binds:
+- ① Workers Free: 10 ms CPU, 50 subrequests, 1 s startup.
+- ② The ISBN never keys identity, and the upsert key stays frozen.
+- ③ Propose-only.
+- ④ One comparison SQL for fit and serve.
+- ⑤ Supabase's 500 MB budget.
+- ⑥ OpenCC dictionary start-up cost.
+
+Before changing a component, read its marker. Two facts the figure makes visible that the logs
+did not: `ai/embeddings.ts` has no caller yet, so serving uses no vectors; and the In-DB
+comparison is not live (`130600`). Source: `scripts/docs/make_architecture_svg.py`, which shares
+one palette and status date (`scripts/docs/visual_style.py`) with the board and the GIF.
+
+### 16.1 Verified state (read-only checks, 2026-11-25)
+
+| What | Finding | How checked |
+|---|---|---|
+| Merged PRs | PR 1 #62 + v3 #74 · PR 2 #63 · PR 3 #67 · PR 4 #75 · PR 5 #78 · PR 6 #79 · PR 7 #80; head `4cbbc31` | `gh pr list` |
+| Live DB — applied | Base 3 migrations + `130000`–`130500` (reference tables, facets, identity store, works projection, AI platform, `review_aspects_queue` `security_invoker=true`). Reference slice loaded: `ref_works` 4,993 · `ref_editions` 20,000 · `ref_authors` 5,070 · `ref_author_aliases` 21,597 · `isbn_index` 13,940 · `works` 4,993 | Supabase table list + catalogue query. Note: `supabase_migrations` records only the 3 base files, because the P4 files went in through the SQL editor. The schema objects are the evidence, not the history table |
+| Live DB — **not** applied | `130600` (the `pathb_bands` / `pathb_title_band` functions + the `pathb-fs-round2` model row: **absent, and no build log lists it as parked**) · `130700` (F2: `books.embedding` is still `vector(384)`) · `130800` (no `creations` tables) | Same query |
+| Live DB — data | `stores`/`books`/`sales`/`reviews` 0 rows (no cloud accounts, no synthetic listings, no shelf store) · `ref_works.embedding` 0 vectors · `ref_authors.pinyin_key` 0 keys | Same query |
+| Staging Worker | `GET /` 200; every Connect POST 500 "no container application assigned to this Durable Object namespace". The deployed version predates PR 5; the branch head declares no container or DO | `curl` |
+| Worker bundle at `4cbbc31` | **2,850 KiB uncompressed / 694 KiB gzip.** Cloudflare removed the compressed-size cap on 2026-09-04; the limit is now 64 MiB uncompressed on Free. PR 7 deviation 5 (opencc-js weight) is therefore not a deploy blocker. The 1 s global-scope **startup** limit is the one to watch (opencc dictionaries) | `wrangler deploy --dry-run`; Cloudflare Workers limits page + changelog 2026-09-04 |
+| Seed loader | Insert-if-absent (`ON CONFLICT … DO NOTHING`). Re-running it on the already-loaded live DB will **not** fill PR 7's `ref_authors.pinyin_key` | `scripts/seed/load_slice.py` |
+
+### 16.2 Owner inputs — the complete open list
+
+The bookstore track has more open owner inputs than PR 8's four (O1–O4). Each one below unblocks
+named packages. No START NOW package waits on any of them.
+
+| ID | Input | Unblocks | Note |
+|---|---|---|---|
+| **O1** | TypeSafe prepaid top-up | WP-8D | Needed for the scored benchmark run (PR 4's second-opinion sample shows a key with some credit already exists in the VM) |
+| **O2** | `TYPESAFE_API_KEY` as a Worker secret (dashboard, never via chat) | WP-8E *live* | **Not** needed for the benchmark, which can run from the VM like PR 4's second opinion. Needed only when the flows run in the Worker |
+| **O3** | B-photo set: ~200 copyright-page photos with hand-verified ISBN / publisher / year / edition statement / printing line (§7.1) | WP-8D | Strata per §7.1. Collect in the same pass as O6 (§16.4 item 5) |
+| **O4** | Photo-retention decision (§7.5, §12 item 9): store-with-listing (default) or delete-after-extract | WP-8E *live* | WP-8B builds both modes behind one switch, so the code never waits on this |
+| **O5** | Photo storage: a private bucket (R2 or Supabase Storage) bound to the Worker | WP-8E *live* | **Not in §10 before.** §7.5 assumes a store for originals, but nothing provisions one |
+| **O6** | B-shelf data: ~150 hand-checked books (§10 item 6) | WP-S1 run | Carried from PR 7: Step 8's gate is met for B-enzh only |
+| **O7** | A newer OL monthly dump + a VM window for the refresh drill | WP-9B | The current snapshot was fetched 2026-11-11 |
+| **O8** | Run the live-apply kit: migrations `130600` → `130700` → `130800`, backfills, store-side seed, staging redeploy + flags, staging gate runs | WP-L2 | Includes the open **re-embed timing** decision (§12 candidate additions), which must be made before `130700` |
+
+### 16.3 Work packages
+
+Shared rules for every package are in §16.5. "Owns" lists the only paths the package may create or
+change. Two packages never own the same path; a needed change outside a package's paths is
+reported back, not made.
+
+| WP | Lane | State | Scope | Owns | Depends on | Done when (gate) |
+|---|---|---|---|---|---|---|
+| **8A** | PR 8 | **START NOW** | Pre-registration of B-photo scoring, committed **before any photo exists**: field-exactness rules, the "partial" definition, Locate/Box IoU threshold, per-flow keep/replace margin (§7.4), strata, minimum n per stratum with the intervals it buys. Scorer + the ISBN check-digit self-grader (§7.1), tested on synthetic answer files | `research/b-photo/PREREGISTRATION.md`, `scripts/photo/score.py`, `scripts/photo/test_score.py` | — · **reuse:** `build_isbn_map.canonicalise` (ISBN), `enzh_eval.wilson` (intervals) — import, never copy | Pre-registration merged (its git timestamp is the proof it came first); scorer tests green; self-grader rejects every single-digit corruption of 1,000 valid ISBNs from `isbn_index` |
+| **8B** | PR 8 | **START NOW** | Capture pipeline (§7.5): client-side HEIC→JPEG, location metadata stripped, rotation baked into the pixels, resize; a Worker upload route under the body cap; a storage interface with a local/dev implementation; a retention switch `PHOTO_RETENTION=store\|delete_after_extract` (default `store`) | `frontend/src/components/photo/**`, `worker/src/photo/**` | — | Unit tests: output has no GPS/EXIF tags and is upright; route rejects oversize and non-image bodies; both retention modes covered. No live bucket is touched |
+| **8C** | PR 8 | **START NOW** | Jev client (pinned ≥1.14, the image opt-in header, UUID asset keys, each image in the state once, `ai_runs` logging with token counts — §7.3) and a Workers AI vision client (`@cf/meta/llama-3.2-11b-vision-instruct`), both over a mock transport. Shortlist cap + per-candidate-set batching under the 50-subrequest limit. Flow (b): the discriminating-question generator, a pure function over candidate editions | `worker/src/ai/jev.ts`, `worker/src/ai/vision.ts`, `worker/src/identity/shortlist.ts` (+ `*.test.ts`) | — · **reuse:** `ai/runs.ts` for the ledger; the existing `AI` binding for vision (no REST client in the Worker); request shape and pinned model from `second_opinion.py` | Tests: no asset key is a substring of any question; the cap holds at worst-case candidate counts; flow (b) picks the field that best splits the set, checked on fixture edition groups from the slice |
+| **8D** | PR 8 | NEEDS O1 O3 | Run the pre-registered benchmark: Jev vs Workers AI vision on the identical B-photo set, first attempt only; apply the §7.4 rule per flow; measure candidate counts (§7.3 "week 1") | `research/b-photo/RESULTS.md`, `scripts/photo/run_benchmark.py` | 8A, 8C · **reuse:** `second_opinion.jev_ask` and the Workers AI REST client (after H1, the one shared client) | Per-flow keep/replace verdict recorded with intervals; total Jev spend read from the run log |
+| **8E** | PR 8 | AFTER 8D | Wire **only the kept flows** into the SPA behind `PHOTO_FLOWS_ENABLED` (default off), merchant confirms every listing. Flow (a) writes the facets the photo yields, including `listing_facets.unified_book_number` and the printing line: this is the missing UBN writer (PR 7 deviation 3). Fallback path (typed + assisted entry) ships a listing end to end with Jev disabled | `frontend/src/components/AddBookForm.tsx` (photo entry only), `worker/src/services/*photo*`, proto additive fields | 8B, 8C, 8D | §9 Step 9 gate. Live use additionally needs O2, O4, O5 |
+| **9A** | PR 9 | **START NOW** | Path C: group the residue under explicit group-level constraint checks (§3.2 rule 5: two groups holding a vetoed pair never merge), offline + SQL, on fixtures | `scripts/residue/**`, `worker/src/db/residue.ts` (+ test) | — | Test: a chain A~B~C where A⊥C never yields {A,B,C}; singletons rest by decision; receipts written per group change |
+| **9B** | PR 9 | NEEDS O7 | Snapshot-refresh drill: new dump → new snapshot id → re-derive every link on scratch Postgres | `scripts/refresh/**` | 9A (for residue re-grouping) | **Zero assertions lost**, every link re-derived, diff report written (§9 Step 10) |
+| **9C** | PR 9 | LAST | DEPLOY.md Act 1 section (migration order, owner steps, measured neurons / Jev spend / sweep activity from `ai_runs`, final benchmark table); README Route B section with the UML + demo GIF (docs standard) | `DEPLOY.md`, `README.md`, `docs/PR8-*`, `docs/PR9-*` | all others | Docs-vs-code pass: every command executed or marked owner-dashboard |
+| **L1** | Live kit | **START NOW** | Scripts the owner runs: `backfill_pinyin.py` (UPDATE `ref_authors.pinyin_key` WHERE NULL, from the PR 7 harvest); `write_ref_vectors.py` (the 4,993 bge-m3 vectors PR 4 already computed → `ref_works.embedding`, no new neurons); one ordered runbook with a read-only verification query after each step | `scripts/live-apply/**` | — · **reuse:** the harvest and embedding parquet already in the data dir; `load_slice.py`'s connection handling (import it) | Both scripts dry-run against scratch PG with exact before/after counts; idempotent on re-run; runbook lists the 16.1 checks as its post-conditions |
+| **L2** | Live kit | NEEDS O8 | The owner runs L1's runbook; the staging gates parked since PRs 3/5/6 run on a fresh staging deploy | — (owner) | L1 | The 16.1 "not applied" rows read as applied; staging POSTs return 200; Step 4/6/7 click-throughs pass on staging |
+| **S1** | B-shelf | PART NOW | Now: the absent-answer accounting that `scripts/enzh/README.md` records as owed (null-true-work cases scored B-open-style), plus a capture template (CSV) that serves B-shelf **and** B-photo in one pass. Later: the run | `scripts/catalogue/enzh_eval.py` (that function only), `scripts/enzh/**` | — / O6 · **reuse:** `enzh_eval`'s own variants and `wilson` | Now: synthetic null-true-work cases score correctly. Later: B-shelf reported separately with intervals (§9 Step 8) |
+
+| **H1** | Hygiene | **START NOW** | Collapse the duplicates found on 2026-11-25. The ISBN-13 check digit and canonicalisation exist **three times** in Python (`catalogue/build_isbn_map.py`, `seed/load_slice.py`, `seed/generate_synthetic.py`); the seed scripts import the catalogue one. The Workers AI REST client exists **twice** (`catalogue/embed_works.py`, `pathb-online/reembed_books.py`); keep one. Drop the dead `@cloudflare/containers` dependency (no importer since PR 5). The TS `canonicalISBN13` stays: it is the sanctioned serving mirror, held equal by parity tests, not a duplicate | the ISBN helpers in `scripts/seed/load_slice.py` and `generate_synthetic.py`; the client in `scripts/pathb-online/reembed_books.py`; `package.json`, `package-lock.json` | — | No behaviour change, and it is proven: catalogue selftest (incl. `test_isbn_unit`) and the seed gate give identical counts; `test_reembed_books.py` 9/9; `npm ci` + build + `npm test` green with the dependency gone |
+
+Wave plan: **wave 1** runs 8A, 8B, 8C, 9A, L1, H1 and S1's first half in parallel (seven agents,
+file sets disjoint). H1 touches `load_slice.py` only inside its ISBN helpers, while L1 imports
+from that file, so merge H1 first, or have L1 import the ISBN helper from
+`build_isbn_map`. **Wave 2** starts each gated package as its owner input lands. **9C runs last**
+and alone.
+
+### 16.4 Overlooked items, investigation leads, and innovations
+
+Ranked by how much they change what happens next. Items 1–3 and 13 are verified facts; the rest
+are proposals for the owner's nod. (Item 13 was added after the ranking; it sits last so that
+references to items 1–12 stay stable.)
+
+1. **`130600` is unapplied and on no parked list.** PR 5's log parks `130700` and the re-embed;
+   PR 6's parks `130800`. Nothing parks `130600`, but without it Path B cannot serve against live
+   (the model row and band functions are missing). Fixed by putting it first in L1's runbook.
+2. **The staging blocker is probably just a stale deploy.** The "DO provisioning" 500 recorded since
+   PR 3 is a container-era error, and containers are gone from the branch. Redeploying the merged
+   branch to staging (O8) is likely the whole fix. That would turn three "verified locally only"
+   gates into staging-verified ones.
+3. **The PR 7 data never reached live.** `pinyin_key` is NULL on every live row and the loader
+   cannot fill it (16.1). Without L1's backfill, the cross-script author veto fix measured in PR 7
+   (1,090/1,090 conflict → alias) does not exist in production.
+4. **Decision 6 deserves a second look, with numbers.** PR 4 measured the review-band share at
+   **100%**: the owner reviews every ISBN-less listing. In the same measurement, Jev as a
+   veto-bound second opinion made **0 veto violations in 60 vetoed pairs** and 0.967 decided
+   accuracy on non-vetoed pairs (n = 120). A **pre-sorted band** would let Jev rank and annotate
+   proposals without ever linking, cutting the owner's reading time without touching the
+   no-auto-link rule. The proposal: measure that on B-mask before deciding.
+5. **One shelf pass, two gold sets.** B-shelf (O6) and B-photo (O3) need the same physical books.
+   With S1's capture template, the owner photographs the copyright page while hand-checking each
+   book. That is one labour session instead of two, and it puts the same items in both suites, so
+   text-path and photo-path accuracy can be compared on identical books.
+6. **The text band can use flow (b) today, without photos or Jev.** The discriminating-question
+   generator (8C) works on any candidate set. In assisted entry it can ask the *merchant* the one
+   question that splits the shortlist ("Does the copyright page say 第2版?"). That cuts band
+   reading before PR 8's verdict exists. Follow-up after 8C; needs the owner's nod as a UI change.
+7. **The photo flow is the natural UBN and printing-level writer.** PR 7 left the 统一书号 witness
+   data-empty on both sides, and §12 lists printing-level identity as a candidate. Flow (a) reads
+   both off the copyright page, so 8E's facet write closes the UBN gap and starts the printing
+   series at no extra cost.
+8. **Path B round 3 has a known starting point.** PATHB.md's post-gate diagnostic found the EM
+   collapse (blocking-conditioned pool), fixed it (anchored EM, p_match 0.0233), and showed
+   top-end precision plateaus at ≈ 0.93. Its calibration also has a non-monotone bin: scores
+   6.22–18.01 match at only 0.319. Investigate those pairs first: they are the top-end ambiguity a
+   round-3 feature must separate. Round 3 needs the owner's say-so (§11), and it is the only route
+   from propose-only to any auto-link.
+9. **Embedding the completion works is cheap.** B-enzh's ANN witness covers 57 of 1,000 true works.
+   PR 4 embedded 4,993 works for 618 neurons, so ~1,000 more is ≈ 125 neurons, about 1.3% of one
+   day's Free allocation, at no monetary cost. The "cost decision" in the PR 7 log is small enough
+   to approve on sight.
+10. **Watch the Worker's startup time, not its size.** With the size cap gone (16.1), opencc-js's
+    risk moves to the 1 s global-scope startup limit. Keep converter construction lazy (inside
+    the facet call sites), and measure cold start on the first staging redeploy.
+11. **Before any production deploy (Act 2 entry):** demo and creation RPCs have no ownership checks
+    (PR 6 finding 5, accepted at owner scale), and `works.author_display` stays NULL for
+    online-derived rows until the reference schema carries a work→author link (a
+    `ref_work_authors` table from the works dump's `authors[]`). Neither blocks Act 1. Both belong
+    on the Act 2 entry list so they are not rediscovered.
+12. **Still-open small items, carried so they stay visible:** the P3 parity harness's real-Postgres
+    concurrency check (DEPLOY.md owner follow-up 2); the VOLUME_RE / 分册 question; the selftest's
+    standing WARN (`stratum_collisions` 1,448 > cap ~800); a ZH refit under §11.
+13. **Duplicated helpers and a dead dependency (verified 2026-11-25).** The ISBN-13 check digit
+    exists three times in Python (`load_slice.py`'s check-digit function is byte-identical to
+    `build_isbn_map.py`'s), and the Workers AI REST client exists twice. `@cloudflare/containers` is
+    still a runtime dependency with no importer since PR 5. Each copy is a place where a fix lands
+    once and silently misses the others, and PR 8 would have added a fourth ISBN copy (the
+    self-grader). WP-H1 collapses them before PR 8 builds on them.
+
+### 16.5 Dispatch protocol — what every agent inherits
+
+Paste this block, plus one WP row from §16.3, into each agent's brief. That is the whole brief.
+
+- **Base and branch:** branch from `feat/worker-native-route-b` at its current head; name it
+  `feat/p4-wp-<id>` (for example `feat/p4-wp-8a`). Open the PR against `feat/worker-native-route-b`.
+  Merging is the owner's word.
+- **Stay in your files.** Touch only the paths your WP owns. A needed change elsewhere is written up
+  in the PR body under "Needs from other WPs", not made.
+- **Reuse before you write.** Before adding a helper, client, component or script, search the
+  repo for one that already does the job (`git grep` the concept, not only the name) and import
+  it. Extend an existing module rather than starting a parallel one; one implementation per job
+  is the rule this plan already follows for the comparison SQL (risk ④). There is one sanctioned
+  exception: a deliberate cross-language mirror (Python fitting ↔ TS serving), held equal by a
+  parity test and named as such in the build log. Any other new copy is a review finding.
+  Reuse map for the open WPs:
+
+  | Need | Use | Not |
+  |---|---|---|
+  | ISBN-13 canonical + check digit (Python) | `scripts/catalogue/build_isbn_map.py` `canonicalise` | a new check-digit function |
+  | ISBN-13 (Worker) | `worker/src/identity/isbn13.ts` `canonicalISBN13` | — |
+  | Wilson interval | `scripts/catalogue/enzh_eval.py` `wilson` | a new CI helper |
+  | Jev call (offline) | `scripts/catalogue/second_opinion.py` `jev_ask` (pinned `jev-1.14.0`) | a second Jev wrapper |
+  | Workers AI (offline) | the one REST client left after WP-H1 | a third client |
+  | Workers AI (Worker) | the `AI` binding | REST from the Worker |
+  | AI call ledger | `worker/src/ai/runs.ts` | ad-hoc logging |
+  | Membership / rollups | `worker/src/db/works.ts` (status filter included) | re-querying `listing_links` |
+  | Assertions | `assertIdentity` in `worker/src/db/pathb.ts` (the ONE write path) | a new writer |
+  | Facets (Python / TS) | `scripts/catalogue/facets.py` / `worker/src/db/pathb.ts` facet-lite | new parsers |
+  | Postgres gate scaffold | `scripts/pathb-online/gate.py` pattern + the data dir's `pg_bootstrap.sh` | a new harness |
+  | Plan visuals | `scripts/docs/visual_style.py` + the two generators | hand-edited SVG/GIF |
+
+- **Dependencies, artefacts and tooling: add one only when nothing in the repo or the platform
+  does the job.** The PR body then names the candidates weighed and why the chosen one won. Weigh
+  popularity and fit together:
+  - A widely used package has a stable community and answers to most problems already written
+    down. But a limitation you report upstream can take a long time to be fixed.
+  - A small package is quicker to adopt and can fit the job exactly. But it can box the project in
+    later, or go unmaintained.
+  - Prefer, in order: what the platform already provides (Workers AI binding, `pg_trgm`, `pgvector`,
+    the browser's own image APIs), what the repo already depends on, then a well-maintained
+    widely used package, then a small one. A small one needs a written exit: what replaces it and
+    how big that change is.
+  - Check for every addition: maintenance activity, licence, bundle and startup cost on the Worker
+    (risk ⑥: `opencc-js` already spends that budget), and whether it runs on Workers Free.
+  - Pin exact versions, as the repo does for `protoc-gen-es` and Connect.
+  - Remove a dependency in the same PR that removes its last importer. `@cloudflare/containers`
+    is what happens otherwise.
+  - WP-8B's HEIC decoder is the first live case: write the comparison into its PR before adding
+    anything.
+- **No live writes, ever.** No Supabase writes, no dashboard actions, no secrets, no deploys. Scratch
+  Postgres (the PR 5–7 gate pattern) and mocks only. Live steps go into L1's runbook for the owner.
+- **No scored Jev call before 8A is merged.** Before that, Jev calls are smoke tests on generated
+  images (the 2026-11-10 pattern), and none of their numbers are reported as results.
+- **Verification floor** (run all of it; copy the tallies into the build log): `npm test`, worker
+  typecheck, root build with zero `localhost` strings, `test_pathb.py`, `test_benchmarks.py`,
+  `test_reembed_books.py`, plus the PR 5/6/7 Postgres gates when SQL is touched. Baseline at
+  `4cbbc31`: npm 293/293 (25 files), PR 7 gate 11/11, PR 6 19/19, PR 5 17/17, catalogue selftest
+  27 PASS / 1 WARN / 0 FAIL.
+- **Build log:** `docs/WP-<id>-BUILD-LOG.md`, in the PR 6/7 shape (scope vs plan, what shipped
+  mapped to plan items, deviations, tallies, parked owner items). Completion claims are worded
+  exactly. Anything not run is "not run", never "passed".
+- **Visuals:** a user-visible surface gets a visual (SVG or GIF) whose method is disclosed — a replay
+  or recording, never presented as live. Machinery-only WPs say so instead (the PR 7 precedent).
+- **This plan:** do not edit §1–§15. Report state changes for §16 and the
+  `make_dispatch_visuals.py` tables in the PR body; one docs pass applies them after merges, so
+  parallel agents never edit the same plan lines.
