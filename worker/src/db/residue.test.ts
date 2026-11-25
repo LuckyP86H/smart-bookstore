@@ -77,7 +77,24 @@ describe("groupResidue (pure core)", () => {
     });
     expect(str(res.groups)).toBe("1,2 | 3");
     expect(res.refused[0].blocking[0].source).toEqual({
-      kind: "work_veto", ids: [900n], vetoes: ["companion_vs_parent"],
+      kind: "work_veto", ids: [900n], vetoes: ["companion_vs_parent"], editionVetoes: [],
+    });
+  });
+
+  it("a veto row with both work and edition vetoes keeps the edition part on the cannot-link", () => {
+    const res = groupResidue({
+      listings: [A, B, C],
+      assertions: [same(10n, A, B), same(11n, B, C)],
+      vetoes: [{
+        id: 902n, listingId: A, candidateListingId: C,
+        workVeto: ["author_conflict"], editionVeto: ["language_disjoint"],
+      }],
+    });
+    expect(str(res.groups)).toBe("1,2 | 3");
+    expect(res.editionOnlyVetoes).toEqual([]);
+    expect(res.refused[0].blocking[0].source).toEqual({
+      kind: "work_veto", ids: [902n], vetoes: ["author_conflict"],
+      editionVetoes: ["language_disjoint"],
     });
   });
 

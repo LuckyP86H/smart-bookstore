@@ -82,7 +82,7 @@ export interface GroupingInput {
 
 export type CannotLinkSource =
   | { kind: "assertion"; ids: bigint[] }
-  | { kind: "work_veto"; ids: bigint[]; vetoes: string[] };
+  | { kind: "work_veto"; ids: bigint[]; vetoes: string[]; editionVetoes: string[] };
 
 export interface CannotLink {
   pair: [bigint, bigint];
@@ -220,10 +220,18 @@ export function groupResidue(input: GroupingInput): GroupingResult {
         prior.source.vetoes = [
           ...new Set([...prior.source.vetoes, ...v.workVeto]),
         ].sort();
+        prior.source.editionVetoes = [
+          ...new Set([...prior.source.editionVetoes, ...v.editionVeto]),
+        ].sort();
       } else {
         vetoByPair.set(key, {
           pair: orderedPair(v.listingId, v.candidateListingId),
-          source: { kind: "work_veto", ids: [v.id], vetoes: [...v.workVeto].sort() },
+          source: {
+            kind: "work_veto",
+            ids: [v.id],
+            vetoes: [...v.workVeto].sort(),
+            editionVetoes: [...v.editionVeto].sort(),
+          },
         });
       }
     } else if (v.editionVeto.length > 0) {
@@ -323,7 +331,10 @@ export function groupResidue(input: GroupingInput): GroupingResult {
 // changes. Each local work hosts at most one group; a group keeps the
 // local work it overlaps most (ties: the lower local work id, then the
 // group with the lower smallest member); a group with no free host
-// gets a new local work.
+// gets a new local work. The matching is greedy (largest overlap
+// first); in rare ties it may mint an extra local work where a
+// maximum-weight matching would not — the partition is still correct,
+// only minimality is affected.
 // ---------------------------------------------------------------------------
 
 export interface PlannedGroup {
@@ -453,7 +464,14 @@ function cannotLinkJson(c: CannotLink): Record<string, unknown> {
     listing_ids: ids(c.pair),
     source: c.source.kind,
     ids: ids(c.source.ids),
-    ...(c.source.kind === "work_veto" ? { vetoes: c.source.vetoes } : {}),
+    ...(c.source.kind === "work_veto"
+      ? {
+          vetoes: c.source.vetoes,
+          ...(c.source.editionVetoes.length > 0
+            ? { edition_vetoes: c.source.editionVetoes }
+            : {}),
+        }
+      : {}),
   };
 }
 
@@ -466,7 +484,10 @@ async function readInputs(tx: QueryRunner): Promise<{
   skippedPinned: bigint[];
 }> {
   // Lock the residue rows we may rewrite (FOR UPDATE OF ll), so a
-  // concurrent deriveListingInTx cannot interleave with this plan.
+  // concurrent deriveResidueGroups run serializes behind this plan.
+  // (deriveListingInTx takes no such lock, so it can still interleave;
+  // the guarded move UPDATE below is what aborts the transaction if a
+  // link moved underneath us.)
   const popRows = await tx(
     `SELECT ll.listing_id AS listing_id, ll.local_work_id AS local_work_id,
             b.title AS title, b.author AS author
