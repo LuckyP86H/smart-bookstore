@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # run_gate.sh — schema gate harness for P4 Step 2 (PR 2), smart-bookstore.
 #
-# Rehearses all repo migrations (3 existing + 8 new) on a scratch Postgres
+# Rehearses all repo migrations (3 existing + 9 new) on a scratch Postgres
 # with pgvector (>= 0.8 for halfvec) and pg_trgm available, in two
 # databases:
 #
-#   sb_p4_fresh — scaffolding -> all 11 migrations -> assertions.sql
-#   sb_p4_live  — the live-equivalent rehearsal: scaffolding -> all 11
+#   sb_p4_fresh — scaffolding -> all 12 migrations -> assertions.sql
+#   sb_p4_live  — the live-equivalent rehearsal: scaffolding -> all 12
 #                 migrations in filename order (the 3 existing ones ARE
 #                 the live schema; live tables hold 0 rows, so applying
 #                 the new ones on top in the same order is the honest
@@ -270,10 +270,10 @@ if ! command -v psql >/dev/null 2>&1; then
 fi
 
 prepare_db "$FRESH_DB" 0 "$LOG_DIR/fresh-setup.log"
-record "prepare $FRESH_DB (scaffolding + 11 migrations)" $?
+record "prepare $FRESH_DB (scaffolding + 12 migrations)" $?
 
 prepare_db "$LIVE_DB" 1 "$LOG_DIR/live-setup.log"
-record "prepare $LIVE_DB (scaffolding + 11 migrations + fixtures)" $?
+record "prepare $LIVE_DB (scaffolding + 12 migrations + fixtures)" $?
 
 run_sql_gate "assertions.sql on $FRESH_DB" "$FRESH_DB" "$SCRIPT_DIR/assertions.sql" "$LOG_DIR/assertions-fresh.log"
 run_sql_gate "assertions.sql on $LIVE_DB" "$LIVE_DB" "$SCRIPT_DIR/assertions.sql" "$LOG_DIR/assertions-live.log"

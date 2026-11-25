@@ -377,3 +377,37 @@ been rebased onto the merged PR 2 base, gained the F3 compensating
   provisioning state (owner/dashboard side), not a PR 3 code
   regression; RPC-level smoke resumes once the container assignment
   is resolved. Detail in `scripts/seed/README.md`.
+
+## Route B P4 PR 6 — work pages completed, creations, reversibility demo (2026-11-24)
+
+> Status: implemented on `feat/p4-pr6-work-pages`, based on
+> `feat/worker-native-route-b` (PR #78 merged into that branch,
+> merge commit `7b8a2ba25e`). Plan §8 / §9 Step 7 / §15 PR 6.
+
+- **Documented divergence — the PR 6 RPCs are Worker-only**, like
+  `GetWork` (§12 decision 8): `CreateCreation`, `GetCreation`,
+  `ListCreations`, `UpdateCreationMembers`, `DemoSplitWork` and
+  `DemoRejoinWork` are implemented only by the Worker; the Go backend
+  does not serve them and its generated stubs must never be called.
+  The proto changes are additive-only (new fields on `WorkOffer` /
+  `WorkReview` / `GetWorkResponse`, new messages), so nothing at P3
+  parity changes.
+- **One new migration:** `20261111130800_p4_pr6_work_pages.sql`
+  (creations + creation_members; `identity_events` gains
+  `creation_id` and the `creation_create` / `creation_edit` event
+  types). The owner's dashboard procedure is now TWELVE migrations
+  in filename order. Applying it is an owner step, as before; PR 6
+  was verified on scratch Postgres only (see
+  `scripts/work-pages/gate.py`, 19/19).
+- **The reversibility demo is gated by `WORK_DEMO_ENABLED`** (Worker
+  var, dashboard-set, default off — the `PATHB_ONLINE_ENABLED`
+  pattern). With it unset, the demo RPCs answer `enabled=false` and
+  write nothing, and the work page hides the demo surface. Even with
+  it on, the demo only moves synthetic fixture listings that carry
+  no assertions, and it never writes an assertion.
+- `GetWork` now serves full derived membership only
+  (`listing_links.status IN ('automatic', 'confirmed')` — a
+  'proposed' link is an evidence outcome, not membership), merged
+  reviews carry a per-review verified-purchase flag computed from
+  the sales ledger, and aggregates report the verified subset with
+  its own denominator.

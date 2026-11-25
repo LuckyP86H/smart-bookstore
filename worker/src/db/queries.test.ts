@@ -182,6 +182,12 @@ describe("row mapping", () => {
     const { pageText } = buildAvailableBooksQueries(BASE_FILTER);
     expect(pageText).toContain("AS has_work");
     expect(pageText).toContain("FROM listing_links ll");
+    // has_work uses the same derived-membership filter as GetWork
+    // (works.ts MEMBER_STATUS_SQL): a 'proposed'-only link must not
+    // render has_work=true for a work page GetWork would 404.
+    expect(pageText).toContain(
+      "ll.status IN ('automatic', 'confirmed')",
+    );
   });
 
   it("maps unknown stored genre strings to GENRE_UNSPECIFIED", () => {

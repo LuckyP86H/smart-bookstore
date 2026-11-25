@@ -29,6 +29,8 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
   const [publicationYear, setPublicationYear] = useState('');
   const [pageCount, setPageCount] = useState('');
   const [language, setLanguage] = useState('en');
+  const [genre, setGenre] = useState<Genre>(Genre.FICTION);
+  const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [stockQuantity, setStockQuantity] = useState('1');
   const [candidates, setCandidates] = useState<IdentityCandidate[] | null>(null);
@@ -108,25 +110,27 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
     setBusy(true);
     setError(null);
     try {
-      // TODO (known gap, deliberately not built here): the form has
-      // no genre picker and no description/cover fields, so every
-      // merchant-added book is submitted as Genre.FICTION with an
-      // empty description and cover. Fixing that is a form feature,
-      // tracked separately from the two functional fixes in this
-      // round (stale candidates, duplicate-on-retry).
+      // PR 6 follow-up (the parked PR 5 reviewer observation, folded
+      // in): the form now has a genre picker and a description field,
+      // so a merchant-added book carries the merchant's OWN genre and
+      // words instead of a hardcoded Genre.FICTION and an empty
+      // description. The cover still submits empty: a cover URL the
+      // form didn't source itself has the §4.6 persistence question,
+      // and AddBook's behaviour is unchanged either way — only the
+      // form's inputs changed.
       let bookId = createdBookId ?? 0n;
       if (bookId === 0n) {
         const added = await client.addBook({
           isbn,
           title,
           author,
-          genre: Genre.FICTION,
+          genre,
           publisher,
           publicationYear: Number(publicationYear) || 0,
           pageCount: Number(pageCount) || 0,
           language,
           coverImageUrl: '',
-          description: '',
+          description,
           price: Number(price) || 0,
           stockQuantity: Number(stockQuantity) || 0,
         });
@@ -187,6 +191,34 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
       <label>
         Publisher
         <input value={publisher} onChange={(e) => setPublisher(e.target.value)} />
+      </label>
+      <label>
+        Genre
+        <select value={genre} onChange={(e) => setGenre(Number(e.target.value) as Genre)}>
+          <option value={Genre.FICTION}>Fiction</option>
+          <option value={Genre.NON_FICTION}>Non-Fiction</option>
+          <option value={Genre.SCIENCE}>Science</option>
+          <option value={Genre.HISTORY}>History</option>
+          <option value={Genre.BIOGRAPHY}>Biography</option>
+          <option value={Genre.MYSTERY}>Mystery</option>
+          <option value={Genre.ROMANCE}>Romance</option>
+          <option value={Genre.FANTASY}>Fantasy</option>
+          <option value={Genre.SCIENCE_FICTION}>Science Fiction</option>
+          <option value={Genre.THRILLER}>Thriller</option>
+          <option value={Genre.HORROR}>Horror</option>
+          <option value={Genre.SELF_HELP}>Self Help</option>
+          <option value={Genre.BUSINESS}>Business</option>
+          <option value={Genre.TECHNOLOGY}>Technology</option>
+          <option value={Genre.CHILDREN}>Children</option>
+        </select>
+      </label>
+      <label>
+        Description
+        <textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          rows={3}
+        />
       </label>
       <label>
         Publication year

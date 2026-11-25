@@ -56,9 +56,9 @@ migration files run verbatim, exactly as they run on Supabase.
 
 ## What a run does
 
-1. **`sb_p4_fresh`** — scaffolding → all 11 migrations (3 existing + 8
+1. **`sb_p4_fresh`** — scaffolding → all 12 migrations (3 existing + 9
    new) in filename order → `assertions.sql`.
-2. **`sb_p4_live`** (live-equivalent) — scaffolding → all 11 migrations
+2. **`sb_p4_live`** (live-equivalent) — scaffolding → all 12 migrations
    in the same order → `fixtures.sql` → `assertions.sql` →
    `fixture_assertions.sql`. The 3 existing migrations *are* the live
    schema and live tables hold 0 rows (owner recheck 2026-11-10), so

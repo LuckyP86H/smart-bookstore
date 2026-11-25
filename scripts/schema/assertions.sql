@@ -386,3 +386,57 @@ end
 $$;
 
 select 'PASS: PR 5 — F6 index exists; pathb-fs-round2 present with upper threshold NULL (propose-only); public.pathb_bands exists; assertions accept the listing kind' as gate;
+
+-- 13. PR 6 (Step 7): born-identified creations --------------------------------
+-- creations + creation_members exist with RLS on (§3.8); creations
+-- carries its derivation as jsonb; identity_events gained creation_id
+-- and admits the creation_create / creation_edit event types —
+-- proven with a live insert that is deleted again inside this same
+-- gate run. (The behavioural proof — derivation snapshots, edit
+-- receipts, the reversibility rollup — lives in
+-- scripts/work-pages/gate.py.)
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_tables
+    where schemaname = 'public' and tablename = 'creations'
+  ) then
+    raise exception 'assertions: missing public table creations (PR 6)';
+  end if;
+  if not exists (
+    select 1 from pg_tables
+    where schemaname = 'public' and tablename = 'creation_members'
+  ) then
+    raise exception 'assertions: missing public table creation_members (PR 6)';
+  end if;
+  if not exists (
+    select 1 from pg_class
+    where relnamespace = 'public'::regnamespace
+      and relname in ('creations', 'creation_members')
+      and relrowsecurity
+    having count(*) = 2
+  ) then
+    raise exception 'assertions: row level security is not enabled on the PR 6 creations tables';
+  end if;
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'creations'
+      and column_name = 'derivation' and data_type = 'jsonb'
+  ) then
+    raise exception 'assertions: creations.derivation jsonb column is missing (PR 6)';
+  end if;
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'identity_events'
+      and column_name = 'creation_id'
+  ) then
+    raise exception 'assertions: identity_events.creation_id column is missing (PR 6)';
+  end if;
+  insert into public.identity_events (event_type, actor)
+  values ('creation_create', 'schema-gate-probe');
+  delete from public.identity_events where actor = 'schema-gate-probe';
+end
+$$;
+
+select 'PASS: PR 6 — creations + creation_members exist with RLS; creations.derivation is jsonb; identity_events has creation_id and admits creation_create' as gate;

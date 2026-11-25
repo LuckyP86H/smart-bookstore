@@ -20,6 +20,33 @@
 // projection's (spine) categories unioned with the union over member
 // listings of books.categories — never persisted onto books, never
 // forced into the genre enum. Aggregates carry exact denominators.
+//
+// PR 6 completion (plan §8 / §9 Step 7):
+//   * MEMBERSHIP is derived membership only: a listing_links row
+//     counts when its status is 'automatic' (Path A's join + lying-
+//     ISBN guard) or 'confirmed' (a human 'same' assertion, via PR 5's
+//     re-derivation). 'proposed' never counts: proposals live in the
+//     evidence table for the review band — no shipped writer stores a
+//     'proposed' link, and if one ever appeared it would be an
+//     unreviewed suggestion, not membership. Every query below that
+//     reads listing_links applies the same filter (MEMBER_STATUS).
+//   * VERIFIED reviews: the schema has no verified column. The honest
+//     grounding is the sales ledger — AddReview (db/queries.ts)
+//     refuses a review unless a sales row ties the reviewer to the
+//     listing ("you can only review books you have purchased"), so a
+//     product-path review is verified by construction. The flag is
+//     still computed per review at read time (EXISTS over sales), so
+//     rows that arrived outside AddReview are labelled by what the
+//     ledger shows, never by assumption. Aggregates report the
+//     verified subset with its own exact denominator alongside the
+//     all-reviews aggregate.
+//   * EDITION RECEIPTS: each review names the edition it was written
+//     about, resolved through its listing's link AT READ TIME (§8) —
+//     split the work and the receipt follows the listing.
+//   * TWO-AXIS TRUST (§8): WorkOffer.average_rating + review_count
+//     are the per-listing (seller) axis; review_count / mean_rating /
+//     verified_* on the response are the work axis. They are computed
+//     from different denominators and never blended.
 
 import { create } from "@bufbuild/protobuf";
 
@@ -121,6 +148,9 @@ function projectionFromRow(row: Record<string, unknown>): ProjectionRow {
   };
 }
 
+/** Derived membership (PR 6): only these listing_links statuses count. */
+export const MEMBER_STATUS_SQL = `ll.status IN ('automatic', 'confirmed')`;
+
 async function resolveProjection(
   run: QueryRunner,
   selector: WorkSelector,
@@ -144,7 +174,7 @@ async function resolveProjection(
        JOIN works wk
          ON wk.work_ref_id IS NOT DISTINCT FROM ll.work_ref_id
         AND wk.local_work_id IS NOT DISTINCT FROM ll.local_work_id
-       WHERE ll.listing_id = $1`,
+       WHERE ll.listing_id = $1 AND ${MEMBER_STATUS_SQL}`,
       [selector.bookId],
     );
     return rows.length === 0 ? null : projectionFromRow(rows[0]);
@@ -160,16 +190,19 @@ async function resolveProjection(
 export async function getWork(
   run: QueryRunner,
   selector: WorkSelector,
+  options: { demoEnabled?: boolean } = {},
 ): Promise<GetWorkResponse | null> {
   const projection = await resolveProjection(run, selector);
   if (projection === null) {
-    // Known gap (noted in PR #67 review, non-blocking): a listing can
-    // be linked (listing_links row exists) while its work has NO
-    // projection row in `works` — resolveProjection then finds nothing
-    // and GetWork 404s, even though a link exists. The projection is
-    // seeded for every reference work (D3-5), so this needs a work
-    // linked outside the seeded catalogue; building the projection on
-    // demand is later work, not a silent fix here.
+    // A listing can still be linked while its work has NO projection
+    // row in `works` — resolveProjection then finds nothing and
+    // GetWork 404s even though a link exists. Both link writers now
+    // ensure the projection row at link time (PR 5's re-derivation;
+    // PR 6 folded the same insert into Path A's writeLink), and the
+    // seed loader seeds every reference work (D3-5), so the remaining
+    // path to this state is a link written before those ensures
+    // existed. Building the projection on read is deliberately NOT
+    // done here — a read path must not write.
     return null;
   }
   const { workRefId, localWorkId } = projection;
@@ -183,11 +216,13 @@ export async function getWork(
             b.price AS price, b.stock_quantity AS stock_quantity,
             b.average_rating AS average_rating,
             b.total_sold AS total_sold, b.is_synthetic AS is_synthetic,
-            b.categories AS categories, ll.edition_ref_id AS edition_ref_id
+            b.categories AS categories, ll.edition_ref_id AS edition_ref_id,
+            (SELECT COUNT(*) FROM reviews rv WHERE rv.book_id = b.id)
+              AS review_count
      FROM listing_links ll
      JOIN books b ON b.id = ll.listing_id
      JOIN stores s ON s.id = b.store_id
-     WHERE ${memberWhere}
+     WHERE ${memberWhere} AND ${MEMBER_STATUS_SQL}
      ORDER BY b.price ASC, b.id ASC`,
     [workRefId, localWorkId],
   );
@@ -203,6 +238,9 @@ export async function getWork(
       totalSold: toInt(row["total_sold"]),
       editionId: toBigInt(row["edition_ref_id"]),
       isSynthetic: row["is_synthetic"] === true,
+      // Seller axis denominator (§8 two-axis trust): reviews of THIS
+      // listing alone, behind this offer's average_rating.
+      reviewCount: toInt(row["review_count"]),
     }),
   );
 
@@ -253,13 +291,20 @@ export async function getWork(
             r.review_text AS review_text, r.created_at AS created_at,
             b.id AS listing_id, s.username AS store_name,
             b.is_synthetic AS is_synthetic,
-            ll.edition_ref_id AS edition_ref_id
+            ll.edition_ref_id AS edition_ref_id,
+            EXISTS (SELECT 1 FROM sales sv
+                    WHERE sv.book_id = r.book_id
+                      AND sv.customer_id = r.customer_id)
+              AS verified_purchase,
+            e.title AS edition_title, e.publisher AS edition_publisher,
+            e.publish_year AS edition_year, e.isbn13 AS edition_isbn13
      FROM reviews r
      JOIN books b ON b.id = r.book_id
      JOIN listing_links ll ON ll.listing_id = b.id
      JOIN stores s ON s.id = b.store_id
      JOIN stores cs ON cs.id = r.customer_id
-     WHERE ${memberWhere}
+     LEFT JOIN ref_editions e ON e.id = ll.edition_ref_id
+     WHERE ${memberWhere} AND ${MEMBER_STATUS_SQL}
      ORDER BY r.created_at DESC, r.id DESC`,
     [workRefId, localWorkId],
   );
@@ -273,9 +318,19 @@ export async function getWork(
       // listing is demo data, and the page badges it + labels the
       // aggregate as including demo reviews (fix round item 12).
       isSynthetic: row["is_synthetic"] === true,
+      // Verified by the sales ledger at read time (see header): a
+      // sales row ties this reviewer to this listing.
+      verifiedPurchase: row["verified_purchase"] === true,
+      // Edition receipt (§8): the edition via the listing's CURRENT
+      // link — after a split, the receipt follows the listing.
+      editionTitle: toTextOrNull(row["edition_title"]) ?? "",
+      editionPublisher: toTextOrNull(row["edition_publisher"]) ?? "",
+      editionYear: toInt(row["edition_year"]),
+      editionIsbn13: toTextOrNull(row["edition_isbn13"]) ?? "",
     }),
   );
 
+  const verifiedReviews = reviews.filter((r) => r.verifiedPurchase);
   const prices = offers.map((o) => o.price);
   return create(GetWorkResponseSchema, {
     workId: projection.id,
@@ -298,5 +353,15 @@ export async function getWork(
     minPrice: prices.length === 0 ? 0 : Math.min(...prices),
     maxPrice: prices.length === 0 ? 0 : Math.max(...prices),
     hasSyntheticListings: offers.some((o) => o.isSynthetic),
+    // The verified subset with its own exact denominator (§8).
+    verifiedReviewCount: verifiedReviews.length,
+    verifiedMeanRating:
+      verifiedReviews.length === 0
+        ? 0
+        : verifiedReviews.reduce(
+            (sum, r) => sum + (r.review?.rating ?? 0),
+            0,
+          ) / verifiedReviews.length,
+    demoEnabled: options.demoEnabled ?? false,
   });
 }

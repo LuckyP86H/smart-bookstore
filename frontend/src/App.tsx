@@ -4,6 +4,7 @@ import { Book, Genre } from './gen/bookstore_pb';
 import { CartItem } from './types/book';
 import AddBookForm from './components/AddBookForm';
 import BookCard from './components/BookCard';
+import CreationPage, { CreationsList } from './components/CreationPage';
 import ReviewBand from './components/ReviewBand';
 import WorkPage from './components/WorkPage';
 import Cart from './components/Cart';
@@ -68,6 +69,10 @@ function App() {
   const [refreshTick, setRefreshTick] = useState(0);
   // The listing whose work page is open, if any (P4 §8 click-through).
   const [workBookId, setWorkBookId] = useState<bigint | null>(null);
+  // Born-identified creations (P4 PR 6, §3.8): the open creation page,
+  // if any, and the shelves/bundles list view.
+  const [creationId, setCreationId] = useState<bigint | null>(null);
+  const [showCreations, setShowCreations] = useState(false);
   // Merchant surfaces (P4 PR 5): the assisted-entry add-book form and
   // the evidence-showing review band. 'books' is the customer grid.
   const [merchantView, setMerchantView] = useState<'books' | 'add' | 'review'>('books');
@@ -206,6 +211,8 @@ function App() {
     setBooksResult(null);
     setCart([]);
     setWorkBookId(null);
+    setCreationId(null);
+    setShowCreations(false);
     setMerchantView('books');
     setPendingSession(null); // Clear pending session
     // Clear session from localStorage
@@ -364,15 +371,25 @@ function App() {
         <h1>📚 Bookstore</h1>
         <div className="header-right">
           <span>Welcome, {username} {isMerchant ? '(Merchant)' : '(Customer)'}</span>
+          <button
+            onClick={() => {
+              setShowCreations(true);
+              setCreationId(null);
+              setWorkBookId(null);
+              setMerchantView('books');
+            }}
+          >
+            Shelves &amp; bundles
+          </button>
           {isMerchant && merchantClient && (
             <>
-              <button onClick={() => { setMerchantView('add'); setWorkBookId(null); }}>
+              <button onClick={() => { setMerchantView('add'); setWorkBookId(null); setCreationId(null); setShowCreations(false); }}>
                 Add book
               </button>
-              <button onClick={() => { setMerchantView('review'); setWorkBookId(null); }}>
+              <button onClick={() => { setMerchantView('review'); setWorkBookId(null); setCreationId(null); setShowCreations(false); }}>
                 Review band
               </button>
-              <button onClick={() => setMerchantView('books')}>
+              <button onClick={() => { setMerchantView('books'); setCreationId(null); setShowCreations(false); }}>
                 Books
               </button>
             </>
@@ -405,11 +422,26 @@ function App() {
             />
           ) : merchantView === 'review' && merchantClient ? (
             <ReviewBand client={merchantClient} />
+          ) : creationId !== null && customerClient ? (
+            <CreationPage
+              client={customerClient}
+              creationId={creationId}
+              onBack={() => setCreationId(null)}
+            />
+          ) : showCreations && customerClient ? (
+            <CreationsList
+              client={customerClient}
+              onOpen={(id) => setCreationId(id)}
+            />
           ) : workBookId !== null && customerClient ? (
             <WorkPage
               client={customerClient}
               bookId={workBookId}
               onBack={() => setWorkBookId(null)}
+              onShowCreation={(id) => {
+                setWorkBookId(null);
+                setCreationId(id);
+              }}
             />
           ) : (
             <>

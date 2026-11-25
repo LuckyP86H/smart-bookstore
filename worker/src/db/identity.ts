@@ -245,6 +245,21 @@ async function writeLink(
         bands,
         "auto_linked",
       );
+      // PR 6 follow-up (folded in): ensure the works projection row
+      // exists for the linked work — the same ON CONFLICT DO NOTHING
+      // insert PR 5's re-derivation runs. Without it, a Path A link
+      // to a work outside the seeded slice left GetWork with a link
+      // but no projection row to resolve (the known gap works.ts
+      // recorded at PR 3). author_display stays NULL for the same
+      // reason as in pathb.ts: the reference schema stores no
+      // work→author linkage to copy, and the listing's merchant-typed
+      // author would be a fabrication.
+      await tx(
+        `INSERT INTO works (work_ref_id, local_work_id, title, author_display)
+         SELECT w.id, NULL, w.title, NULL FROM ref_works w WHERE w.id = $1
+         ON CONFLICT (work_ref_id) DO NOTHING`,
+        [candidate.workRefId],
+      );
       await tx(
         `INSERT INTO listing_links
          (listing_id, edition_ref_id, work_ref_id, local_work_id,
