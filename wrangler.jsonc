@@ -54,6 +54,19 @@
   // embedding switch in this same PR retires the Python ai-service's
   // 384-dim contract. The Dockerfiles and sources stay in the repo
   // (the preserved Go/Python stack is Act 2's differential oracle).
+  //
+  // Tombstones (2026-11-25): PR 5 dropped the two classes from code but
+  // the deployed Worker still owns their Durable Object namespaces, so
+  // every upload since failed with code 10064. "state": "deleted" retires
+  // the namespaces (and the container instances' storage — irreversible;
+  // no rollback past this deploy). Only `wrangler deploy` (the
+  // feat/worker-native-route-b trigger) applies it; `versions upload`
+  // previews keep failing until it has. Remove this block once a deploy
+  // reports the tombstones stale.
+  "exports": {
+    "BackendContainer": { "type": "durable-object", "state": "deleted" },
+    "AiServiceContainer": { "type": "durable-object", "state": "deleted" }
+  },
 
   // The cron sweep (plan §5): one Workers cron trigger drives the
   // task-table reconciler in worker/src/db/sweep.ts. No Cloudflare

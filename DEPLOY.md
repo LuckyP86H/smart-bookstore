@@ -453,8 +453,15 @@ SQL editor. Check the schema objects, not the history table.
 **Staging.** `smart-bookstore.paulxu155.workers.dev` still runs a
 container-era version: `GET /` is 200, and every Connect POST returns
 500 "no container application assigned to this Durable Object
-namespace". The branch head declares no containers or Durable
-Objects, so redeploying the merged branch should clear the error.
+namespace". Every Workers Build since PR 5 (production `wrangler
+deploy` on `feat/worker-native-route-b` included) has failed with code
+10064: the live Worker still owns the `BackendContainer` /
+`AiServiceContainer` namespaces. `wrangler.jsonc` now tombstones both
+(`"exports"` with `"state": "deleted"`); the first production deploy
+after that lands deletes those namespaces — irreversible, and no
+rollback to a container-era version afterwards. Branch previews
+(`versions upload`) keep failing until that deploy has run; once a
+deploy reports the tombstones stale, delete the `exports` block.
 Then run the staging gates parked since PRs 3, 5 and 6 (Step 4/6/7
 click-throughs; the PR 5 log lists the Step 6 items).
 
