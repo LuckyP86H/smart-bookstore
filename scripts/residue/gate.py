@@ -1,0 +1,373 @@
+"""WP-9A gate — Path C residue grouping, on scratch Postgres (never live).
+
+Proves at SQL level, against a REAL Postgres running the REAL
+migrations and the REAL worker/src/db/residue.ts (bundled by
+run_gate.sh and executed through db/client.ts / postgres.js):
+  * the chain A~B~C with A⊥C never yields {A,B,C};
+  * a hard WORK veto in listing↔listing evidence blocks a merge at group
+    level, while an edition-only veto and an edition-level not_same do
+    not (two veto sets, §3.2);
+  * singletons rest by decision;
+  * one identity_events receipt per changed group (group_merge /
+    group_split), actor = engine version, with its evidence manifest;
+  * assertions and evidence are byte-identical before and after;
+    a confirmed reference link, a demo_split local work, a 'proposed'
+    link and a pinned group are never touched;
+  * a re-run with no new input writes nothing (no receipt, no ai_runs);
+  * a later not_same splits a standing group, then the system is quiet;
+  * row order does not matter: the same assertions inserted in reverse
+    physical order (identical ids) give the identical partition.
+
+SCAFFOLDING HONESTY: all 12 migrations in supabase/migrations/ are
+applied in filename order, verbatim except for these LABELLED
+substitutions (printed at run time with their counts), because this
+cluster has no pgvector and is not Supabase:
+  S1  `create extension ... vector` is skipped;
+  S2  `extensions.vector(N)` / `extensions.halfvec(N)` columns become
+      `real[]` (no WP-9A code reads a vector column);
+  S3  `create index ... using hnsw (...)` statements are skipped;
+  P1  a prelude creates the Supabase-provided objects the base
+      migrations revoke from: roles anon / authenticated and a stub
+      `public.rls_auto_enable()` function.
+
+Connection: RESIDUE_GATE_ADMIN env or the default
+host=127.0.0.1 port=55431 user=postgres dbname=postgres (a scratch
+cluster; see README.md). The gate DROPS and recreates the
+sb_wp9a_gate and sb_wp9a_gate_b databases, and refuses a non-local host.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import psycopg
+
+REPO = Path(__file__).resolve().parents[2]
+MIGRATIONS = sorted((REPO / "supabase/migrations").glob("*.sql"))
+ADMIN = os.environ.get(
+    "RESIDUE_GATE_ADMIN", "host=127.0.0.1 port=55431 user=postgres dbname=postgres")
+DRIVER = os.environ.get("RESIDUE_GATE_DRIVER", "")
+DB_A = "sb_wp9a_gate"
+DB_B = "sb_wp9a_gate_b"
+ENGINE = "path-c-residue@1"
+
+RESULTS: list[tuple[bool, str, str]] = []
+
+
+def check(name: str, ok: bool, detail: str = "") -> None:
+    RESULTS.append((ok, name, detail))
+    n = len(RESULTS)
+    print(f"{n:2d}. {'PASS' if ok else 'FAIL'}: {name}" + (f" — {detail}" if detail else ""))
+
+
+PRELUDE = """
+create schema if not exists extensions;
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+end $$;
+create or replace function public.rls_auto_enable() returns void language sql as $$ select $$;
+"""
+
+S1 = re.compile(r"^create extension if not exists vector\b[^;]*;", re.I | re.M)
+S2 = re.compile(r"extensions\.(?:vector|halfvec)\(\d+\)", re.I)
+S3 = re.compile(r"create index[^;]*?using hnsw[^;]*;", re.I | re.S)
+
+
+def adapted(sql: str) -> tuple[str, dict[str, int]]:
+    counts = {}
+    sql, counts["S1"] = S1.subn("-- [gate S1] vector extension skipped", sql)
+    sql, counts["S3"] = S3.subn("-- [gate S3] hnsw index skipped", sql)
+    sql, counts["S2"] = S2.subn("real[]", sql)
+    return sql, counts
+
+
+def dsn_for(db: str) -> str:
+    parts = dict(p.split("=", 1) for p in ADMIN.split())
+    if parts.get("host") not in ("127.0.0.1", "localhost"):
+        sys.exit("gate: refusing a non-local host")
+    parts["dbname"] = db
+    return " ".join(f"{k}={v}" for k, v in parts.items())
+
+
+def url_for(db: str) -> str:
+    parts = dict(p.split("=", 1) for p in ADMIN.split())
+    return f"postgres://{parts.get('user', 'postgres')}@{parts['host']}:{parts.get('port', '5432')}/{db}"
+
+
+def fresh_db(db: str) -> dict[str, int]:
+    with psycopg.connect(dsn_for("postgres"), autocommit=True) as admin:
+        admin.execute(f"drop database if exists {db}")
+        admin.execute(f"create database {db}")
+    totals = {"S1": 0, "S2": 0, "S3": 0}
+    with psycopg.connect(dsn_for(db), autocommit=True) as conn:
+        conn.execute(PRELUDE)
+        for path in MIGRATIONS:
+            sql, counts = adapted(path.read_text())
+            for k, v in counts.items():
+                totals[k] += v
+            conn.execute(sql)
+    return totals
+
+
+def derive(db: str) -> dict:
+    out = subprocess.run(["node", DRIVER, url_for(db)], capture_output=True, text=True, check=False)
+    if out.returncode != 0:
+        print(out.stderr)
+        raise SystemExit("gate: driver failed")
+    return json.loads(out.stdout.strip().splitlines()[-1])
+
+
+# Fixture: listings by letter. A..F are residue singletons on their own
+# local works; R has a CONFIRMED reference link; G sits on a demo_split
+# local work; P has a 'proposed' local link; H and I are a pinned group
+# (H is asserted 'same' to their local work).
+LETTERS = "ABCDEFGHIPR"
+
+
+def load_fixture(conn: psycopg.Connection, reverse_assertions: bool = False) -> dict[str, int]:
+    store = conn.execute(
+        "insert into public.stores (username, password) values ('wp9a-store', 'x') returning id"
+    ).fetchone()[0]
+    ids: dict[str, int] = {}
+    for letter in LETTERS:
+        ids[letter] = conn.execute(
+            "insert into public.books (store_id, title, author, genre, price, is_synthetic) "
+            "values (%s, %s, 'Anon', 'fiction', 10, true) returning id",
+            (store, f"Residue {letter}"),
+        ).fetchone()[0]
+    lw: dict[str, int] = {}
+    for letter in "ABCDEFP":
+        lw[letter] = conn.execute(
+            "insert into public.local_works (title, created_from) values (%s, 'residue') returning id",
+            (f"Residue {letter}",),
+        ).fetchone()[0]
+    lw["G"] = conn.execute(
+        "insert into public.local_works (title, created_from) values ('demo', 'demo_split') returning id"
+    ).fetchone()[0]
+    lw["H"] = conn.execute(
+        "insert into public.local_works (title, created_from) values ('pinned', 'residue') returning id"
+    ).fetchone()[0]
+    lw["I"] = lw["H"]
+    for letter in "ABCDEFGHI":
+        conn.execute(
+            "insert into public.listing_links (listing_id, local_work_id, status) values (%s, %s, 'automatic')",
+            (ids[letter], lw[letter]),
+        )
+        if letter in "ABCDEF":
+            conn.execute(
+                "insert into public.works (work_ref_id, local_work_id, title) values (NULL, %s, %s)",
+                (lw[letter], f"Residue {letter}"),
+            )
+    conn.execute(
+        "insert into public.listing_links (listing_id, local_work_id, status) values (%s, %s, 'proposed')",
+        (ids["P"], lw["P"]),
+    )
+    rw = conn.execute(
+        "insert into public.ref_works (source_key, snapshot_id, title) values ('wp9a/w', 'gate', 'Ref') returning id"
+    ).fetchone()[0]
+    re_ = conn.execute(
+        "insert into public.ref_editions (source_key, snapshot_id, work_ref_id, title) "
+        "values ('wp9a/e', 'gate', %s, 'Ref') returning id",
+        (rw,),
+    ).fetchone()[0]
+    conn.execute(
+        "insert into public.listing_links (listing_id, edition_ref_id, work_ref_id, status) "
+        "values (%s, %s, %s, 'confirmed')",
+        (ids["R"], re_, rw),
+    )
+    # Veto evidence (listing↔listing): E–F carries a WORK veto; D–E an
+    # edition-only veto (language), which must not separate works.
+    conn.execute(
+        "insert into public.evidence (id, listing_id, candidate_listing_id, bands, outcome) overriding system value "
+        "values (9001, %s, %s, %s::jsonb, 'rejected'), (9002, %s, %s, %s::jsonb, 'rejected')",
+        (ids["E"], ids["F"], json.dumps({"work_veto": ["author_conflict"], "edition_veto": []}),
+         ids["D"], ids["E"], json.dumps({"work_veto": [], "edition_veto": ["language_disjoint"]})),
+    )
+    rows = [
+        (101, "listing", ids["A"], "listing", ids["B"], "same", "work"),
+        (102, "listing", ids["B"], "listing", ids["C"], "same", "work"),
+        (103, "listing", ids["C"], "listing", ids["A"], "not_same", "work"),
+        (104, "listing", ids["D"], "listing", ids["E"], "not_same", "edition"),
+        (105, "listing", ids["D"], "listing", ids["E"], "same", "edition"),
+        (106, "listing", ids["E"], "listing", ids["F"], "same", "work"),
+        (107, "listing", ids["F"], "listing", ids["R"], "same", "work"),
+        (108, "listing", ids["H"], "local_work", lw["H"], "same", "work"),
+        (109, "listing", ids["I"], "listing", ids["A"], "same", "work"),
+        (110, "listing", ids["G"], "listing", ids["C"], "same", "work"),
+        (111, "listing", ids["P"], "listing", ids["C"], "same", "work"),
+    ]
+    if reverse_assertions:
+        rows = list(reversed(rows))
+    for r in rows:
+        conn.execute(
+            "insert into public.assertions (id, left_kind, left_id, right_kind, right_id, relation, level, asserted_by) "
+            "overriding system value values (%s, %s, %s, %s, %s, %s, %s, 'owner')",
+            r,
+        )
+    return ids
+
+
+def digest(conn: psycopg.Connection, sql: str) -> str:
+    rows = conn.execute(sql).fetchall()
+    return hashlib.sha256(repr(rows).encode()).hexdigest()
+
+
+ASSERTIONS_SQL = "select * from public.assertions order by id"
+EVIDENCE_SQL = "select * from public.evidence order by id"
+
+
+def partition(conn: psycopg.Connection, ids: dict[str, int]) -> list[str]:
+    back = {v: k for k, v in ids.items()}
+    rows = conn.execute(
+        "select ll.local_work_id, array_agg(ll.listing_id order by ll.listing_id) "
+        "from public.listing_links ll join public.local_works lw on lw.id = ll.local_work_id "
+        "where lw.created_from = 'residue' and ll.status in ('automatic','confirmed') "
+        "group by ll.local_work_id"
+    ).fetchall()
+    return sorted("".join(sorted(back[x] for x in members)) for _, members in rows)
+
+
+def counts(conn: psycopg.Connection) -> tuple[int, int, int, str]:
+    ev = conn.execute("select count(*) from public.identity_events").fetchone()[0]
+    runs = conn.execute("select count(*) from public.ai_runs").fetchone()[0]
+    lws = conn.execute("select count(*) from public.local_works").fetchone()[0]
+    links = digest(conn, "select listing_id, local_work_id, edition_ref_id, work_ref_id, status, "
+                         "derivation_run_id, updated_at from public.listing_links order by listing_id")
+    return ev, runs, lws, links
+
+
+def main() -> None:
+    if not DRIVER or not Path(DRIVER).exists():
+        sys.exit("gate: RESIDUE_GATE_DRIVER not built (use run_gate.sh)")
+
+    subs = fresh_db(DB_A)
+    check(f"all {len(MIGRATIONS)} migrations apply in order on a fresh database",
+          True, f"labelled substitutions S1={subs['S1']} S2={subs['S2']} S3={subs['S3']}")
+
+    with psycopg.connect(dsn_for(DB_A), autocommit=True) as conn:
+        ids = load_fixture(conn)
+        a_before = digest(conn, ASSERTIONS_SQL)
+        e_before = digest(conn, EVIDENCE_SQL)
+        frozen_sql = ("select * from public.listing_links where listing_id = any(%s) order by listing_id")
+        frozen_ids = [ids[x] for x in "RGPHI"]
+        frozen_before = conn.execute(frozen_sql, (frozen_ids,)).fetchall()
+
+        s1 = derive(DB_A)
+        parts = partition(conn, ids)
+        check("chain A~B~C with A⊥C never yields {A,B,C}; no group holds A and C",
+              not any(set("ABC") <= set(p) for p in parts) and not any({"A", "C"} <= set(p) for p in parts),
+              f"partition {parts}")
+        check("earlier 'same' (A~B) wins; later conflicting B~C refused with a cannot-link reason",
+              "AB" in parts and "C" in parts and any(
+                  r["assertionIds"] == ["102"] and r["reason"] == "cannot_link_across_groups"
+                  for r in s1["refused"]),
+              json.dumps(s1["refused"])[:160])
+        check("work veto E–F blocks the merge; edition-only veto + edition-level not_same do not split D,E",
+              "DE" in parts and "F" in parts and not any({"E", "F"} <= set(p) for p in parts))
+        check("singletons rest by decision (C and F stay alone on their own local works)",
+              "C" in parts and "F" in parts)
+
+        ev = conn.execute(
+            "select event_type, actor, listing_id, local_work_id, from_state, to_state, evidence_ids, manifest "
+            "from public.identity_events order by id").fetchall()
+        check("exactly one receipt per changed group: 2 group_merge receipts, actor = engine version",
+              len(ev) == 2 and all(e[0] == "group_merge" and e[1] == ENGINE and e[2] is None for e in ev)
+              and s1["changedGroups"] == 2 and s1["receipts"] == 2,
+              f"{[(e[0], e[1]) for e in ev]}")
+        ab = next(e for e in ev if e[7]["same_assertion_ids"] == ["101"])
+        de = next(e for e in ev if e[7]["same_assertion_ids"] == ["105"])
+        check("receipt manifests carry assertion ids, cannot-links, refused merges and prior state",
+              ab[7]["refused_merges"][0]["blocking"][0]["ids"] == ["103"]
+              and len(ab[4]["groups"]) == 2 and ab[5]["listing_ids"] == [str(ids["A"]), str(ids["B"])]
+              and "104" not in de[7]["same_assertion_ids"],
+              f"AB from_state={ab[4]}")
+        check("veto evidence on receipts: D,E receipt lists binding work veto 9001 (E–F) and non-binding edition veto 9002",
+              list(de[6]) == [9001, 9002] and de[7]["edition_vetoes_not_binding"] == ["9002"]
+              and de[7]["cannot_links"][0]["source"] == "work_veto",
+              f"evidence_ids={list(de[6])}")
+        run = conn.execute(
+            "select id, status from public.ai_runs where kind = 'derive_residue_groups'").fetchall()
+        moved_run = conn.execute(
+            "select count(*) from public.listing_links where derivation_run_id = %s", (run[0][0],)).fetchone()[0]
+        check("one ai_runs row (derive_residue_groups, ok); moved links carry its derivation_run_id",
+              len(run) == 1 and run[0][1] == "ok" and moved_run == 2, f"run={run} moved={moved_run}")
+        check("assertions and evidence byte-identical after the derivation (no assertion writes)",
+              digest(conn, ASSERTIONS_SQL) == a_before and digest(conn, EVIDENCE_SQL) == e_before)
+        check("confirmed ref link (R), demo_split (G), proposed (P) and pinned group (H,I) untouched",
+              conn.execute(frozen_sql, (frozen_ids,)).fetchall() == frozen_before
+              and [str(ids["H"]), str(ids["I"])] == s1["skippedPinnedListings"])
+        check("assertions with a non-residue or pinned endpoint are reported ignored (107,109,110,111)",
+              sorted(i["id"] for i in s1["ignored"] if i["reason"] == "endpoint_not_residue")
+              == ["107", "109", "110", "111"])
+
+        before = counts(conn)
+        s2 = derive(DB_A)
+        check("idempotent: a re-run writes nothing (receipts, ai_runs, local_works, links unchanged)",
+              s2["changedGroups"] == 0 and s2["runId"] is None and counts(conn) == before)
+
+        conn.execute(
+            "insert into public.assertions (id, left_kind, left_id, right_kind, right_id, relation, level, asserted_by) "
+            "overriding system value values (120, 'listing', %s, 'listing', %s, 'not_same', 'work', 'owner')",
+            (ids["B"], ids["A"]))
+        s3 = derive(DB_A)
+        parts3 = partition(conn, ids)
+        types3 = [r[0] for r in conn.execute(
+            "select event_type from public.identity_events order by id offset 2").fetchall()]
+        check("a later not_same B⊥A supersedes A~B: A rests alone and the formerly refused B~C now holds "
+              "(1 group_split + 1 group_merge receipt, no new local work)",
+              parts3 == ["A", "BC", "DE", "F", "HI"] and s3["receipts"] == 2 and s3["newLocalWorks"] == 0
+              and sorted(types3) == ["group_merge", "group_split"],
+              f"partition {parts3} receipts {types3}")
+        conn.execute(
+            "insert into public.assertions (id, left_kind, left_id, right_kind, right_id, relation, level, asserted_by) "
+            "overriding system value values (121, 'listing', %s, 'listing', %s, 'not_same', 'work', 'owner')",
+            (ids["C"], ids["B"]))
+        s3b = derive(DB_A)
+        parts3b = partition(conn, ids)
+        types3b = [r[0] for r in conn.execute(
+            "select event_type from public.identity_events order by id offset 4").fetchall()]
+        check("a not_same C⊥B splits {B,C} onto a NEW local work: 2 group_split receipts",
+              parts3b == ["A", "B", "C", "DE", "F", "HI"] and s3b["newLocalWorks"] == 1
+              and types3b == ["group_split", "group_split"],
+              f"partition {parts3b} receipts {types3b}")
+        new_lw_projection = conn.execute(
+            "select count(*) from public.works w join public.local_works lw on lw.id = w.local_work_id "
+            "where lw.id = (select max(id) from public.local_works) and lw.created_from = 'residue'").fetchone()[0]
+        check("the new local work gets its works projection row (GetWork can resolve it)",
+              new_lw_projection == 1)
+        before = counts(conn)
+        s4 = derive(DB_A)
+        check("quiet again after the split (second idempotence check)",
+              s4["changedGroups"] == 0 and counts(conn) == before)
+        final_a = partition(conn, ids)
+
+    fresh_db(DB_B)
+    with psycopg.connect(dsn_for(DB_B), autocommit=True) as conn:
+        ids_b = load_fixture(conn, reverse_assertions=True)
+        conn.execute(
+            "insert into public.assertions (id, left_kind, left_id, right_kind, right_id, relation, level, asserted_by) "
+            "overriding system value values (120, 'listing', %s, 'listing', %s, 'not_same', 'work', 'owner')",
+            (ids_b["B"], ids_b["A"]))
+        conn.execute(
+            "insert into public.assertions (id, left_kind, left_id, right_kind, right_id, relation, level, asserted_by) "
+            "overriding system value values (121, 'listing', %s, 'listing', %s, 'not_same', 'work', 'owner')",
+            (ids_b["C"], ids_b["B"]))
+        derive(DB_B)
+        check("row-order independence: assertions inserted in reverse physical order give the same partition",
+              partition(conn, ids_b) == final_a,
+              f"{partition(conn, ids_b)} vs {final_a}")
+
+    failed = [name for ok, name, _ in RESULTS if not ok]
+    print(f"\nWP-9A gate: {len(RESULTS) - len(failed)}/{len(RESULTS)} PASS")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
