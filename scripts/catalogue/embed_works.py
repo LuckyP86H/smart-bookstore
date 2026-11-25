@@ -126,10 +126,18 @@ def verify_token() -> dict:
     return body.get("result", {})
 
 
-def embed_batch(texts: list) -> tuple[list, dict]:
-    """Embed one batch; returns (vectors, measured usage dict)."""
+def embed_batch(texts: list, account_id: str | None = None,
+                model: str | None = None) -> tuple[list, dict]:
+    """Embed one batch; returns (vectors, measured usage dict).
+
+    The one offline Workers AI REST client (WP-H1): this module's
+    ``cf_call`` is the transport, ``reembed_books.py`` (PR 5) calls this
+    function with its own account id. ``account_id`` / ``model`` default
+    to ``ACCOUNT_ID`` / ``EMBEDDING_MODEL``, read at call time."""
+    account_id = ACCOUNT_ID if account_id is None else account_id
+    model = EMBEDDING_MODEL if model is None else model
     status, body = cf_call(
-        f"/accounts/{ACCOUNT_ID}/ai/run/{EMBEDDING_MODEL}",
+        f"/accounts/{account_id}/ai/run/{model}",
         {"text": texts})
     if status != 200:
         raise RuntimeError(
