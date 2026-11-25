@@ -11,6 +11,7 @@ import {
   capShortlist,
   discriminatingQuestionsFor,
   pickDiscriminatingQuestion,
+  requestCount,
   scoreField,
   worstCaseSubrequests,
   type ShortlistBudget,
@@ -98,6 +99,9 @@ describe("capShortlist — the 50-subrequest budget (§7.3)", () => {
       { attemptsPerCall: 3, questionsPerRequest: 4, optionsPerChoice: 3, hardCap: 200 },
       { reserve: 40, fallbackEnabled: false, questionsPerRequest: 2, optionsPerChoice: 2, hardCap: 100 },
       { subrequestBudget: 1000, reserve: 50, questionsPerRequest: 2, optionsPerChoice: 2, hardCap: 1000 },
+      // Odd questionsPerRequest: packing uses floor(Q/2) chunks per request.
+      { questionsPerRequest: 3, optionsPerChoice: 2 },
+      { questionsPerRequest: 5, optionsPerChoice: 3, hardCap: 200 },
     ];
     for (const v of variants) {
       const b = { ...DEFAULT_SHORTLIST_BUDGET, ...v };
@@ -106,12 +110,21 @@ describe("capShortlist — the 50-subrequest budget (§7.3)", () => {
         expect(plan.worstCaseSubrequests).toBeLessThanOrEqual(b.subrequestBudget - b.reserve);
         expect(worstCaseSubrequests(plan.kept.length, b)).toBe(plan.worstCaseSubrequests);
         expect(plan.kept.length + plan.dropped.length).toBe(n);
+        expect(plan.requests.length).toBe(requestCount(plan.kept.length, b));
         // Every chunk fits a Choice; every request fits the question limit.
         for (const c of plan.chunks) expect(c.length).toBeLessThanOrEqual(b.optionsPerChoice);
         for (const r of plan.requests) expect(2 * r.length).toBeLessThanOrEqual(b.questionsPerRequest);
         expect(plan.requests.flat()).toEqual(plan.chunks.map((_, i) => i));
       }
     }
+  });
+
+  it("counts requests as packed for odd questionsPerRequest (reviewer case: Q=3, available 14)", () => {
+    const b = { ...DEFAULT_SHORTLIST_BUDGET, questionsPerRequest: 3, optionsPerChoice: 2, reserve: 36 };
+    const plan = capShortlist(synthetic(20), b);
+    expect(plan.requests.length).toBe(requestCount(plan.kept.length, b));
+    expect(plan.worstCaseSubrequests).toBeLessThanOrEqual(b.subrequestBudget - b.reserve);
+    expect(plan.capBinds).toBe(true);
   });
 
   it("binds under tight parameters: 2 options × 2 questions per request keeps 12 of 20", () => {

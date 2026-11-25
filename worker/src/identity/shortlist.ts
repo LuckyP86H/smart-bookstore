@@ -121,7 +121,9 @@ export function chunkCount(n: number, b: ShortlistBudget): number {
 }
 
 export function requestCount(n: number, b: ShortlistBudget): number {
-  return Math.ceil((2 * chunkCount(n, b)) / b.questionsPerRequest);
+  // capShortlist packs floor(Q/2) chunks per request (two questions per
+  // chunk), so count with the same divisor — ceil(2c/Q) undercounts odd Q.
+  return Math.ceil(chunkCount(n, b) / Math.floor(b.questionsPerRequest / 2));
 }
 
 /** worst(n) from the header arithmetic. */
