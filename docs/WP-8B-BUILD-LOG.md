@@ -35,7 +35,7 @@ deployed route answers 503 until WP-8E binds one.
 | §7.5 rotation baked into pixels (Jev ignores orientation tags) | Client: `createImageBitmap(blob, { imageOrientation: "from-image" })`, with an `<img>` fallback (EXIF orientation is applied by default), then a canvas draw. Server: `readExifOrientation` reads tag 0x0112 before the strip. An upload with orientation ≠ 1 is refused with 422 `orientation_not_baked`, because once the tag is stripped that image would be stored sideways |
 | §7.5 resize before any model call | `targetSize` shrinks only: longest edge ≤ `maxEdge` (default **1,200 px**, the size the §1 Jev cost figure was measured at; configurable via `PhotoCapture maxEdge`), aspect kept, ≥1 px. A JPEG quality ladder 0.85 → 0.72 → 0.60 steps down until the output fits the upload cap |
 | Worker upload route under the body cap | `worker/src/photo/route.ts`: `POST /api/photos`. Merchant-only Basic auth through the existing `parseBasicAuth` + `CredentialChecker` (production: `createStoreCredentialChecker`, the same wiring as `connect-app.ts`). Accepts `image/jpeg` only, checks magic bytes, caps size at **4 MiB** (both the declared length and a streamed read that stops at the cap). Status codes are listed below |
-| Storage interface + local/dev implementation | `worker/src/photo/store.ts`: `PhotoStore` (put/get/delete), `MemoryPhotoStore` (tests and harnesses only; per-isolate), `photoStoreFromEnv` (returns null until O5), `newPhotoKey` (`photos/<storeId>/<uuid>.jpg`). Stored metadata: store id, content type, size, time, retention mode. No client file name and no EXIF |
+| Storage interface + in-memory store | `worker/src/photo/store.ts`: `PhotoStore` (put/get/delete), `MemoryPhotoStore` (tests/harnesses only; no dev wiring — `photoStoreFromEnv` returns null until O5), `photoStoreFromEnv` (returns null until O5), `newPhotoKey` (`photos/<storeId>/<uuid>.jpg`). Stored metadata: store id, content type, size, time, retention mode. No client file name and no EXIF |
 | Retention switch | `worker/src/photo/retention.ts` + `PHOTO_RETENTION?` in `env.ts`. Semantics below |
 
 ### Route path (why `/api/photos` needs no `wrangler.jsonc` change)
@@ -128,6 +128,10 @@ is untouched in this WP.
 4. **No optional storage-binding type was added to `env.ts`.** A typed
    `PHOTO_BUCKET?: R2Bucket` with no implementation reading it would be
    dead config, and the bucket kind (R2 vs Supabase) is O5.
+5. **Two one-line hooks sit outside the §16.3 Owns paths** —
+   `worker/src/env.ts` (`PHOTO_RETENTION?`) and `worker/src/index.ts`
+   (route dispatch). A route must be mounted and configured; the §16.3
+   8B row should name them.
 5. **Metadata kept beyond the coding segments:** only the fixed-form Adobe
    APP14 (no free text; decoders need its colour-transform byte for
    CMYK/YCCK). ICC profiles are dropped, which can shift colour slightly
