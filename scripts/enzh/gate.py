@@ -19,7 +19,11 @@ Proves, against a REAL Postgres, the SQL-level parts of PR 7:
      worker/src/db/pathb.ts, copied verbatim): a listing author
      typed as pinyin ("Cao Xueqin", compacted "caoxueqin") finds the
      author through ref_authors.pinyin_key; the display author's
-     pinyin key is found through its name_key.
+     pinyin key is found through its name_key. name_key is not
+     unique, so the display lookup orders by pinyin_key NULLS LAST:
+     the collision case below (two authors sharing one name_key,
+     the NULL-pinyin row inserted first) must still return the
+     non-null key — an unordered LIMIT 1 can pick the NULL row.
 
 PR 7 adds NO migration: ref_authors.pinyin_key and
 listing_facets.unified_book_number already exist (PR 2 series), and
@@ -110,6 +114,7 @@ SELECT ra.pinyin_key AS pinyin_key
       SELECT 1 FROM public.ref_author_aliases ala
       WHERE ala.author_ref_id = ra.id AND ala.alias_key = %s
     )
+ ORDER BY ra.pinyin_key NULLS LAST
  LIMIT 1
 """
 
@@ -187,6 +192,27 @@ def main() -> int:
             ALIAS_SQL, ("lu xun", "lu xun", "luxun", "lu xun")).fetchall()
         check("alias lookup: an unrelated pinyin author finds nothing",
               rows3 == [], f"rows={rows3}")
+
+        # 5. Display-pinyin collision: two ref_authors rows share
+        #    one name_key; the NULL-pinyin row is inserted FIRST, so
+        #    an unordered LIMIT 1 (sequential scan in insertion
+        #    order) returns NULL and this check fails — the query's
+        #    ORDER BY pinyin_key NULLS LAST must return the key.
+        conn.execute(
+            "INSERT INTO public.ref_authors "
+            "(source_key, snapshot_id, name, name_key, pinyin_key) "
+            "VALUES ('/authors/OL2A', 'gate', '王同名', '王同名', NULL)")
+        conn.execute(
+            "INSERT INTO public.ref_authors "
+            "(source_key, snapshot_id, name, name_key, pinyin_key) "
+            "VALUES ('/authors/OL3A', 'gate', '王同名', '王同名', "
+            "'wang tong ming')")
+        crow = conn.execute(
+            DISPLAY_PINYIN_SQL, ("王同名", "王同名")).fetchone()
+        check("display pinyin lookup: same-name collision returns the "
+              "non-null pinyin key, not the first-inserted NULL row",
+              crow is not None and crow[0] == "wang tong ming",
+              f"row={crow}")
 
     print(f"GATE RESULT: {'FAIL' if FAILURES else 'PASS'} "
           f"({len(FAILURES)} failures)")

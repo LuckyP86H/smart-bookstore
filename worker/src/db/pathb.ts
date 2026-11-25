@@ -483,7 +483,14 @@ async function aliasAuthorNames(
 
 /** The stored pinyin key of the candidate's display author, looked
  * up by its normalised name/alias key; null when unknown. One extra
- * indexed lookup per candidate — Act 1 candidate counts are ≤ 20. */
+ * lookup per candidate — Act 1 candidate counts are ≤ 20. No index
+ * exists on ref_authors.name_key, ref_authors.pinyin_key, or
+ * ref_author_aliases.alias_key in any migration, so this is a
+ * sequential scan; fine at Act 1 scale. name_key has no unique
+ * constraint either and same-name authors are common, so the query
+ * orders by pinyin_key NULLS LAST: without it, LIMIT 1 could pick
+ * a NULL-pinyin namesake row and silently miss the alias evidence
+ * (only 1,109 of 5,070 slice authors carry a pinyin key). */
 async function displayPinyinKey(
   run: QueryRunner,
   authorDisplay: string | null,
@@ -499,6 +506,7 @@ async function displayPinyinKey(
           SELECT 1 FROM public.ref_author_aliases ala
           WHERE ala.author_ref_id = ra.id AND ala.alias_key = $1
         )
+     ORDER BY ra.pinyin_key NULLS LAST
      LIMIT 1`,
     [key],
   );
