@@ -12,8 +12,8 @@ Code: `worker/src/db/residue.ts` (+ `residue.test.ts`). Build log: `docs/WP-9A-B
 | Cannot-link | `groupResidue` | a listing↔listing work-level `not_same`, or a **work** veto in listing↔listing evidence. Edition vetoes and edition-level `not_same` do not bind works (two veto sets) and are reported |
 | Group-level check | `groupResidue` | constraint-checked union-find: a merge is refused if any cannot-link pair spans the two groups, and the refusal is reported with the blocking pair and its source |
 | Order | `groupResidue` | edges in the order people made them (first `same` of the pair's current run). Latest assertion per pair wins. Row order never matters |
-| Minimal change | `planResidueChanges` | each local work hosts at most one group (most overlap wins); unmatched groups get a new local work + `works` projection row; emptied local works are kept |
-| Receipts | `deriveResidueGroups` | one `identity_events` row per changed group, `group_merge` or `group_split`, `listing_id` NULL, `local_work_id` = host, `actor` = `path-c-residue@1`, manifest = assertion ids, cannot-links, refused merges, prior groups |
+| Small change | `planResidueChanges` | each local work hosts at most one group (most overlap wins, greedy: rare ties can mint an extra local work where a maximum-weight matching would not); unmatched groups get a new local work + `works` projection row; emptied local works are kept |
+| Receipts | `deriveResidueGroups` | one `identity_events` row per changed group, `group_merge` or `group_split`, `listing_id` NULL, `local_work_id` = host, `actor` = `path-c-residue@1`, manifest = assertion ids, cannot-links (a work-veto row's edition vetoes too, as `edition_vetoes`), refused merges, prior groups |
 | Idempotence | `deriveResidueGroups` | no change means no writes, not even an `ai_runs` row |
 | Fences | `readInputs` | never writes assertions or evidence; never reads ref links for writing; skips `demo_split` local works and any group pinned by a `local_work`-kind assertion |
 
@@ -39,5 +39,8 @@ Only these labelled substitutions are made, and the gate prints their counts:
 S1 skips the `vector` extension, S2 makes vector/halfvec columns `real[]`, S3 skips hnsw
 indexes. P1 is a prelude that creates the Supabase-provided `anon` / `authenticated` roles
 and a stub `rls_auto_enable()`.
+
+If the bootstrap start fails with "postmaster became multithreaded during startup", set
+`LC_ALL=en_US.UTF-8` (any valid locale) before running.
 
 Expected result: `WP-9A gate: 18/18 PASS`.

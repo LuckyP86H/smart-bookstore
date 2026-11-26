@@ -1,8 +1,8 @@
 # WP-9A build log: Path C residue grouping (P4 Step 10, first part)
 
 Branch `feat/p4-wp-9a`, cut from `docs/p4-status-dispatch` @ `8f70953` (that is
-`feat/worker-native-route-b` @ `4cbbc31` plus one docs commit). Built 2026-11-25. Commits are
-local only: nothing was pushed, no PR was opened, nothing was written to a live database.
+`feat/worker-native-route-b` @ `4cbbc31` plus one docs commit). Built 2026-11-25. Published as
+PR #86 (approved in review round 1). Nothing was written to a live database.
 
 ## Scope vs plan
 
@@ -30,8 +30,8 @@ this WP's paths; the proposed change is under "Needs from other WPs".
 | §3.2: singleton-by-default (T5 prior) | No assertion means no group. Every residue listing is in exactly one output group | `groupResidue` |
 | Propose-only (upper threshold NULL) | Nothing is scored. Groups come only from human `same` assertions between two listings | module header |
 | §3.6: stored vs derived | Reads `assertions` and `evidence` and never writes them. Writes only `local_works`, `works` (projection row for a new local work), `listing_links.local_work_id` / `derivation_run_id`, `identity_events`, and the `ai_runs` pair | `deriveResidueGroups` |
-| §3.6: receipts with manifest | One receipt per changed group (`group_merge` when members came from 2+ prior local works, otherwise `group_split`). `listing_id` NULL, `local_work_id` = host, actor `path-c-residue@1`. `evidence_ids` = veto rows touching the group. The manifest holds same-assertion ids, cannot-links, refused merges, non-binding edition vetoes, moved listings and the run id. `from_state` = full prior groups, `to_state` = new group | `deriveResidueGroups` |
-| Minimal change + idempotence | Planner keeps each group on the local work it overlaps most. Unchanged groups are not touched. A re-run with no new input writes nothing, not even `ai_runs` | `planResidueChanges` |
+| §3.6: receipts with manifest | One receipt per changed group (`group_merge` when members came from 2+ prior local works, otherwise `group_split`). `listing_id` NULL, `local_work_id` = host, actor `path-c-residue@1`. `evidence_ids` = veto rows touching the group. The manifest holds same-assertion ids, cannot-links, refused merges, non-binding edition vetoes, moved listings and the run id. A veto row carrying both a work veto and edition vetoes lists the edition part as `edition_vetoes` on its cannot-link entry. `from_state` = full prior groups, `to_state` = new group | `deriveResidueGroups` |
+| Small change + idempotence | Planner keeps each group on the local work it overlaps most (greedy, largest overlap first: in rare ties it can mint an extra local work where a maximum-weight matching would not; the partition stays correct). Unchanged groups are not touched. A re-run with no new input writes nothing, not even `ai_runs` | `planResidueChanges` |
 | Membership filter reuse | `MEMBER_STATUS_SQL` imported from `works.ts`. `startRun`/`finishRun` from `ai/runs.ts`. `createDb` from `db/client.ts` in the gate driver | imports |
 
 ## Design decisions (each one is a reviewable choice)
@@ -108,14 +108,34 @@ No migration was added or changed. The WP-9A gate (`scripts/residue/run_gate.sh`
 | Check | Result |
 |---|---|
 | `npm ci` | ok |
-| `npm test` | **313/313, 26 files** (baseline 293/293, 25 files; +20 in `residue.test.ts`) |
+| `npm test` | **314/314, 26 files** (baseline 293/293, 25 files; +21 in `residue.test.ts`, one added in review round 1) |
 | `npm run typecheck` (`tsc -p worker/tsconfig.json --noEmit`) | clean |
-| `scripts/residue/run_gate.sh` | **18/18 PASS** (run twice: own cluster, then bootstrap mode) |
+| `scripts/residue/run_gate.sh` | **18/18 PASS** (run twice: own cluster, then bootstrap mode; run again in bootstrap mode at review head `db3f094`, 18/18) |
 | `scripts/catalogue/test_pathb.py` | 28 passed |
 | `scripts/catalogue/test_benchmarks.py` | 8 passed |
 | `scripts/pathb-online/test_reembed_books.py` | **not run**: it imports `dynamic_credentials`, a VM-only module absent here |
 | Root build + zero-`localhost` check | **not run**: `npm run generate:worker` downloads protoc over the network, which the brief forbids. No frontend or proto file changed |
 | PR 5 / 6 / 7 Postgres gates | **not run**: no SQL migration was touched, and they need the VM data dir's `pg_bootstrap.sh` |
+
+## Review round 1 (PR #86, approved)
+
+The reviewer fixed three small items directly in `db3f094`:
+
+- **B1.** The `FOR UPDATE OF ll` comment overclaimed. The lock only serializes concurrent
+  `deriveResidueGroups` runs. `deriveListingInTx` takes no lock and can still interleave; the
+  guarded move `UPDATE ... RETURNING` is what aborts the transaction. Comment corrected.
+- **B2.** A veto row with both a work veto and edition vetoes dropped the edition part from the
+  receipt. The `work_veto` cannot-link source now carries `editionVetoes`, emitted as
+  `edition_vetoes` when non-empty. One test added (313 → 314).
+- **B3.** The planner is greedy, not minimal. The `planResidueChanges` header now says so.
+  Follow-up: this log and `scripts/residue/README.md` no longer say "minimal change".
+
+The reviewer could not execute the Postgres gate (no Postgres in their VM). It was run here at
+`db3f094`: 18/18 PASS, with npm 314/314 and a clean worker typecheck.
+
+Left for the docs pass (outside 9A's files): the reviewer's note that `deriveListingInTx`
+`chosen = same[same.length - 1]` can pick a `listing`-kind assertion is already Needs item 2;
+nothing in plan §16 changes from this round.
 
 ## Needs from other WPs (proposed changes, not made)
 
