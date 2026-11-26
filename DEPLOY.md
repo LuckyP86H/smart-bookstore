@@ -411,3 +411,65 @@ been rebased onto the merged PR 2 base, gained the F3 compensating
   reviews carry a per-review verified-purchase flag computed from
   the sales ledger, and aggregates report the verified subset with
   its own denominator.
+
+## Route B P4 — live state and apply order after PR 7 (2026-11-25)
+
+> Status: PRs 1–7 merged into `feat/worker-native-route-b` (head
+> `4cbbc31`). Verified read-only on 2026-11-25; the full record is plan
+> §16.1. This section closes the PR 5 and PR 7 gaps in this file. The
+> scripted runbook (plan §16.3, WP-L1) will replace the list below when
+> it lands.
+
+**Live database today.** The base 3 migrations and P4 `130000`–`130500`
+are applied, and the reference slice is loaded (2026-11-21). Not
+applied: `130600` (Path B band functions, the `pathb-fs-round2` model
+row, the task priority index), `130700` (F2: `books.embedding` is
+still `vector(384)`) and `130800` (creations). `stores`, `books`,
+`sales` and `reviews` hold 0 rows; `ref_works.embedding` and
+`ref_authors.pinyin_key` are empty. The `supabase_migrations` history
+lists only the 3 base files, because the P4 files went in through the
+SQL editor. Check the schema objects, not the history table.
+
+**Apply order (owner, SQL editor, one file at a time):**
+
+1. `20261111130600_p4_pr5_pathb_online.sql`. Path B cannot serve
+   against live without it. It was missing from every parked list
+   before 2026-11-25.
+2. Decide the re-embed timing (plan §12, OPEN DECISION), then apply
+   `20261111130700_p4_pr5_embedding_switch.sql` and run
+   `scripts/pathb-online/reembed_books.py --apply`. With 0 rows in
+   `books` today, the `USING NULL` nulls nothing.
+3. `20261111130800_p4_pr6_work_pages.sql`.
+4. PR 7 data: fill `ref_authors.pinyin_key` from the harvest. Re-running
+   `scripts/seed/load_slice.py` will **not** do it (it inserts only
+   when absent); WP-L1's backfill script does.
+5. Seed the cloud accounts (P2 section) and the synthetic listing
+   fixtures (`scripts/seed/README.md`), then link them.
+
+**Worker vars (dashboard, all default off):** `PATHB_ONLINE_ENABLED`
+(PR 5 Path B serving), `WORK_DEMO_ENABLED` (PR 6 demo). The cron trigger
+`*/15 * * * *` (PR 5 sweep) ships in `wrangler.jsonc`.
+
+**Staging.** `smart-bookstore.paulxu155.workers.dev` still runs a
+container-era version: `GET /` is 200, and every Connect POST returns
+500 "no container application assigned to this Durable Object
+namespace". Until `7546df5`, every Workers Build after PR 5 failed:
+branch previews with code 10064/10070, and the production `wrangler
+deploy` on `feat/worker-native-route-b` with 10064 (Cloudflare build
+`b30fce05`, head `4cbbc31`, 2026-11-25). The live Worker still owns the
+`BackendContainer` / `AiServiceContainer` namespaces. `wrangler.jsonc`
+now tombstones both (`"exports"` with `"state": "deleted"`). Branch
+previews that carry the tombstone pass (`versions upload` succeeded on
+`7546df5`, build `11813284`); the remaining step is the production
+deploy on merge, which deletes those namespaces — irreversible, and no
+rollback to a container-era version afterwards. Once a deploy reports
+the tombstones stale, delete the `exports` block.
+Then run the staging gates parked since PRs 3, 5 and 6 (Step 4/6/7
+click-throughs; the PR 5 log lists the Step 6 items).
+
+**Bundle (PR 7 adds opencc-js).** `npx wrangler deploy --dry-run
+--outdir <dir>` at `4cbbc31`: Total Upload 2,850.47 KiB / gzip
+694.33 KiB. Since 2026-09-04 Cloudflare checks only the uncompressed
+size, which is limited to 64 MiB on every plan, so this fits easily.
+The limit to watch is the 1 s global-scope startup time: measure cold
+start on the first redeploy.
