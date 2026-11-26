@@ -2,7 +2,7 @@
 
 Branch `feat/p4-wp-8a`, cut from `8f70953` (`docs/p4-status-dispatch`,
 which is `feat/worker-native-route-b` @ `4cbbc31` plus one docs
-commit). Built 2026-11-25. Pushed as PR #84 (head `26481bd`).
+commit). Built 2026-11-25. Pushed as PR #84 (approved at `f9a8625`; Round 2 follow-ups after that).
 
 ## Scope vs plan
 
@@ -34,7 +34,7 @@ each needs the owner's nod before WP-8D runs.
 | §7.3 candidate counts measured | PR-9: `candidates_raw` / `candidates_sent` / `subrequests` measurement rows; median/p90/p99/max, cap-binding share, and a client-side trigger (any invocation > 50 subrequests, or p99 > 40) |
 | §7.4 keep/replace rule with a margin | PR-7: per-flow primary field. Keep only if minimum n is met, Jev − fallback ≥ 0.10, Jev's Wilson lower bound > the fallback's point estimate, and no powered plan stratum regresses by > 0.10. Anything else → the fallback ships. `score.decide` + `DecisionParams` mirror it |
 | §7.1 free ISBN grader | `score.isbn_self_grade` (delegates to `canonicalise`), plus a per-system summary that splits labelled reads into valid-correct / valid-wrong (escaped) / invalid (caught) |
-| Tests on synthetic answer files | `scripts/photo/test_score.py`, 55 tests, tmp fixtures only |
+| Tests on synthetic answer files | `scripts/photo/test_score.py`, 57 tests, tmp fixtures only |
 
 Reuse (§16.5): `canonicalise` is imported from
 `scripts/catalogue/build_isbn_map.py`, `wilson` from
@@ -110,7 +110,7 @@ That is what B-photo itself measures.
 
 | Suite | Result |
 |---|---|
-| `python -m pytest scripts/photo/test_score.py -q` | **47 passed** at `a37683d`; **53 passed** after A1 (with S1's `capture_to_cases.py` @ `a6acf7c` on `PYTHONPATH`); **55 passed** after A2 |
+| `python -m pytest scripts/photo/test_score.py -q` | **47 passed** at `a37683d`; **53 passed** after A1 (with S1's `capture_to_cases.py` @ `a6acf7c` on `PYTHONPATH`); **55 passed** after A2; **57 passed** after A3 (`scripts/photo scripts/enzh` together: **78 passed**) |
 | `python scripts/catalogue/test_benchmarks.py` (imports undisturbed; baseline 8/8) | **8/8 unit tests passed** |
 | `score.py selfgrade-check` (above) | 117,000 / 117,000 rejected |
 
@@ -174,7 +174,9 @@ instead of two, and #84 cannot run until #83 merges.
 tests ran with S1's file at `a6acf7c` exported to a scratch directory
 on `PYTHONPATH`, which stands in for #83 being merged. Nothing outside
 the owned paths changed. As an integration check, S1's own
-`capture_template.csv` at `a6acf7c` loads cleanly through `load_truth`:
+`capture_template.csv` at `a6acf7c` loads cleanly through `load_truth`
+(superseded by A3: the template's `EXAMPLE` rows are now skipped, so
+the template loads as 0 cases with 4 rows skipped):
 - 3 photographed rows, 1 B-shelf-only row;
 - `EXAMPLE-002-R1` maps to base `EXAMPLE-002` and lands in `adverse`;
 - 5 Box targets;
@@ -193,6 +195,24 @@ This was not run; it is a consequence of the import.
 - PR-8 flow (b) wording is tightened to "scored-field row", matching
   the scorer; test added (a measurement-only case is not in (b)).
 - Merged #83's `00fcdf0` (S1 docs fix) per the review.
+
+## Follow-up: amendment A3 (Round 2 review follow-ups)
+
+- `unknown_case_ids` now also counts Box answer rows
+  (`BOX_ANSWER_FIELDS`), so a Box row with a mistyped `case_id` is
+  reported instead of vanishing. Test added.
+- `load_truth` skips the template's `EXAMPLE*` rows by S1's rule. The
+  rule was inline in S1's `validate_row`; it is now the named helper
+  `capture_to_cases.is_example_case_id` (same behaviour, S1's 21 tests
+  unchanged), which both S1 and `score.py` call, so it has one
+  definition. The skipped count is `inputs.example_rows_skipped` and
+  is printed in the report. `load_truth` now returns
+  `(cases, date_proof, examples_skipped)`. Test added (S1's template:
+  0 cases, 4 skipped). §1 Inputs gains one sentence, recorded as
+  amendment A3; no _(proposed)_ number changed.
+- Not done here: the §16.3 record gaps (`scripts/photo/README.md` in
+  the 8A Owns row; "Depends on: #83") belong to the next §16.3 edit in
+  the plan, not this PR.
 
 ## Owner decisions (before WP-8D runs; changes only before photos exist)
 

@@ -28,7 +28,10 @@ runs.** Silence is not consent (plan §12).
   document defines no other truth format. A row is a B-photo case only
   when `photo_file` is non-empty **and** its `captured_at` passes PR-10.
   Rows without a photo are B-shelf-only rows; they are counted and never
-  scored here.
+  scored here. Rows whose `case_id` starts with `EXAMPLE` (any case) are
+  the template's synthetic examples, not cases: the scorer skips them by
+  S1's own rule (`is_example_case_id`) and reports
+  `inputs.example_rows_skipped` (A3).
 - **Re-shoots (A1):** an extra photo of the same book is its own row,
   with `case_id` = `<base>-R<n>` and the book columns copied from the
   base row (S1 enforces this). Each re-shoot is a separate B-photo case,
@@ -354,3 +357,12 @@ PR #84 Round 1 review. No _(proposed)_ number changed.
 |---|---|---|---|
 | PR-5 admission | "on B-photo box targets": every photographed case's box truth counted for every flow, and a target with no row for that flow scored `no_answer` | On the flow's B-photo box targets: only cases in that flow's PR-8 universe. Within it, "No row is `no_answer`" stands | Otherwise flows (b)/(c) are scored on cases they never see, and per-flow admission is meaningless |
 | PR-8 flow (b) | "any first-attempt row for flow (b)" | "any first-attempt scored-field row for flow (b)" | Measurement rows (PR-9) record a run, not an answer. This matches what the scorer counted |
+
+### A3 — 2026-11-25: template EXAMPLE rows are not cases (before any photo exists)
+
+Made on 2026-11-25, **before any B-photo photograph exists**. Trigger:
+PR #84 Round 2 follow-up. No _(proposed)_ number changed.
+
+| Rule | Was (A2) | Now | Reason |
+|---|---|---|---|
+| §1 Inputs | Every CSV row was a case, so the template's `EXAMPLE*` rows loaded as cases if left in the file | Rows whose `case_id` starts with `EXAMPLE` are skipped by S1's rule and counted in `inputs.example_rows_skipped` | S1's contract: the template's `EXAMPLE` rows are synthetic, never shelf data. Scoring them would add fictional cases to every n |

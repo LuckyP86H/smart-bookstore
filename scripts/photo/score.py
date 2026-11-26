@@ -12,7 +12,9 @@ Inputs
   ``box_*`` parsing, ``captured_at`` parsing and re-shoot pattern are
   imported from ``scripts/enzh/capture_to_cases.py``, so this module
   defines no other format. Only rows with a non-empty ``photo_file``
-  and a ``captured_at`` passing PR-10 are B-photo cases. Re-shoot rows
+  and a ``captured_at`` passing PR-10 are B-photo cases. The template's
+  ``EXAMPLE*`` rows (S1's ``is_example_case_id``) are skipped, never
+  cases, and counted in the output. Re-shoot rows
   ``<base>-R<n>`` are their own cases. The ``box_*`` columns are the
   Box targets (PR-5, amendment A1); a Box answer row uses the column
   name as its ``field``.
@@ -67,7 +69,8 @@ sys.path.insert(0, str(_SCRIPTS / "enzh"))
 import facets  # noqa: E402
 from build_isbn_map import canonicalise  # noqa: E402
 from capture_to_cases import (  # noqa: E402  (WP-S1: the capture contract)
-    BOX_FIELDS, COLUMNS, RESHOOT_RE, parse_box, parse_captured_at,
+    BOX_FIELDS, COLUMNS, RESHOOT_RE, is_example_case_id, parse_box,
+    parse_captured_at,
 )
 from enzh_eval import wilson  # noqa: E402
 
@@ -485,7 +488,9 @@ def apply_date_proof(cases: dict, not_before=NOT_BEFORE) -> dict:
 
 
 def load_truth(path, not_before=NOT_BEFORE) -> tuple:
-    """Read the capture CSV -> (cases, date_proof). With ``not_before``
+    """Read the capture CSV -> (cases, date_proof, examples_skipped).
+    The template's ``EXAMPLE*`` rows (S1's rule, ``is_example_case_id``)
+    are not cases: they are skipped and counted. With ``not_before``
     set (the default) PR-10 is applied: undated or early photos are
     demoted to unphotographed and listed in ``date_proof``.
     ``not_before=None`` skips it (tests of other rules only)."""
@@ -495,7 +500,11 @@ def load_truth(path, not_before=NOT_BEFORE) -> tuple:
         if missing:
             raise ValueError(f"capture CSV missing columns: {missing}")
         cases: dict = {}
+        examples_skipped = 0
         for row in reader:
+            if is_example_case_id((row.get("case_id") or "").strip()):
+                examples_skipped += 1
+                continue
             case = case_from_row(row)
             if not case.case_id:
                 raise ValueError("capture CSV row with empty case_id")
@@ -503,7 +512,7 @@ def load_truth(path, not_before=NOT_BEFORE) -> tuple:
                 raise ValueError(f"duplicate case_id {case.case_id!r}")
             cases[case.case_id] = case
     proof = apply_date_proof(cases, not_before) if not_before is not None else None
-    return cases, proof
+    return cases, proof, examples_skipped
 
 
 def load_answers(path) -> list:
@@ -558,7 +567,7 @@ def flow_universe(flow: str, cases: dict, first: dict) -> list:
 
 
 def score(cases: dict, answers: list, params: DecisionParams | None = None,
-          date_proof: dict | None = None) -> dict:
+          date_proof: dict | None = None, examples_skipped: int = 0) -> dict:
     params = params or DecisionParams()
     first: dict = {}
     attempts = defaultdict(lambda: defaultdict(lambda: {"first": 0, "reasks": 0}))
@@ -577,7 +586,7 @@ def score(cases: dict, answers: list, params: DecisionParams | None = None,
         if key in first:
             raise ValueError(f"duplicate first-attempt answer for {key}")
         first[key] = row["value"]
-        if cid not in cases and fld in SCORED_FIELDS:
+        if cid not in cases and fld in SCORED_FIELDS + BOX_ANSWER_FIELDS:
             unknown[s][f] += 1
 
     systems = sorted({k[0] for k in first} | set(attempts))
@@ -618,6 +627,7 @@ def score(cases: dict, answers: list, params: DecisionParams | None = None,
     return {
         "inputs": {
             "cases_total": len(cases),
+            "example_rows_skipped": examples_skipped,
             "cases_photographed": sum(c.photographed for c in cases.values()),
             "cases_unphotographed": sum(not c.photographed for c in cases.values()),
             "distinct_books_photographed": len({c.base_case_id for c in cases.values()
@@ -774,7 +784,8 @@ def render(result: dict) -> str:
     lines = []
     inp = result["inputs"]
     lines.append(f"cases: {inp['cases_total']} total, {inp['cases_photographed']} photographed, "
-                 f"{len(inp['capture_errors'])} with capture errors")
+                 f"{len(inp['capture_errors'])} with capture errors; "
+                 f"{inp.get('example_rows_skipped', 0)} template EXAMPLE rows skipped")
     dp = result.get("date_proof")
     if dp:
         lines.append(f"date proof: {dp['photos_dated_ok']} photos dated >= {dp['not_before']} "
@@ -871,8 +882,9 @@ def main(argv=None) -> int:
 
     if args.cmd == "score":
         params = DecisionParams(candidate_system=args.candidate, fallback_system=args.fallback)
-        cases, proof = load_truth(args.truth, not_before=args.not_before)
-        result = score(cases, load_answers(args.answers), params, date_proof=proof)
+        cases, proof, skipped = load_truth(args.truth, not_before=args.not_before)
+        result = score(cases, load_answers(args.answers), params, date_proof=proof,
+                       examples_skipped=skipped)
         if args.out:
             Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2),
                                       encoding="utf-8")

@@ -47,7 +47,10 @@ Answers JSONL, one object per line:
 - Date proof (PR-10): photographed rows without a `captured_at` on or
   after `--not-before` are not scored. They are listed under
   `date_proof.excluded`.
+- The template's `EXAMPLE*` rows are skipped (S1's rule) and counted in
+  `inputs.example_rows_skipped`. Answer rows (scored or Box) whose
+  `case_id` is not in the truth file are counted in `unknown_case_ids`.
 
 Importable: `score_field`, `score_box`, `isbn_self_grade`, `load_truth`
-(returns `(cases, date_proof)`), `load_box_targets`, `load_answers`,
+(returns `(cases, date_proof, examples_skipped)`), `load_box_targets`, `load_answers`,
 `score`, `decide`, `iou`, `DecisionParams`.

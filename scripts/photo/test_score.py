@@ -381,7 +381,7 @@ def test_box_targets_from_capture(tmp_path):
         make_row("c3", photo_file="", isbn13_printed="9787020002207",
                  box_isbn13="0.1 0.8 0.6 0.84"),  # not photographed
     ])
-    cases, _ = score.load_truth(p)
+    cases = score.load_truth(p)[0]
     targets = score.load_box_targets(cases)
     assert targets == [
         ("c1", "box_isbn13", "isbn13", [0.10, 0.80, 0.60, 0.84]),
@@ -462,14 +462,14 @@ def test_captured_at_proof(tmp_path):
         make_row("baddate", captured_at="last week"),
         make_row("shelfonly", photo_file="", captured_at=""),
     ])
-    cases, proof = score.load_truth(p)
+    cases, proof, _ = score.load_truth(p)
     assert {c for c, v in cases.items() if v.photographed} == {"ok", "late"}
     assert set(proof["excluded"]) == {"early", "undated", "baddate"}
     assert (proof["earliest"], proof["latest"]) == ("2026-11-26", "2027-01-03")
     assert proof["not_before"] == score.NOT_BEFORE
-    cases, proof = score.load_truth(p, not_before="2026-11-20")
+    cases, proof, _ = score.load_truth(p, not_before="2026-11-20")
     assert "early" not in proof["excluded"]
-    cases, proof = score.load_truth(p, not_before=None)
+    cases, proof, _ = score.load_truth(p, not_before=None)
     assert proof is None and cases["undated"].photographed
 
 
@@ -478,7 +478,7 @@ def test_reshoot_rows(tmp_path):
     write_csv(p, [make_row("S-007", publishers="中华书局"),
                   make_row("S-007-R1", publishers="中华书局", photo_condition="sideways"),
                   make_row("S-008", publishers="中华书局")])
-    cases, _ = score.load_truth(p)
+    cases = score.load_truth(p)[0]
     assert cases["S-007-R1"].base_case_id == "S-007"
     assert "adverse" in cases["S-007-R1"].strata
     answers = [ans("jev", "a", c, "publisher", "中華書局") for c in cases]
@@ -496,3 +496,37 @@ def test_cli_not_before(tmp_path, capsys):
                 "--not-before", "2027-01-01"])
     out = capsys.readouterr().out
     assert "0 photos dated >= 2027-01-01" in out and "1 excluded" in out
+
+
+# ---------------------------------------------------------------------------
+# Review follow-ups (PR #84 Round 2 (b) items)
+# ---------------------------------------------------------------------------
+
+
+def test_unknown_case_id_counts_box_answers(tmp_path):
+    p = tmp_path / "cap.csv"
+    write_csv(p, [make_row("c1", publishers="P", box_isbn13="0.10 0.80 0.60 0.84")])
+    answers = [ans("jev", "a", "c1", "publisher", "P"),
+               ans("jev", "a", "c1-typo", "publisher", "P"),
+               ans("jev", "a", "c1-typo", "box_isbn13", "0.10 0.80 0.60 0.84"),
+               ans("jev", "a", "c1-typo", "candidates_raw", 3)]   # measurement: not counted
+    res = score.score(score.load_truth(p)[0], answers)
+    assert res["unknown_case_ids"] == {"jev": {"a": 2}}
+
+
+TEMPLATE = Path(__file__).resolve().parent.parent / "enzh" / "capture_template.csv"
+
+
+def test_template_example_rows_are_not_cases(tmp_path, capsys):
+    cases, proof, skipped = score.load_truth(TEMPLATE)
+    assert cases == {} and skipped == 4 and proof["photos_dated_ok"] == 0
+
+    p = tmp_path / "cap.csv"
+    write_csv(p, [make_row("EXAMPLE-001"), make_row("example-002-R1"), make_row("c1")])
+    cases, _, skipped = score.load_truth(p)
+    assert set(cases) == {"c1"} and skipped == 2
+
+    a = tmp_path / "a.jsonl"
+    write_jsonl(a, [ans("jev", "a", "c1", "publisher", "P")])
+    assert score.main(["score", "--truth", str(p), "--answers", str(a)]) == 0
+    assert "2 template EXAMPLE rows skipped" in capsys.readouterr().out
