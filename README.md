@@ -75,6 +75,7 @@ This is the one file tree for the repo; the other READMEs point here.
 ├── frontend/                React + TypeScript + Vite app
 │   └── src/
 │       ├── api/             ConnectRPC transport and API base URL
+│       ├── assets/          Static assets (React logo)
 │       ├── components/      Catalog, cart, add-book form, review band, work and creation pages, chat
 │       │   └── photo/       Photo capture: in-browser resize and JPEG re-encode, upload
 │       ├── types/           Shared view models
@@ -93,6 +94,7 @@ This is the one file tree for the repo; the other READMEs point here.
 │   ├── docs/                Generators for the diagrams in docs/
 │   ├── parity-harness.mjs   Worker vs Go backend comparison
 │   ├── seed-cloud-accounts.ts  Creates the three cloud login accounts (npm run seed:cloud)
+│   ├── seed-cloud-accounts.test.ts  Unit tests for the seeder (env contract, refusal, upsert shape)
 │   ├── check-iteration-literals.mjs  PBKDF2 literal guard (part of npm test)
 │   └── setup-complete.sh, seed-data.sh, generate-embeddings.sh   Local oracle stack setup
 ├── research/b-photo/        B-photo pre-registration
@@ -193,7 +195,7 @@ curl -X POST https://<worker-host>/bookstore.v1.CustomerService/GetAvailableBook
 
 - Passwords are stored as PBKDF2 records with a pepper held as a Worker secret.
 - Database credentials live in the Hyperdrive config, not in the repo or the Worker vars.
-- The unauthenticated P0 route `GET /api/dev/hyperdrive-proof` is removed by #91; until that merges it is still routed in production.
+- The unauthenticated P0 route `/api/dev/hyperdrive-proof` (matched by path, any method) is removed by #91; until that merges it is still routed in production.
 - This is a demo. Before real use, replace Basic auth with tokens and change the seeded account passwords.
 
 ---
