@@ -83,26 +83,23 @@ def hyphenate13(isbn13: str) -> str:
             f"{isbn13[8:12]}-{isbn13[12]}")
 
 
-_CLEAN_RE = re.compile(r"[\s\-]+")
+# ISBN helpers: the one implementation in scripts/catalogue/isbn.py
+# (WP-H1; stdlib only). nfkc=False keeps this generator's pre-WP-H1
+# cleaning exactly (its former local copy had no NFKC step).
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "catalogue"))
+import isbn as _isbn  # noqa: E402
+from isbn import _CLEAN_RE, _isbn13_check_digit, isbn10_to_isbn13  # noqa: E402,F401,E501
 
 
 def clean_isbn(raw: str) -> str:
-    return _CLEAN_RE.sub("", raw).upper()
-
-
-def _isbn13_check_digit(first_twelve: str) -> int:
-    total = sum(int(d) * (1 if i % 2 == 0 else 3)
-                for i, d in enumerate(first_twelve))
-    return (10 - (total % 10)) % 10
+    return _isbn.clean_isbn(raw, nfkc=False)
 
 
 def canonicalise10(raw: str) -> str:
     """Canonical ISBN-13 for an ISBN-10 (978 + 9 digits + check digit).
     No checksum validation — callers confirm membership in the loaded
     isbn_index, which only holds valid canonical forms."""
-    cleaned = clean_isbn(raw)
-    core = "978" + cleaned[:9]
-    return core + str(_isbn13_check_digit(core))
+    return isbn10_to_isbn13(clean_isbn(raw))
 
 
 def _norm_agree(text: str) -> str:

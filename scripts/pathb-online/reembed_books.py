@@ -23,8 +23,9 @@ owner applies the F2 migration in the dashboard). Without --apply
 the job is a dry run: it counts the rows it would embed and exits.
 
 Access: Cloudflare Workers AI REST through the registered
-custom.cloudflare connection's surrogate helper; the account id
-comes from CLOUDFLARE_ACCOUNT_ID. Cost is measured from each
+custom.cloudflare connection's surrogate helper, via the shared client
+in scripts/catalogue/embed_works.py (WP-H1); the account id comes from
+CLOUDFLARE_ACCOUNT_ID. Cost is measured from each
 response's result.meta and totalled into the run's ai_runs row.
 
 Usage:
@@ -39,17 +40,20 @@ import hashlib
 import json
 import os
 import sys
-import urllib.request
 from datetime import datetime, timezone
+from pathlib import Path
 
-sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
-from dynamic_credentials import add_surrogate_to_request  # noqa: E402
+# The one offline Workers AI REST client (WP-H1) lives in
+# scripts/catalogue/embed_works.py; it carries the same
+# custom.cloudflare surrogate credential path (dynamic_credentials,
+# allowed host api.cloudflare.com) this script used before.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "catalogue"))
+import embed_works  # noqa: E402
 
 EMBEDDING_MODEL = "@cf/baai/bge-m3"
 EXPECTED_DIM = 1024
 RECIPE_ID = "listing-v1:title+author+genre+categories+description"
 PROBE_TEXT = "reembed model identity probe — F2, PR 5"
-API_BASE = "https://api.cloudflare.com/client/v4"
 
 
 def recipe_text(row) -> str:
@@ -64,16 +68,11 @@ def text_hash(text: str) -> str:
 
 
 def embed_batch(account_id: str, texts: list[str]) -> tuple[list[list[float]], dict]:
-    url = f"{API_BASE}/accounts/{account_id}/ai/run/{EMBEDDING_MODEL}"
-    body = json.dumps({"text": texts}).encode("utf-8")
-    req = urllib.request.Request(url, data=body, method="POST")
-    req.add_header("Content-Type", "application/json")
-    add_surrogate_to_request(req, "custom.cloudflare",
-                             allowed_hosts=["api.cloudflare.com"])
-    with urllib.request.urlopen(req) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
-    result = payload["result"]
-    return result["data"], result.get("meta") or {}
+    """Embed one batch through the shared client; returns (vectors, the
+    response's result.meta) exactly as this function always has."""
+    vectors, usage = embed_works.embed_batch(
+        texts, account_id=account_id, model=EMBEDDING_MODEL)
+    return vectors, usage["meta"]
 
 
 def main() -> int:
