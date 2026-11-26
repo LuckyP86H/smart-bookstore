@@ -2,8 +2,8 @@
 
 Branch `feat/p4-wp-8b`, cut from `docs/p4-status-dispatch` @ `8f70953`
 (= `feat/worker-native-route-b` @ `4cbbc31` + one docs commit). Built
-2026-11-25. Committed locally only: no push, no PR, no deploy, no live
-writes, no secrets.
+2026-11-25. Opened as PR #87 (approved in review Round 2); no deploy, no
+live writes, no secrets.
 
 ## Scope vs plan
 
@@ -133,10 +133,23 @@ is untouched in this WP.
    `worker/src/env.ts` (`PHOTO_RETENTION?`) and `worker/src/index.ts`
    (route dispatch). A route must be mounted and configured; the §16.3
    8B row should name them.
-5. **Metadata kept beyond the coding segments:** only the fixed-form Adobe
+6. **Metadata kept beyond the coding segments:** only the fixed-form Adobe
    APP14 (no free text; decoders need its colour-transform byte for
    CMYK/YCCK). ICC profiles are dropped, which can shift colour slightly
    (e.g. Display P3). That is immaterial for reading copyright pages.
+7. **`/api/photos` added to the login rate limiter here** (post-approval
+   follow-up). `worker/src/auth/rate-limit.ts` is outside the §16.3 Owns
+   paths and was a "Needs" item. It was done in this WP because it is a
+   one-line change plus one test, no open sibling PR (#82–#86, #88)
+   touches `worker/src/auth/` or `worker/src/index.ts`, and it removes the
+   risk of the gap being forgotten when 8E binds a store. The route shares
+   the existing per-IP login budget (60 per 60 s) with the Connect RPCs and
+   `/api/ai/chat`; while no store is bound it throttles 503s, which is
+   harmless.
+8. **`preparePhoto` types its encode/resize errors** (Round 1 follow-up).
+   A non-`PhotoPipelineError` thrown by `encodeJpeg` or `targetSize`
+   becomes `PhotoPipelineError("prepare_failed")`, "The photo could not be
+   prepared. Try taking it again."
 
 ## CPU note (risk ①)
 
@@ -154,13 +167,13 @@ first staging run with a real store.
 | Suite | Baseline (`8f70953`) | WP-8B head |
 |---|---|---|
 | `npm ci` | — | exit 0 |
-| `npm test` (vitest, incl. the iteration-literal scan) | 293/293 (25 files) | **356/356 (28 files)**: +63. `jpeg.test.ts` 18 (strip removes Exif/GPS/XMP/ICC/JFIF/COM; scan bytes identical; trailer dropped; Adobe kept/dropped; clean passthrough; idempotent; orientation read; 7 malformed rejections; 4 MiB scan timing guard; magic; orientation parser). `route.test.ts` 23 (201 + stripped store; clean JPEG; 401 ×3 forms; 403; 500 checker error; 415 ×4 content types; 415 wrong magic; 400 empty; 422 malformed; 422 orientation 6; 413 declared; 413 streamed; 405; 503 before auth; both retention modes; fail-closed config; `index.ts` dispatch → 503 not 501; other `/api/` → 501). `client-pipeline.test.ts` 22 (constant parity; resize math; type sniffing incl. HEIC brands; quality ladder; PNG-fallback refusal; HEIC native vs "convert to JPEG" message; memory guard; upload request shape; status → message mapping; network failure) |
+| `npm test` (vitest, incl. the iteration-literal scan) | 293/293 (25 files) | **358/358 (28 files)**: +65. Post-approval follow-ups added 2 of these: `prepare_failed` wrapping (client-pipeline) and `/api/photos` throttling (`rate-limit.test.ts`). At approval it was 356/356, +63. `jpeg.test.ts` 18 (strip removes Exif/GPS/XMP/ICC/JFIF/COM; scan bytes identical; trailer dropped; Adobe kept/dropped; clean passthrough; idempotent; orientation read; 7 malformed rejections; 4 MiB scan timing guard; magic; orientation parser). `route.test.ts` 23 (201 + stripped store; clean JPEG; 401 ×3 forms; 403; 500 checker error; 415 ×4 content types; 415 wrong magic; 400 empty; 422 malformed; 422 orientation 6; 413 declared; 413 streamed; 405; 503 before auth; both retention modes; fail-closed config; `index.ts` dispatch → 503 not 501; other `/api/` → 501). `client-pipeline.test.ts` 23 (constant parity; resize math; type sniffing incl. HEIC brands; quality ladder; PNG-fallback refusal; encode/resize failure → `prepare_failed`; HEIC native vs "convert to JPEG" message; memory guard; upload request shape; status → message mapping; network failure). `rate-limit.test.ts` +1 (`/api/photos` → 429) |
 | Worker typecheck (`npm run typecheck`) | clean | **clean** (exit 0) |
 | Root build (`npm run build`, `VITE_API_URL=same-origin`) | green | **green** (exit 0; frontend `tsc -b` compiles the new photo modules) |
 | `localhost` strings in `frontend/dist` | 0 | **0** files |
 | Frontend eslint on `src/components/photo` | — | **clean** |
 | `test_pathb.py`, `test_benchmarks.py`, `test_reembed_books.py`, catalogue selftest, PR 5/6/7 Postgres gates | — | **not run**: no Python or SQL was touched in this WP, and the scratch-PG data dir is not available in this worktree |
-| Browser check of `canvas.ts` (orientation, metadata) | Chromium 156 | **pass**, both decode paths (see "Browser check"). Safari/Firefox and HEIC-on-Safari **not run**; `PhotoCapture.tsx` is not mounted anywhere yet (WP-8E) |
+| Browser check of `canvas.ts` (orientation, metadata) | — | **pass** in Chrome 156 (macOS), both decode paths (see "Browser check"). Safari/Firefox and HEIC-on-Safari **not run**; `PhotoCapture.tsx` is not mounted anywhere yet (WP-8E) |
 
 Toolchain: Node (repo `npm ci`) · vitest 3.2.x · protoc 33.2 (Homebrew)
 for the build's codegen step.
@@ -198,11 +211,9 @@ mounted.
 
 ## Needs from other WPs
 
-1. **Rate limiting (owner of `worker/src/auth/rate-limit.ts`)**: add
-   `/api/photos` to `isLoginBearingPath`. It carries Basic auth, so it is a
-   password-guessing surface once a store is bound. Today the route answers
-   503 *before* any credential check, so the gap is closed until then. This
-   must land before or with WP-8E's store binding.
+1. ~~**Rate limiting**: add `/api/photos` to `isLoginBearingPath`.~~
+   Done in this WP after approval (Deviation 7). The owner of
+   `worker/src/auth/rate-limit.ts` should know it changed.
 2. **WP-8E**: bind the private bucket (O5). Implement an R2 or Supabase
    `PhotoStore` behind `photoStoreFromEnv` (one function in
    `worker/src/photo/store.ts`, or move it to 8E's files by agreement). Set
@@ -214,7 +225,16 @@ mounted.
    repeating the one-liner.
 4. **WP-8E (gate precondition)**: run the orientation-6 browser check
    above on iOS Safari (and Firefox) before mounting `PhotoCapture`.
-5. **§16 docs pass**: 8B → done (pending review) on the board/table.
+5. **WP-8E (decide when mounting)**: (a) idempotency. Each upload mints a
+   fresh key, so a user who re-picks after a network failure stores a
+   second copy (≤4 MiB orphan) while only the latest key is attached.
+   Decide whether an idempotency key belongs in the mount. (b) OPTIONS/CORS.
+   `/api/photos` answers OPTIONS with 405. That is fine on the deployed
+   same-origin topology (`frontend/src/api/baseUrl.ts`), but a cross-origin
+   dev setup would fail the preflight.
+6. **§16 docs pass**: 8B → done (pending review) on the board/table, and
+   widen the §16.3 8B row's Owns to name the `env.ts`/`index.ts` hooks
+   (Deviation 5) and the `rate-limit.ts` line (Deviation 7).
 
 ## Parked owner items (not done, by design)
 

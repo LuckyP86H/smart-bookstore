@@ -91,6 +91,7 @@ function fakeAdapters(opts: {
   width?: number;
   height?: number;
   decodeFails?: boolean;
+  encodeFails?: boolean;
   sizeForQuality?: (q: number) => number;
   outputHead?: number[];
 } = {}) {
@@ -105,6 +106,7 @@ function fakeAdapters(opts: {
     },
     async encodeJpeg(_source, w, h, q) {
       calls.push({ w, h, q });
+      if (opts.encodeFails) throw new Error("2D canvas unavailable");
       const size = opts.sizeForQuality?.(q) ?? 300_000;
       const out = new Uint8Array(size);
       out.set(opts.outputHead ?? JPEG_HEAD);
@@ -152,6 +154,20 @@ describe("preparePhoto", () => {
     const { adapters } = fakeAdapters({ outputHead: PNG_HEAD });
     await expect(preparePhoto(new Blob([new Uint8Array(JPEG_HEAD)]), adapters))
       .rejects.toMatchObject({ code: "encode_not_jpeg" });
+  });
+
+  it("wraps encode and resize failures in a typed prepare_failed error", async () => {
+    const encode = fakeAdapters({ encodeFails: true });
+    const error = await preparePhoto(new Blob([new Uint8Array(JPEG_HEAD)]), encode.adapters)
+      .catch((e) => e);
+    expect(error).toBeInstanceOf(PhotoPipelineError);
+    expect(error.code).toBe("prepare_failed");
+    expect(error.message).toBe("The photo could not be prepared. Try taking it again.");
+    expect(encode.release).toHaveBeenCalledTimes(1);
+    // A zero-size decode makes targetSize throw RangeError.
+    await expect(
+      preparePhoto(new Blob([new Uint8Array(JPEG_HEAD)]), fakeAdapters({ width: 0, height: 0 }).adapters),
+    ).rejects.toMatchObject({ code: "prepare_failed" });
   });
 
   it("HEIC: decodes natively when the browser can (Safari)", async () => {

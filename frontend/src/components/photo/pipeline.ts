@@ -94,7 +94,8 @@ export type PhotoPipelineErrorCode =
   | "heic_unsupported"
   | "decode_failed"
   | "encode_not_jpeg"
-  | "too_large_output";
+  | "too_large_output"
+  | "prepare_failed";
 
 const MESSAGES: Record<PhotoPipelineErrorCode, string> = {
   too_large_source: "That file is too large to process. Pick a photo under 50 MB.",
@@ -105,6 +106,7 @@ const MESSAGES: Record<PhotoPipelineErrorCode, string> = {
   decode_failed: "The photo could not be read. Try taking it again.",
   encode_not_jpeg: "This browser could not convert the photo to JPEG.",
   too_large_output: "The photo is still too large after resizing. Try a smaller size.",
+  prepare_failed: "The photo could not be prepared. Try taking it again.",
 };
 
 export class PhotoPipelineError extends Error {
@@ -189,6 +191,12 @@ export async function preparePhoto<S>(
       }
     }
     throw new PhotoPipelineError("too_large_output");
+  } catch (err) {
+    // Keep the error contract typed: a canvas failure ("2D canvas
+    // unavailable") or a RangeError from a zero-size decode becomes
+    // prepare_failed instead of leaking a raw error.
+    if (err instanceof PhotoPipelineError) throw err;
+    throw new PhotoPipelineError("prepare_failed");
   } finally {
     adapters.release?.(decoded.source);
   }
