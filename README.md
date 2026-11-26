@@ -20,6 +20,7 @@ What is deployed (Route B, no containers):
       ├── static assets      React build (frontend/dist)
       ├── /bookstore.v1.*    ConnectRPC services, served by the Worker
       ├── /api/photos        photo upload (answers 503 until a photo store is bound)
+      ├── /api/dev/hyperdrive-proof  P0 proof route, unauthenticated; removed by #91
       ├── /api/*             501 until Act 2 (the old AI routes)
       └── cron */15 * * * *  task-table sweep (worker/src/db/sweep.ts)
       │

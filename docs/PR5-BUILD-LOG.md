@@ -1,5 +1,7 @@
 # PR 5 build log — Path B online + review band (P4 Step 6)
 
+**Status: merged** into `feat/worker-native-route-b` as PR #78, merge `7b8a2ba`, 2026-11-24.
+
 Branch `feat/p4-pr5-path-b-online-review`, base
 `feat/worker-native-route-b` @ `e9fe75cb` (PR #75's merge commit).
 Built 2026-11-23 under the owner's go-ahead of 09:17 EST. Push route:

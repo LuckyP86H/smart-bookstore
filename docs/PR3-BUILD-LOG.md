@@ -1,5 +1,7 @@
 # PR 3 build log — smart-bookstore P4 Steps 3 + 4 (seed load + Path A + first work page)
 
+**Status: merged** into `feat/worker-native-route-b` as PR #67, merge `b790e73`, 2026-11-16.
+
 Branch: `feat/p4-pr3-seed-patha`, originally built on PR 2's
 pre-review local head `9e41ce2` and rebased in the 2026-11-15
 push pass onto the merged PR 2 base `2555ff8b` (PR #63 merge).

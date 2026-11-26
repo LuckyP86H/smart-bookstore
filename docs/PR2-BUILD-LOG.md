@@ -1,5 +1,7 @@
 # PR 2 build log — smart-bookstore P4 Step 2 (thin platform + schema)
 
+**Status: merged** into `feat/worker-native-route-b` as PR #63, merge `2555ff8`, 2026-11-15.
+
 Branch: `feat/p4-pr2-schema-platform` off `feat/worker-native-route-b`
 @ `5d0e5eab92c01d9b20e89093a5b7c0bb823c05cb` (verified before branching).
 Baseline in this tree before any change: `npm test` = **123/123** (2026-11-11).
