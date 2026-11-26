@@ -47,6 +47,13 @@ describe("checkLoginRateLimit", () => {
     expect(response?.headers.get("Retry-After")).toBe("60");
   });
 
+  it("throttles the photo upload route, which carries Basic auth", async () => {
+    const { env, limit } = envWithLimiter(false);
+    const response = await checkLoginRateLimit(request("/api/photos"), env);
+    expect(response?.status).toBe(429);
+    expect(limit).toHaveBeenCalledWith({ key: "203.0.113.7" });
+  });
+
   it("does not consult the limiter for other paths", async () => {
     const { env, limit } = envWithLimiter(false);
     expect(await checkLoginRateLimit(request("/index.html"), env)).toBeNull();

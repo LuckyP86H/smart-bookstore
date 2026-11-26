@@ -3,6 +3,7 @@
 //   browser ──▶ this Worker ──┬─▶ static assets (the React build)      [Workers Static Assets]
 //                             ├─▶ /bookstore.v1.*  ConnectRPC services, served by the
 //                             │    Worker itself via Hyperdrive        [Route B, P1]
+//                             ├─▶ /api/photos  photo upload (P4 WP-8B, photo/route.ts)
 //                             └─▶ /api/* ──▶ 501 (containers removed, P4 PR 5)
 //
 // Postgres + pgvector lives in Supabase; the Worker reaches it through
@@ -22,6 +23,7 @@ import { createDb } from "./db/client";
 import { runSweep } from "./db/sweep";
 import { hyperdriveProof } from "./dev/hyperdrive-proof";
 import type { Env } from "./env";
+import { handlePhotoUploadRequest, PHOTO_UPLOAD_PATH } from "./photo/route";
 
 export type { Env };
 
@@ -51,6 +53,11 @@ export default {
     // (connect-app.ts) against Hyperdrive.
     if (pathname.startsWith("/bookstore.v1.")) {
       return handleConnectRequest(request, env, ctx);
+    }
+    // P4 WP-8B: the photo upload route. /api/* is already run-worker-first
+    // (wrangler.jsonc), so it only has to be matched before the 501 below.
+    if (pathname === PHOTO_UPLOAD_PATH) {
+      return handlePhotoUploadRequest(request, env, ctx);
     }
     if (pathname.startsWith("/api/")) {
       // The containers that served /api/* were removed in PR 5 (see

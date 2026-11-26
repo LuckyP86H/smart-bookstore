@@ -50,6 +50,13 @@ export interface Env {
   // listings that carry no assertions (worker/src/db/demo.ts).
   WORK_DEMO_ENABLED?: string;
 
+  // Optional plain setting (P4 WP-8B, plan §7.5, owner input O4): what
+  // happens to an uploaded photo. "store" (default; unset means this)
+  // keeps it as the listing's evidence; "delete_after_extract" deletes it
+  // when the extraction caller calls release(). Any other value fails
+  // closed (upload answers 500). Semantics: worker/src/photo/retention.ts.
+  PHOTO_RETENTION?: string;
+
   // Secrets (Cloudflare dashboard → Settings → Variables and Secrets). Never commit these.
   DB_PASSWORD: string;
   OLLAMA_API_KEY: string;

@@ -9,7 +9,8 @@
 // brake against credential stuffing, not an exact lockout counter.
 //
 // Applied to the login-bearing routes: every Connect RPC carries Basic
-// auth (there is no separate login call), plus /api/ai/chat. The check
+// auth (there is no separate login call), plus /api/ai/chat and the
+// merchant photo upload /api/photos (Basic auth, WP-8B). The check
 // runs before any credential work, so a throttled request also costs no
 // PBKDF2 time. Keyed by client IP; the limit itself (60 per 60 s) lives
 // in the binding configuration (wrangler.jsonc "ratelimits").
@@ -17,7 +18,11 @@
 import type { Env } from "../env";
 
 function isLoginBearingPath(pathname: string): boolean {
-  return pathname.startsWith("/bookstore.v1.") || pathname === "/api/ai/chat";
+  return (
+    pathname.startsWith("/bookstore.v1.") ||
+    pathname === "/api/ai/chat" ||
+    pathname === "/api/photos"
+  );
 }
 
 /**
