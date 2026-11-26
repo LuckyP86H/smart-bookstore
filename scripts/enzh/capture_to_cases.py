@@ -104,6 +104,13 @@ SHELF_SCHEMA = pa.schema(
     list(CASE_SCHEMA) + [("unified_book_number", pa.string())])
 
 _CASE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+
+
+def is_example_case_id(case_id: str) -> bool:
+    """The template's synthetic rows: ``case_id`` starts with
+    ``EXAMPLE`` (any case). Never a real case; WP-8A's scorer skips
+    them by this same rule."""
+    return case_id.upper().startswith("EXAMPLE")
 _LANG_RE = re.compile(r"^[a-z]{3}$")
 _OL_RE = {
     "edition": re.compile(
@@ -174,7 +181,7 @@ def validate_row(row: dict, capture_dir: Path | None,
     errors: list = []
     get = {k: (row.get(k) or "").strip() for k in COLUMNS}
     case_id = get["case_id"]
-    if case_id.upper().startswith("EXAMPLE"):
+    if is_example_case_id(case_id):
         return None, ["example row: delete the template's EXAMPLE rows "
                       "before converting"]
     if not _CASE_ID_RE.match(case_id):
