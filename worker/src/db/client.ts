@@ -3,7 +3,7 @@
 // queries can be unit-tested with a stub.
 //
 // Hyperdrive pools connections on its side, so a fresh client per request is
-// the documented pattern (same as the P0 proof route in dev/hyperdrive-proof).
+// the documented pattern (as the removed P0 Hyperdrive proof route did).
 
 import postgres from "postgres";
 

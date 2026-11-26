@@ -21,7 +21,6 @@ import { checkLoginRateLimit } from "./auth/rate-limit";
 import { handleConnectRequest } from "./connect-app";
 import { createDb } from "./db/client";
 import { runSweep } from "./db/sweep";
-import { hyperdriveProof } from "./dev/hyperdrive-proof";
 import type { Env } from "./env";
 import { handlePhotoUploadRequest, PHOTO_UPLOAD_PATH } from "./photo/route";
 
@@ -34,13 +33,6 @@ export default {
     ctx: ExecutionContext,
   ): Promise<Response> {
     const { pathname } = new URL(request.url);
-
-    // DEV-ONLY (Route B P0): connectivity proof through the Hyperdrive
-    // binding. Must be removed or gated before production — see
-    // worker/src/dev/hyperdrive-proof.ts.
-    if (pathname === "/api/dev/hyperdrive-proof") {
-      return hyperdriveProof(env);
-    }
 
     // Route B P2: rate-limit the login-bearing routes (every Connect RPC
     // carries Basic auth; /api/ai/chat too) before any credential work.
