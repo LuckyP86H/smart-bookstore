@@ -26,7 +26,6 @@ non-null upper threshold.
 | RPCs | `SuggestIdentityCandidates`, `ListReviewBand`, `AssertIdentity` (MerchantService) | §6 |
 | Frontend | `AddBookForm.tsx` (assisted entry), `ReviewBand.tsx` (evidence screen) | §6 |
 | F2 embedding switch | migration `20261111130700` (384→1024 + provenance) + `reembed_books.py` (owner-gated `--apply`) | §7 F2 |
-| Containers out | `wrangler.jsonc` carries no container declarations; `/api/*` answers 501 until Act 2 | §12 decision 12 |
 
 ## Gates
 

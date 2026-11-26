@@ -1,5 +1,7 @@
 # WP-H1 build log — hygiene: duplicate helpers and a dead dependency
 
+**Status: merged** into `feat/worker-native-route-b` as PR #82, merge `a66ac8b`, 2026-11-25.
+
 Branch `feat/p4-wp-h1`, cut from `8f70953` (`docs/p4-status-dispatch`
 = `feat/worker-native-route-b` @ `4cbbc31` + one docs commit). Built
 2026-11-25. Pushed as PR #82 (head `6d316f0`); no live

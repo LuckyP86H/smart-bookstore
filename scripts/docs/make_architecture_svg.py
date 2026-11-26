@@ -16,7 +16,7 @@ What the diagram commits to, so it stays readable AND useful:
   without filling the canvas with notes.
 - Dashed components are planned work packages (plan §16.3), labelled
   with the WP that builds them; red chips mark what is built but not
-  live.
+  live (including wave-1 modules that have no caller yet).
 
 Usage: python scripts/docs/make_architecture_svg.py [--out docs/p4-architecture.svg]
 Standard library only.
@@ -126,17 +126,18 @@ def edge(d, label=None, lx=0, ly=0, kind="call", anchor="middle", rot=False):
 
 def build() -> str:
     add(svg_open(W, H, "P4 Act 1 architecture — UML component view",
-                 f"As built after PRs 1-7 ({STATUS_DATE}): React SPA calls the "
+                 f"As built after PRs 1-7 and wave 1, #81-#88 ({STATUS_DATE}): React SPA calls the "
                  "Cloudflare Worker over Connect RPC; the Worker resolves identity "
                  "(Path A join, Path B propose-only) over Supabase Postgres through "
                  "Hyperdrive; an offline VM pipeline builds the reference slice, "
-                 "benchmarks and fitted model. Planned PR 8/9 components are dashed."))
+                 "benchmarks and fitted model. Wave-1 modules without a caller carry a red "
+                 "chip; the remaining PR 8 and follow-up components are dashed."))
     add("<defs>" + "".join(marker(m, c, filled=False) for m, c in
                            (("a-call", BLUE), ("a-flow", TEAL), ("a-plan", AMBER)))
         + "</defs>")
     add(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
     t(20, 34, "P4 Act 1 — architecture (UML component view)", 21, TEXT, "bold")
-    t(20, 55, f"As built after PRs 1–7, {STATUS_DATE} · boxes name repo paths · "
+    t(20, 55, f"As built after PRs 1–7 + wave 1 (#81–#88), {STATUS_DATE} · boxes name repo paths · "
       "dashed = planned work package (plan §16.3) · red chip = built, not live · "
       "①–⑥ = risk constraints, keyed bottom-left", 12, SUB)
 
@@ -152,17 +153,16 @@ def build() -> str:
               L_BROWSER)
     component(34, 362, 262, 60, "ReviewBand (PR 5)",
               ("evidence bands per proposal", "owner confirms / rejects"), L_BROWSER)
-    component(34, 432, 262, 60, "Photo capture",
+    component(34, 432, 262, 60, "components/photo/ (#87)",
               ("HEIC→JPEG · strip EXIF/GPS", "bake rotation · resize"),
-              planned="WP-8B")
+              L_BROWSER, chip="not mounted (8E)")
     component(34, 590, 262, 62, "api/client.ts",
               ("Connect-ES client over gen/", "(protoc-gen-es, pinned)"), L_BROWSER)
     # all UI components -> client (one bus line)
     add(f'<line x1="22" y1="133" x2="22" y2="621" stroke="{BLUE}" stroke-width="1.5"/>')
     for y in (133, 189, 252, 322, 392):
         add(f'<line x1="22" y1="{y}" x2="34" y2="{y}" stroke="{BLUE}" stroke-width="1.5"/>')
-    add(f'<line x1="22" y1="462" x2="34" y2="462" stroke="{AMBER}" '
-        f'stroke-width="1.5" stroke-dasharray="5 4"/>')
+    t(40, 506, "photo/upload.ts → POST /api/photos (raw JPEG)", 10.5, DIM, italic=True)
     edge("M22 621 H32", kind="call")
     t(40, 520, "every view calls the Worker only", 10.5, DIM, italic=True)
     t(40, 534, "through api/client.ts (bus line, left)", 10.5, DIM, italic=True)
@@ -175,9 +175,11 @@ def build() -> str:
     risk(564, 83, 1)
     LX, RX, CW = 356, 640, 256
     component(LX, 110, CW, 60, "index.ts",
-              ("fetch → assets | Connect", "scheduled */15 → runSweep"), L_WORKER)
+              ("fetch → assets · Connect · /api/photos", "scheduled */15 → runSweep"),
+              L_WORKER)
     component(RX, 110, CW, 60, "connect-app.ts + auth/",
-              ("Basic auth · store-checker", "LOGIN_RATE_LIMITER binding"), L_WORKER)
+              ("Basic auth · store-checker", "LOGIN_RATE_LIMITER (+ /api/photos)"),
+              L_WORKER)
     component(LX, 196, CW, 74, "MerchantService",
               ("services/merchant.ts", "AddBook · LookupBookByISBN",
                "Suggest… · ListReviewBand · Assert…"), L_WORKER)
@@ -211,11 +213,15 @@ def build() -> str:
     component(LX, 548, 540, 46, "db/client.ts — postgres.js over HYPERDRIVE",
               ("every db/* module and ai/runs.ts query through this one client",),
               L_WORKER)
-    component(LX, 614, 540, 70, "Planned modules",
-              ("ai/jev.ts · ai/vision.ts · identity/shortlist.ts (WP-8C) — flow (b), caps",
-               "photo/ upload route + retention switch (WP-8B) · db/residue.ts (WP-9A)",
-               "services: photo flows behind PHOTO_FLOWS_ENABLED (WP-8E)"),
-              planned="PR 8/9")
+    component(LX, 614, 330, 70, "Wave 1, built (#85 #86 #87)",
+              ("ai/jev.ts · ai/vision.ts · identity/shortlist.ts",
+               "db/residue.ts — Path C groups",
+               "photo/ route · store · retention"),
+              L_WORKER, chip="no caller / no store")
+    component(LX + 342, 614, 198, 70, "Remaining",
+              ("services/*photo* (8E)", "pathb.ts → residue (H3)",
+               "PhotoStore binding (O5)"),
+              planned="8E · H3", icon=False)
 
     # Worker-internal edges (real imports only)
     edge(f"M{LX + CW} 140 H{RX}", "fetch", (LX + CW + RX) / 2, 105)
@@ -278,7 +284,7 @@ def build() -> str:
         "Not applied: 130600 (Path B functions + model row) · 130700 (F2)",
         "  · 130800 (creations) — apply in that order (DEPLOY.md, WP-L2)",
         "Empty: stores/books/sales/reviews · ref_works.embedding ·",
-        "  ref_authors.pinyin_key (loader is insert-if-absent → WP-L1)",
+        "  ref_authors.pinyin_key (L1 kit #88 fills it; owner runs L2)",
         "History table shows 3 rows: P4 files went in via the SQL editor",
     )):
         t(PL + 10, 556 + i * 18, line, 11, SUB)
@@ -299,18 +305,18 @@ def build() -> str:
               ("prefill fallback #3, attributed", "never stored (Terms §5(e))"),
               L_EXT)
     component(354, 834, 268, 62, "Workers AI (binding AI)",
-              ("bge-m3 1024-d · 1,075 neurons/M", "llama-3.2-11b-vision (WP-8C)"),
+              ("bge-m3 1024-d · 1,075 neurons/M", "llama-3.2-11b-vision (ai/vision.ts)"),
               L_EXT)
     component(632, 834, 264, 62, "TypeSafe Jev ≥1.14",
-              ("prepaid, no free tier (O1)", "secret TYPESAFE_API_KEY (O2)"),
-              planned="WP-8C/8E")
+              ("client ai/jev.ts (#85) · prepaid (O1)", "secret TYPESAFE_API_KEY (O2)"),
+              planned="8D/8E")
     for i, line in enumerate(("Open Library / Google: Path A",
                               "fallback + LookupBookByISBN.",
-                              "Jev / vision: planned ai/ clients,",
-                              "shortlist-capped (risk ①).")):
+                              "Jev / vision: ai/ clients built, no",
+                              "caller until 8E; shortlist-capped ①.")):
         t(354, 916 + i * 14, line, 10.5, DIM, italic=True)
     edge(f"M{LX + 195} 522 V535 H330 V793 H354", "HTTPS", 334, 700, rot=True)
-    edge(f"M{LX + 530} 684 V706 H924 V865 H896", None, kind="plan")
+    edge(f"M{LX + 150} 684 V706 H924 V865 H896", None, kind="plan")
 
     # ------------------------------------------------------------ Offline
     package(940, 724, 540, 256, "Offline pipeline · owner's VM", L_OFF,
@@ -318,10 +324,10 @@ def build() -> str:
     component(954, 834, 230, 62, "Catalogue build",
               ("OL dumps → DuckDB → Parquet", "slice + manifest (checksums)"), L_OFF)
     component(1240, 762, 230, 62, "Benchmarks + fit",
-              ("B-mask/open/pairs/enzh · EM fit", "pathb.py + pathb_compare.sql"),
+              ("B-mask/open/pairs/enzh · EM fit", "pathb.py · photo/score.py (B-photo)"),
               L_OFF)
     component(954, 762, 230, 62, "Seed + harvest",
-              ("load_slice.py (owner-run)", "Wikidata aliases · pinyin keys"), L_OFF)
+              ("load_slice.py · live-apply/ (owner-run)", "Wikidata aliases · pinyin keys"), L_OFF)
     component(1240, 834, 230, 62, "Embedding run",
               ("embed_works.py, REST, bge-m3", "4,993 works · 618 neurons"), L_OFF)
     edge("M1150 834 L1260 824", None, kind="flow")

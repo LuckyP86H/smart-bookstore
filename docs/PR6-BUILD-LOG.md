@@ -1,5 +1,7 @@
 # PR 6 build log — work pages, completed (P4 Step 7)
 
+**Status: merged** into `feat/worker-native-route-b` as PR #79, merge `624449a`, 2026-11-25.
+
 Branch `feat/p4-pr6-work-pages`. Built 2026-11-24 under the owner's
 go-ahead of ~01:29 EST. Built on PR #78's head `5b3f520a`; PR #78 was
 merged by the owner during the build (merge commit `7b8a2ba25e` on

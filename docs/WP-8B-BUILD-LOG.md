@@ -1,5 +1,7 @@
 # WP-8B build log — photo capture pipeline, upload route, retention switch (P4 PR 8)
 
+**Status: merged** into `feat/worker-native-route-b` as PR #87, merge `43d4b8e`, 2026-11-25.
+
 Branch `feat/p4-wp-8b`, cut from `docs/p4-status-dispatch` @ `8f70953`
 (= `feat/worker-native-route-b` @ `4cbbc31` + one docs commit). Built
 2026-11-25. Opened as PR #87 (approved in review Round 2); no deploy, no

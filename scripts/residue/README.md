@@ -1,4 +1,4 @@
-# Path C residue grouping: gate (WP-9A)
+# scripts/residue — Path C residue grouping gate (WP-9A)
 
 Plan: `docs/P4-BOOKS-FINAL-PLAN.md` §3.1 (Path C), §3.2 rule 5, §3.6, §9 Step 10.
 Code: `worker/src/db/residue.ts` (+ `residue.test.ts`). Build log: `docs/WP-9A-BUILD-LOG.md`.
