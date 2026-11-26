@@ -11,7 +11,7 @@ The deployment is one Cloudflare Worker plus a Supabase Postgres database. There
 | Embeddings | **Workers AI** binding `AI`, model from the `EMBEDDING_MODEL` var (`@cf/baai/bge-m3`) |
 | Task sweep | **Cron trigger** `*/15 * * * *` → `scheduled()` in `worker/src/index.ts` |
 
-Every other `/api/*` path answers **501 until Act 2**, except `/api/dev/hyperdrive-proof`, the unauthenticated P0 proof route (matched by path, any method), which #91 removes. The Go backend and Python AI service are not deployed; they stay in the repo as Act 2's differential oracle.
+Every other `/api/*` path answers **501 until Act 2**. The Go backend and Python AI service are not deployed; they stay in the repo as Act 2's differential oracle.
 
 ## One-time setup
 

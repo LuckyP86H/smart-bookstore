@@ -20,7 +20,6 @@ What is deployed (Route B, no containers):
       ├── static assets      React build (frontend/dist)
       ├── /bookstore.v1.*    ConnectRPC services, served by the Worker
       ├── /api/photos        photo upload (answers 503 until a photo store is bound)
-      ├── /api/dev/hyperdrive-proof  P0 proof route, unauthenticated; removed by #91
       ├── /api/*             501 until Act 2 (the old AI routes)
       └── cron */15 * * * *  task-table sweep (worker/src/db/sweep.ts)
       │
@@ -70,7 +69,6 @@ This is the one file tree for the repo; the other READMEs point here.
 │   ├── ai/                  Workers AI embeddings, ai_runs ledger, prompts, Jev and vision clients
 │   ├── photo/               POST /api/photos: JPEG checks, EXIF strip, retention, store seam
 │   ├── external/            Open Library and Google Books clients, ISBN helpers
-│   ├── dev/                 P0 Hyperdrive proof route, still routed; removed by #91
 │   └── gen/                 Generated protobuf types (from backend/proto)
 ├── frontend/                React + TypeScript + Vite app
 │   └── src/
@@ -195,7 +193,6 @@ curl -X POST https://<worker-host>/bookstore.v1.CustomerService/GetAvailableBook
 
 - Passwords are stored as PBKDF2 records with a pepper held as a Worker secret.
 - Database credentials live in the Hyperdrive config, not in the repo or the Worker vars.
-- The unauthenticated P0 route `/api/dev/hyperdrive-proof` (matched by path, any method) is removed by #91; until that merges it is still routed in production.
 - This is a demo. Before real use, replace Basic auth with tokens and change the seeded account passwords.
 
 ---
