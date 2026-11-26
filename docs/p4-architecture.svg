@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1000" viewBox="0 0 1500 1000" font-family="Segoe UI, Helvetica, Arial, 'PingFang SC', 'Noto Sans CJK SC', sans-serif" role="img" aria-labelledby="t d"><title id="t">P4 Act 1 architecture — UML component view</title><desc id="d">As built after PRs 1-7 (2026-11-25): React SPA calls the Cloudflare Worker over Connect RPC; the Worker resolves identity (Path A join, Path B propose-only) over Supabase Postgres through Hyperdrive; an offline VM pipeline builds the reference slice, benchmarks and fitted model. Planned PR 8/9 components are dashed.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1000" viewBox="0 0 1500 1000" font-family="Segoe UI, Helvetica, Arial, 'PingFang SC', 'Noto Sans CJK SC', sans-serif" role="img" aria-labelledby="t d"><title id="t">P4 Act 1 architecture — UML component view</title><desc id="d">As built after PRs 1-7 and wave 1, #81-#88 (2026-11-25): React SPA calls the Cloudflare Worker over Connect RPC; the Worker resolves identity (Path A join, Path B propose-only) over Supabase Postgres through Hyperdrive; an offline VM pipeline builds the reference slice, benchmarks and fitted model. Wave-1 modules without a caller carry a red chip; the remaining PR 8 and follow-up components are dashed.</desc>
 <defs><marker id="a-call" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#58a6ff" stroke-width="1.6"/></marker><marker id="a-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#39c5bb" stroke-width="1.6"/></marker><marker id="a-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#d29922" stroke-width="1.6"/></marker></defs>
 <rect width="1500" height="1000" fill="#0f131a"/>
 <text x="20" y="34" font-size="21" fill="#e8ecf3" font-weight="bold" text-anchor="start">P4 Act 1 — architecture (UML component view)</text>
-<text x="20" y="55" font-size="12" fill="#aeb8c8" font-weight="normal" text-anchor="start">As built after PRs 1–7, 2026-11-25 · boxes name repo paths · dashed = planned work package (plan §16.3) · red chip = built, not live · ①–⑥ = risk constraints, keyed bottom-left</text>
+<text x="20" y="55" font-size="12" fill="#aeb8c8" font-weight="normal" text-anchor="start">As built after PRs 1–7 + wave 1 (#81–#88), 2026-11-25 · boxes name repo paths · dashed = planned work package (plan §16.3) · red chip = built, not live · ①–⑥ = risk constraints, keyed bottom-left</text>
 <path d="M20 94 V72 H230 V94" fill="#141922" stroke="#79c0ff" stroke-width="1.4"/>
 <rect x="20" y="94" width="290" height="606" rx="6" fill="#141922" stroke="#79c0ff" stroke-width="1.4"/>
 <text x="30" y="88" font-size="13" fill="#79c0ff" font-weight="bold" text-anchor="start">Browser · React SPA</text>
@@ -40,15 +40,15 @@
 <text x="43" y="379" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">ReviewBand (PR 5)</text>
 <text x="43" y="395" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">evidence bands per proposal</text>
 <text x="43" y="409" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">owner confirms / rejects</text>
-<rect x="34" y="432" width="262" height="60" rx="5" fill="#1d232e" stroke="#d29922" stroke-width="1.3" stroke-dasharray="6 4"/>
+<rect x="34" y="432" width="262" height="60" rx="5" fill="#1d232e" stroke="#79c0ff" stroke-width="1.3"/>
 <rect x="276" y="439" width="12" height="14" fill="none" stroke="#6b7588" stroke-width="1"/>
 <rect x="273" y="442" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
 <rect x="273" y="447" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
-<text x="43" y="449" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">Photo capture</text>
+<text x="43" y="449" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">components/photo/ (#87)</text>
 <text x="43" y="465" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">HEIC→JPEG · strip EXIF/GPS</text>
 <text x="43" y="479" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">bake rotation · resize</text>
-<rect x="226.0" y="438" width="40" height="16" rx="8" fill="#33270d" stroke="#d29922"/>
-<text x="246.0" y="449.5" font-size="9.5" fill="#d29922" font-weight="bold" text-anchor="middle">WP-8B</text>
+<rect x="186.0" y="471" width="104" height="16" rx="8" fill="#3d1416" stroke="#f85149"/>
+<text x="238.0" y="482.5" font-size="9.5" fill="#f85149" font-weight="bold" text-anchor="middle">not mounted (8E)</text>
 <rect x="34" y="590" width="262" height="62" rx="5" fill="#1d232e" stroke="#79c0ff" stroke-width="1.3"/>
 <rect x="276" y="597" width="12" height="14" fill="none" stroke="#6b7588" stroke-width="1"/>
 <rect x="273" y="600" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
@@ -62,7 +62,7 @@
 <line x1="22" y1="252" x2="34" y2="252" stroke="#58a6ff" stroke-width="1.5"/>
 <line x1="22" y1="322" x2="34" y2="322" stroke="#58a6ff" stroke-width="1.5"/>
 <line x1="22" y1="392" x2="34" y2="392" stroke="#58a6ff" stroke-width="1.5"/>
-<line x1="22" y1="462" x2="34" y2="462" stroke="#d29922" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="40" y="506" font-size="10.5" fill="#6b7588" font-weight="normal" text-anchor="start" font-style="italic">photo/upload.ts → POST /api/photos (raw JPEG)</text>
 <path d="M22 621 H32" fill="none" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#a-call)"/>
 <text x="40" y="520" font-size="10.5" fill="#6b7588" font-weight="normal" text-anchor="start" font-style="italic">every view calls the Worker only</text>
 <text x="40" y="534" font-size="10.5" fill="#6b7588" font-weight="normal" text-anchor="start" font-style="italic">through api/client.ts (bus line, left)</text>
@@ -79,7 +79,7 @@
 <rect x="589" y="120" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
 <rect x="589" y="125" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
 <text x="365" y="127" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">index.ts</text>
-<text x="365" y="143" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">fetch → assets | Connect</text>
+<text x="365" y="143" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">fetch → assets · Connect · /api/photos</text>
 <text x="365" y="157" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">scheduled */15 → runSweep</text>
 <rect x="640" y="110" width="256" height="60" rx="5" fill="#1d232e" stroke="#f0883e" stroke-width="1.3"/>
 <rect x="876" y="117" width="12" height="14" fill="none" stroke="#6b7588" stroke-width="1"/>
@@ -87,7 +87,7 @@
 <rect x="873" y="125" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
 <text x="649" y="127" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">connect-app.ts + auth/</text>
 <text x="649" y="143" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">Basic auth · store-checker</text>
-<text x="649" y="157" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">LOGIN_RATE_LIMITER binding</text>
+<text x="649" y="157" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">LOGIN_RATE_LIMITER (+ /api/photos)</text>
 <rect x="356" y="196" width="256" height="74" rx="5" fill="#1d232e" stroke="#f0883e" stroke-width="1.3"/>
 <rect x="592" y="203" width="12" height="14" fill="none" stroke="#6b7588" stroke-width="1"/>
 <rect x="589" y="206" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
@@ -154,16 +154,23 @@
 <rect x="873" y="563" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
 <text x="365" y="565" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">db/client.ts — postgres.js over HYPERDRIVE</text>
 <text x="365" y="581" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">every db/* module and ai/runs.ts query through this one client</text>
-<rect x="356" y="614" width="540" height="70" rx="5" fill="#1d232e" stroke="#d29922" stroke-width="1.3" stroke-dasharray="6 4"/>
-<rect x="876" y="621" width="12" height="14" fill="none" stroke="#6b7588" stroke-width="1"/>
-<rect x="873" y="624" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
-<rect x="873" y="629" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
-<text x="365" y="631" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">Planned modules</text>
-<text x="365" y="647" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">ai/jev.ts · ai/vision.ts · identity/shortlist.ts (WP-8C) — flow (b), caps</text>
-<text x="365" y="661" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">photo/ upload route + retention switch (WP-8B) · db/residue.ts (WP-9A)</text>
-<text x="365" y="675" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">services: photo flows behind PHOTO_FLOWS_ENABLED (WP-8E)</text>
-<rect x="819.6" y="620" width="46" height="16" rx="8" fill="#33270d" stroke="#d29922"/>
-<text x="842.8" y="631.5" font-size="9.5" fill="#d29922" font-weight="bold" text-anchor="middle">PR 8/9</text>
+<rect x="356" y="614" width="330" height="70" rx="5" fill="#1d232e" stroke="#f0883e" stroke-width="1.3"/>
+<rect x="666" y="621" width="12" height="14" fill="none" stroke="#6b7588" stroke-width="1"/>
+<rect x="663" y="624" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
+<rect x="663" y="629" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
+<text x="365" y="631" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">Wave 1, built (#85 #86 #87)</text>
+<text x="365" y="647" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">ai/jev.ts · ai/vision.ts · identity/shortlist.ts</text>
+<text x="365" y="661" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">db/residue.ts — Path C groups</text>
+<text x="365" y="675" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">photo/ route · store · retention</text>
+<rect x="552.0" y="663" width="128" height="16" rx="8" fill="#3d1416" stroke="#f85149"/>
+<text x="616.0" y="674.5" font-size="9.5" fill="#f85149" font-weight="bold" text-anchor="middle">no caller / no store</text>
+<rect x="698" y="614" width="198" height="70" rx="5" fill="#1d232e" stroke="#d29922" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="707" y="631" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">Remaining</text>
+<text x="707" y="647" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">services/*photo* (8E)</text>
+<text x="707" y="661" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">pathb.ts → residue (H3)</text>
+<text x="707" y="675" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">PhotoStore binding (O5)</text>
+<rect x="813.2" y="620" width="53" height="16" rx="8" fill="#33270d" stroke="#d29922"/>
+<text x="839.6" y="631.5" font-size="9.5" fill="#d29922" font-weight="bold" text-anchor="middle">8E · H3</text>
 <path d="M612 140 H640" fill="none" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#a-call)"/>
 <rect x="607" y="94" width="38" height="15" rx="3" fill="#0f131a" opacity="0.92"/>
 <text x="626.0" y="105" font-size="10.3" fill="#58a6ff" font-weight="normal" text-anchor="middle">fetch</text>
@@ -266,7 +273,7 @@
 <text x="964" y="592" font-size="11" fill="#aeb8c8" font-weight="normal" text-anchor="start">Not applied: 130600 (Path B functions + model row) · 130700 (F2)</text>
 <text x="964" y="610" font-size="11" fill="#aeb8c8" font-weight="normal" text-anchor="start">  · 130800 (creations) — apply in that order (DEPLOY.md, WP-L2)</text>
 <text x="964" y="628" font-size="11" fill="#aeb8c8" font-weight="normal" text-anchor="start">Empty: stores/books/sales/reviews · ref_works.embedding ·</text>
-<text x="964" y="646" font-size="11" fill="#aeb8c8" font-weight="normal" text-anchor="start">  ref_authors.pinyin_key (loader is insert-if-absent → WP-L1)</text>
+<text x="964" y="646" font-size="11" fill="#aeb8c8" font-weight="normal" text-anchor="start">  ref_authors.pinyin_key (L1 kit #88 fills it; owner runs L2)</text>
 <text x="964" y="664" font-size="11" fill="#aeb8c8" font-weight="normal" text-anchor="start">History table shows 3 rows: P4 files went in via the SQL editor</text>
 <path d="M896 571 H940" fill="none" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#a-call)"/>
 <rect x="816" y="554" width="106" height="15" rx="3" fill="#0f131a" opacity="0.92"/>
@@ -297,23 +304,23 @@
 <rect x="599" y="849" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
 <text x="363" y="851" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">Workers AI (binding AI)</text>
 <text x="363" y="867" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">bge-m3 1024-d · 1,075 neurons/M</text>
-<text x="363" y="881" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">llama-3.2-11b-vision (WP-8C)</text>
+<text x="363" y="881" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">llama-3.2-11b-vision (ai/vision.ts)</text>
 <rect x="632" y="834" width="264" height="62" rx="5" fill="#1d232e" stroke="#d29922" stroke-width="1.3" stroke-dasharray="6 4"/>
 <rect x="876" y="841" width="12" height="14" fill="none" stroke="#6b7588" stroke-width="1"/>
 <rect x="873" y="844" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
 <rect x="873" y="849" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
 <text x="641" y="851" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">TypeSafe Jev ≥1.14</text>
-<text x="641" y="867" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">prepaid, no free tier (O1)</text>
+<text x="641" y="867" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">client ai/jev.ts (#85) · prepaid (O1)</text>
 <text x="641" y="881" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">secret TYPESAFE_API_KEY (O2)</text>
-<rect x="806.8" y="840" width="59" height="16" rx="8" fill="#33270d" stroke="#d29922"/>
-<text x="836.4" y="851.5" font-size="9.5" fill="#d29922" font-weight="bold" text-anchor="middle">WP-8C/8E</text>
+<rect x="826.0" y="840" width="40" height="16" rx="8" fill="#33270d" stroke="#d29922"/>
+<text x="846.0" y="851.5" font-size="9.5" fill="#d29922" font-weight="bold" text-anchor="middle">8D/8E</text>
 <text x="354" y="916" font-size="10.5" fill="#6b7588" font-weight="normal" text-anchor="start" font-style="italic">Open Library / Google: Path A</text>
 <text x="354" y="930" font-size="10.5" fill="#6b7588" font-weight="normal" text-anchor="start" font-style="italic">fallback + LookupBookByISBN.</text>
-<text x="354" y="944" font-size="10.5" fill="#6b7588" font-weight="normal" text-anchor="start" font-style="italic">Jev / vision: planned ai/ clients,</text>
-<text x="354" y="958" font-size="10.5" fill="#6b7588" font-weight="normal" text-anchor="start" font-style="italic">shortlist-capped (risk ①).</text>
+<text x="354" y="944" font-size="10.5" fill="#6b7588" font-weight="normal" text-anchor="start" font-style="italic">Jev / vision: ai/ clients built, no</text>
+<text x="354" y="958" font-size="10.5" fill="#6b7588" font-weight="normal" text-anchor="start" font-style="italic">caller until 8E; shortlist-capped ①.</text>
 <path d="M551 522 V535 H330 V793 H354" fill="none" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#a-call)"/>
 <g transform="translate(334,700) rotate(-90)"><rect x="-19" y="-11" width="38" height="15" rx="3" fill="#0f131a"/><text x="0" y="0" font-size="10.3" fill="#58a6ff" text-anchor="middle">HTTPS</text></g>
-<path d="M886 684 V706 H924 V865 H896" fill="none" stroke="#d29922" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a-plan)"/>
+<path d="M506 684 V706 H924 V865 H896" fill="none" stroke="#d29922" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a-plan)"/>
 <path d="M940 746 V724 H1150 V746" fill="#141922" stroke="#e3b341" stroke-width="1.4"/>
 <rect x="940" y="746" width="540" height="234" rx="6" fill="#141922" stroke="#e3b341" stroke-width="1.4"/>
 <text x="950" y="740" font-size="13" fill="#e3b341" font-weight="bold" text-anchor="start">Offline pipeline · owner's VM</text>
@@ -331,13 +338,13 @@
 <rect x="1447" y="777" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
 <text x="1249" y="779" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">Benchmarks + fit</text>
 <text x="1249" y="795" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">B-mask/open/pairs/enzh · EM fit</text>
-<text x="1249" y="809" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">pathb.py + pathb_compare.sql</text>
+<text x="1249" y="809" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">pathb.py · photo/score.py (B-photo)</text>
 <rect x="954" y="762" width="230" height="62" rx="5" fill="#1d232e" stroke="#e3b341" stroke-width="1.3"/>
 <rect x="1164" y="769" width="12" height="14" fill="none" stroke="#6b7588" stroke-width="1"/>
 <rect x="1161" y="772" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
 <rect x="1161" y="777" width="6" height="3" fill="#1d232e" stroke="#6b7588" stroke-width="1"/>
 <text x="963" y="779" font-size="12" fill="#e8ecf3" font-weight="bold" text-anchor="start">Seed + harvest</text>
-<text x="963" y="795" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">load_slice.py (owner-run)</text>
+<text x="963" y="795" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">load_slice.py · live-apply/ (owner-run)</text>
 <text x="963" y="809" font-size="10.8" fill="#aeb8c8" font-weight="normal" text-anchor="start">Wikidata aliases · pinyin keys</text>
 <rect x="1240" y="834" width="230" height="62" rx="5" fill="#1d232e" stroke="#e3b341" stroke-width="1.3"/>
 <rect x="1450" y="841" width="12" height="14" fill="none" stroke="#6b7588" stroke-width="1"/>

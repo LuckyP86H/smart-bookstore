@@ -1,5 +1,7 @@
 # WP-8A build log — B-photo pre-registration, scorer, ISBN self-grader
 
+**Status: merged** into `feat/worker-native-route-b` as PR #84, merge `cb78051`, 2026-11-25.
+
 Branch `feat/p4-wp-8a`, cut from `8f70953` (`docs/p4-status-dispatch`,
 which is `feat/worker-native-route-b` @ `4cbbc31` plus one docs
 commit). Built 2026-11-25. Pushed as PR #84 (approved at `f9a8625`; Round 2 follow-ups after that).

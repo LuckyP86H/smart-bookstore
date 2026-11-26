@@ -1,5 +1,7 @@
 # WP-9A build log: Path C residue grouping (P4 Step 10, first part)
 
+**Status: merged** into `feat/worker-native-route-b` as PR #86, merge `eceeeea`, 2026-11-25.
+
 Branch `feat/p4-wp-9a`, cut from `docs/p4-status-dispatch` @ `8f70953` (that is
 `feat/worker-native-route-b` @ `4cbbc31` plus one docs commit). Built 2026-11-25. Published as
 PR #86 (approved in review round 1). Nothing was written to a live database.

@@ -1,8 +1,10 @@
 # WP-S1 build log — B-shelf: absent-answer accounting + capture template (first half)
 
+**Status: merged** into `feat/worker-native-route-b` as PR #83, merge `170ee42`, 2026-11-25.
+
 Branch `feat/p4-wp-s1`, from `8f70953` (`docs/p4-status-dispatch` =
 `feat/worker-native-route-b` @ `4cbbc31` + one docs commit). Built
-2026-11-25. Committed locally only: no push, no PR.
+2026-11-25.
 
 ## Scope vs plan
 

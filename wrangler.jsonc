@@ -19,11 +19,11 @@
   ],
 
   // Login rate limiting (Workers rate-limiting binding; GA and available
-  // on the Free plan — verified live on this account 2026-11-05, see
-  // DEPLOY.md "Route B P2"). Provisioned automatically from this config
-  // at deploy time; nothing to create in the dashboard. Enforced in
-  // worker/src/auth/rate-limit.ts on /bookstore.v1.* and /api/ai/chat:
-  // 60 attempts per minute per client IP, then HTTP 429.
+  // on the Free plan — verified live on this account 2026-11-05).
+  // Provisioned automatically from this config at deploy time; nothing to
+  // create in the dashboard. Enforced in worker/src/auth/rate-limit.ts on
+  // /bookstore.v1.*, /api/ai/chat and /api/photos: 60 attempts per minute
+  // per client IP, then HTTP 429.
   "ratelimits": [
     {
       "name": "LOGIN_RATE_LIMITER",
@@ -55,14 +55,14 @@
   // 384-dim contract. The Dockerfiles and sources stay in the repo
   // (the preserved Go/Python stack is Act 2's differential oracle).
   //
-  // Tombstones (2026-11-25): PR 5 dropped the two classes from code but
-  // the deployed Worker still owns their Durable Object namespaces, so
-  // every upload after it failed (code 10064/10070). "state": "deleted"
-  // retires the namespaces (and the container instances' storage —
-  // irreversible; no rollback past this deploy). Previews (`versions
-  // upload`) pass with this block present; only the production `wrangler
-  // deploy` (the feat/worker-native-route-b trigger) applies the deletion.
-  // Remove this block once a deploy reports the tombstones stale.
+  // Tombstones: PR 5 dropped the two classes from code but the deployed
+  // Worker still owned their Durable Object namespaces, so every upload
+  // after it failed (code 10064/10070). "state": "deleted" retires the
+  // namespaces and the container instances' storage. APPLIED on
+  // 2026-11-25 by the production deploy of merge e09cfac (#81), which
+  // succeeded: the deletion is irreversible, and there is no rollback to
+  // a container-era version. Remove this block once a deploy reports the
+  // tombstones stale.
   "exports": {
     "BackendContainer": { "type": "durable-object", "state": "deleted" },
     "AiServiceContainer": { "type": "durable-object", "state": "deleted" }
@@ -73,24 +73,26 @@
   // Queue is built in Act 1 (decision D2).
   "triggers": { "crons": ["*/15 * * * *"] },
 
-  // Non-secret settings. Confirm DB_HOST / DB_USER in the Supabase dashboard:
-  // Connect → Session pooler (the direct host is IPv6-only).
-  // Secrets are NOT here; set DB_PASSWORD and OLLAMA_API_KEY in the Cloudflare
-  // dashboard (Settings → Variables and Secrets), see DEPLOY.md.
+  // Non-secret settings. Secrets are NOT here: set PASSWORD_PEPPER (and
+  // optionally GOOGLE_BOOKS_API_KEY) in the Cloudflare dashboard
+  // (Settings → Variables and Secrets), see DEPLOY.md.
+  // DB_*, DB_INIT_SCHEMA, LLM_MODEL and LLM_API_BASE are left over from the
+  // container setup: the Worker reads none of them (it connects through
+  // Hyperdrive and makes no LLM calls in Act 1).
   "vars": {
     "DB_HOST": "aws-1-ca-central-1.pooler.supabase.com",
     "DB_PORT": "5432",
     "DB_USER": "postgres.lakylendodavkbagffqc",
     "DB_NAME": "postgres",
     "DB_SSLMODE": "require",
-    // The schema comes from supabase/migrations/, so the Go backend must not create tables itself.
     "DB_INIT_SCHEMA": "false",
     // PBKDF2 iterations for password records (Route B P2). Settled
     // 2026-11-05 at the design's minimum defensible count (owner
     // decision, option B: stay on Free): the 2026-11-05 staging
     // benchmarks found no count — 1k through 100k — meeting the
     // Free-plan CPU budget at p95, and lowering buys ~0 ms at p95
-    // (design §5.4 stop-and-escalate — see DEPLOY.md), so 10000 is
+    // (design §5.4 stop-and-escalate — see DEPLOY.md "Password
+    // records"), so 10000 is
     // final on Free. On Workers Paid, raise to "100000". The
     // PASSWORD_PEPPER secret is set in the dashboard, never here.
     "PBKDF2_ITERATIONS": "10000",

@@ -1,4 +1,4 @@
-# PR 7 — EN/ZH stratum: gate + B-shelf harness
+# scripts/enzh — EN/ZH stratum gate (PR 7) and B-shelf capture (WP-S1)
 
 ## Postgres gate
 

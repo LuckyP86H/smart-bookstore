@@ -1,7 +1,7 @@
 # Live-apply runbook (WP-L1) — the owner's ordered steps
 
-This is the scripted form of DEPLOY.md's section "Route B P4 — live state
-and apply order after PR 7" (plan §16.1, §16.2 O8, WP-L2). **You run every
+This is the scripted form of the apply order in DEPLOY.md's section
+"Database migrations and live data" (plan §16.1, §16.2 O8, WP-L2). **You run every
 step. Nothing in this kit has touched the live database.** The scripts were
 rehearsed on a scratch Postgres 18 cluster only (see
 `docs/WP-L1-BUILD-LOG.md`).
@@ -156,8 +156,8 @@ DATA_DIR=... DATABASE_URL=... PY scripts/live-apply/write_ref_vectors.py --apply
 
 ## S6 — seed accounts, synthetic listings, link them **[terminal]**
 
-The commands are the ones in DEPLOY.md (Route B P2) and
-`scripts/seed/README.md` step 5, in this order:
+The commands are the ones in DEPLOY.md ("One-time setup", step 4) and
+`scripts/seed/README.md` ("Synthetic demo listings"), in this order:
 
 ```sh
 # 1. the three cloud accounts (PBKDF2 records; the pepper equals the Worker secret)
@@ -189,8 +189,9 @@ DATABASE_URL=... node scripts/seed/.link_seed.bundle.mjs
    `smart-bookstore` Worker. Use Workers Builds (Cloudflare dashboard →
    Workers & Pages → smart-bookstore → Deployments), or run
    `npm run build && npm run deploy` from a machine logged in to Wrangler.
-   The head declares no containers or Durable Objects, which should clear
-   the container-era 500 (plan §16.4 item 2).
+   The container Durable Object namespaces were already deleted by the
+   production deploy of merge `e09cfac` (#81) on 2026-11-25, so this
+   deploy only has to bring the live version up to the merged head.
 2. Settings → Variables and Secrets: set `PATHB_ONLINE_ENABLED=true` (PR 5
    Path B serving) and `WORK_DEMO_ENABLED=true` (PR 6 demo). Both are off
    by default. The `*/15 * * * *` cron ships in `wrangler.jsonc`.
@@ -219,3 +220,13 @@ DATABASE_URL=... node scripts/seed/.link_seed.bundle.mjs
 - **Done when** (WP-L2 gate): V01–V14 read `expect_done` (V08 after S6r), staging POSTs
   return 200, and the three click-throughs pass. Record the results in the
   WP-L2 log.
+
+## Files in this kit
+
+| File | What it is |
+|---|---|
+| `verify_live.sql` | The read-only check (rows V01–V25) run after every step. |
+| `backfill_pinyin.py` | S4. Reuses `scripts/seed/load_slice.py`'s pinyin derivation, so it writes the value a fresh load would have. |
+| `write_ref_vectors.py` | S5. Validates the parquet against `scripts/catalogue/embed_works.py`'s model, recipe and dimension before connecting. |
+| `_common.py` | Shared plumbing: connection, data dir, snapshot lookup, the embed_works contract. `DATABASE_URL` is the only connection source, and it is never printed. |
+| `tests/` | pytest suite on a scratch cluster only (`L1_GATE_ADMIN`, default `127.0.0.1:55432`; non-loopback hosts are refused) with a copy of the data dir in `L1_DATA_DIR`. Details in `tests/conftest.py` and `docs/WP-L1-BUILD-LOG.md`. |

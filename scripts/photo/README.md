@@ -1,4 +1,4 @@
-# B-photo scorer
+# scripts/photo — B-photo scorer (WP-8A)
 
 `score.py` implements the rules in `research/b-photo/PREREGISTRATION.md`
 (plan §7.1, §7.3 and §7.4; amendment A1). It is offline and pure. It
@@ -7,8 +7,8 @@ makes no network calls and no model calls.
 Python: the catalogue data venv. The scorer imports
 `scripts/catalogue/{build_isbn_map,enzh_eval,facets}` and WP-S1's
 `scripts/enzh/capture_to_cases.py` (the capture contract). So it needs
-duckdb, pyarrow, numpy, opencc and pypinyin, and it needs WP-S1
-(PR #83) merged. pytest is needed only for the tests.
+duckdb, pyarrow, numpy, opencc and pypinyin. pytest is needed only for
+the tests.
 
 ```sh
 # Score a run: truth = WP-S1 capture CSV, answers = JSONL from the runner (WP-8D)

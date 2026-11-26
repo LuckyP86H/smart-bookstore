@@ -1,5 +1,7 @@
 # WP-L1 build log: live-apply kit (plan §16.3, row L1)
 
+**Status: merged** into `feat/worker-native-route-b` as PR #88, merge `5831397`, 2026-11-25.
+
 Branch `feat/p4-wp-l1`, cut from `8f70953` (`docs/p4-status-dispatch`,
 which is `feat/worker-native-route-b` @ `4cbbc31` plus one docs commit).
 Built 2026-11-25; opened as PR #88 (review follow-ups below).

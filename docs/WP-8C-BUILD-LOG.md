@@ -1,5 +1,7 @@
 # WP-8C build log: Jev client, vision fallback client, shortlist and flow (b)
 
+**Status: merged** into `feat/worker-native-route-b` as PR #85, merge `e29ba98`, 2026-11-25.
+
 Branch `feat/p4-wp-8c`, cut from `8f70953` (`docs/p4-status-dispatch` =
 `feat/worker-native-route-b` @ `4cbbc31` plus one docs commit). Built
 2026-11-25. Pushed as PR #85; approved in review round 2 at `949ea70`. Round 2's non-blocking

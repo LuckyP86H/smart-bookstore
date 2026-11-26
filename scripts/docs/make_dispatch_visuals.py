@@ -37,7 +37,7 @@ class WP:
     wid: str
     title: str
     lines: tuple[str, str]
-    state: str  # "now" | "part" | "gated" | "after" | "last"
+    state: str  # "done" | "now" | "part" | "gated" | "after" | "last"
     badge: str
     x: int
     y: int
@@ -53,6 +53,7 @@ DONE = [
     ("PR 5", "#78", "Path B online + band"),
     ("PR 6", "#79", "work pages complete"),
     ("PR 7", "#80", "EN/ZH stratum"),
+    ("Wave 1", "#81–#88", "H1 S1½ 8A 8C 9A 8B L1"),
 ]
 
 LANES = [
@@ -60,30 +61,30 @@ LANES = [
     ("PR 8 · photo flows (Step 9)", 70, 232),
     ("PR 9 · closeout (Step 10)", 312, 124),
     ("Live-apply kit + B-shelf (carried from PRs 5–7)", 446, 124),
-    ("Hygiene · one implementation per job (no new behaviour)", 580, 114),
+    ("Hygiene + wave-1 follow-ups · one implementation per job", 580, 114),
 ]
 
 COLS = (224, 482, 740)
 
 WORK_PACKAGES = [
     WP("8A", "Pre-register + scorer",
-       ("rules, IoU, keep/replace margin", "ISBN check-digit self-grader"),
-       "now", "START NOW", COLS[0], 98),
+       ("rules, IoU, keep/replace margin", "numbers proposed: owner answers"),
+       "done", "DONE #84", COLS[0], 98),
     WP("8B", "Photo capture pipeline",
-       ("HEIC→JPEG · EXIF strip · rotate", "upload route · retention switch"),
-       "now", "START NOW", COLS[2], 98),
+       ("EXIF strip · upload route (503)", "retention switch · not mounted"),
+       "done", "DONE #87", COLS[2], 98),
     WP("8C", "Jev + vision clients",
-       ("mock transport · shortlist cap", "flow (b) question generator"),
-       "now", "START NOW", COLS[1], 98),
+       ("mock transport · shortlist cap", "flow (b) picker · no caller yet"),
+       "done", "DONE #85", COLS[1], 98),
     WP("8D", "B-photo benchmark",
-       ("Jev vs Workers AI, first attempt", "per-flow keep/replace verdict"),
+       ("Jev vs Workers AI, first attempt", "+ owner answers to 8A's questions"),
        "gated", "NEEDS O1 O3", 353, 206),
     WP("8E", "Flows wired, flagged",
-       ("kept flows only · UBN + printing", "facets written · live: O2 O4 O5"),
+       ("kept flows · UBN + printing facets", "iOS Safari check · live: O2 O4 O5"),
        "after", "AFTER 8D", COLS[2], 206),
     WP("9A", "Path C residue",
-       ("group-level veto checks", "singletons rest by decision"),
-       "now", "START NOW", COLS[0], 340),
+       ("group-level veto checks", "no caller yet (H3 wires it)"),
+       "done", "DONE #86", COLS[0], 340),
     WP("9B", "Snapshot-refresh drill",
        ("newer OL dump → re-derive all", "gate: zero assertions lost"),
        "gated", "NEEDS O7", COLS[1], 340),
@@ -91,17 +92,23 @@ WORK_PACKAGES = [
        ("DEPLOY Act 1 · README UML + GIF", "measured neurons / Jev spend"),
        "last", "LAST", COLS[2], 340),
     WP("L1", "Live-apply kit",
-       ("pinyin_key backfill (UPDATE)", "ref vectors writer · runbook"),
-       "now", "START NOW", COLS[0], 474),
+       ("pinyin backfill · ref vectors", "RUNBOOK S0–S8 · verify_live.sql"),
+       "done", "DONE #88", COLS[0], 474),
     WP("L2", "Owner runs the kit",
-       ("130600 → 130700 → 130800", "backfills · redeploy staging"),
+       ("130600 → 130700 → 130800", "backfills · seed · flags · gates"),
        "gated", "NEEDS O8", COLS[1], 474),
     WP("S1", "B-shelf",
-       ("absent-answer accounting: now", "the run itself waits on O6"),
-       "part", "PART NOW", COLS[2], 474),
+       ("absent-answer accounting: #83", "the run itself waits on O6"),
+       "part", "RUN NEEDS O6", COLS[2], 474),
     WP("H1", "De-duplicate + drop dead deps",
-       ("ISBN ×3 → 1 · AI REST ×2 → 1", "drop @cloudflare/containers"),
-       "now", "START NOW", COLS[0], 604),
+       ("ISBN ×3 → 1 · AI REST ×2 → 1", "@cloudflare/containers dropped"),
+       "done", "DONE #82", COLS[0], 604),
+    WP("H2", "Offline follow-ups",
+       ("reembed token total (before L2)", "load_slice helpers · isbn_masked"),
+       "now", "READY", COLS[1], 604),
+    WP("H3", "Worker follow-ups",
+       ("pathb.ts filter · residue wiring", "receipts · OpenCC · dev route · CI"),
+       "now", "READY", COLS[2], 604),
 ]
 
 EDGES = [("8A", "8D"), ("8C", "8D"), ("8B", "8E"), ("8C", "8E"),
@@ -115,26 +122,27 @@ OWNER_INPUTS = [
     ("O5", "Photo bucket (new)", "8E live"),
     ("O6", "B-shelf data (~150)", "S1 run"),
     ("O7", "Newer OL dump + VM", "9B"),
-    ("O8", "Live apply + redeploy", "L2"),
+    ("O8", "Run the live-apply kit", "L2"),
 ]
 
 DECISIONS = (
-    "Owner decisions still open: F2 re-embed timing · Path B round 3 / ZH refit · "
-    "embed ~1k completion works (Free tier) · decision 6 revisit (band = 100%) · "
-    "VOLUME_RE / 分册"
+    "Owner decisions open (plan §16.6): 8A pre-reg numbers (8D) · re-embed timing (L2) · "
+    "8C reserve + fallback · seed NFKC · 9A veto rules · HEIC · decision 6 · round 3 · 分册"
 )
+DECISIONS_NOTE = ("8D waits on the 8A answers and L2 on the re-embed answer; the rest block "
+                  "no READY package. H2/H3 are proposed: dispatch on the owner's nod.")
 
 # GIF frames: (caption, highlighted ids). "DONE" = merged column,
 # "O:<ids>" = owner-input rows lit, "LANES" = everything.
 WAVES = [
-    ("Today: PRs 1–7 merged. Everything below is what remains of Act 1.",
-     {"DONE"}),
-    ("Wave 1, in parallel now (disjoint files): 8A 8B 8C 9A L1 H1 + S1 accounting.",
-     {"8A", "8B", "8C", "9A", "L1", "H1", "S1"}),
-    ("Owner sends O1 + O3: 8D runs the pre-registered benchmark, Jev vs vision.",
+    ("Today: PRs 1–7 and wave 1 (#81–#88) are merged; head 5831397.",
+     {"DONE", "8A", "8B", "8C", "9A", "L1", "H1", "S1"}),
+    ("Agent-ready now: H2 + H3 follow-ups. L2 waits only on the owner running O8.",
+     {"H2", "H3", "L2", "O:O8"}),
+    ("Owner sends O1 + O3 and answers 8A's questions: 8D runs the benchmark.",
      {"8D", "O:O1", "O:O3"}),
-    ("Verdict → 8E wires only the kept flows; live needs O2 O4 O5; O8 runs L2.",
-     {"8E", "L2", "O:O2", "O:O4", "O:O5", "O:O8"}),
+    ("Verdict → 8E wires only the kept flows (iOS Safari first); live needs O2 O4 O5.",
+     {"8E", "O:O2", "O:O4", "O:O5"}),
     ("O6 → B-shelf run (S1). O7 → refresh drill (9B), zero assertions lost.",
      {"S1", "9B", "O:O6", "O:O7"}),
     ("9C closes Act 1 with measured numbers; owner merges, as always.",
@@ -142,8 +150,9 @@ WAVES = [
 ]
 
 BADGE_STYLE = {
+    "done": (GREEN, GREEN_BG),
     "now": (BLUE, "#0d2240"),
-    "part": (BLUE, "#0d2240"),
+    "part": (AMBER, AMBER_BG),  # first half merged, the rest owner-gated
     "gated": (AMBER, AMBER_BG),
     "after": (GREY, "#22272e"),
     "last": (GREY, "#22272e"),
@@ -173,15 +182,16 @@ def svg() -> str:
     out: list[str] = []
     add = out.append
     add(svg_open(W, H, "P4 Act 1 dispatch board",
-                 f"Status {STATUS_DATE}: PRs 1-7 merged; remaining work packages "
-                 "for PR 8 (photo flows), PR 9 (closeout) and the live-apply kit, "
-                 "with the owner inputs each one waits on. Source: plan section 16."))
+                 f"Status {STATUS_DATE}: PRs 1-7 and wave 1 (#81-#88) merged; remaining "
+                 "work packages for PR 8 (photo flows), PR 9 (closeout), the live "
+                 "apply and the wave-1 follow-ups, with the owner inputs each one "
+                 "waits on. Source: plan section 16."))
     add("<defs>" + marker("arr", ARROW) + "</defs>")
     add(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
     add(f'<text x="16" y="38" font-size="21" font-weight="bold" fill="{TEXT}">'
         'P4 Act 1 — remaining work, dispatch board</text>')
     add(f'<text x="16" y="58" font-size="12.5" fill="{SUB}">Status {STATUS_DATE} · '
-        'branch feat/worker-native-route-b · source of truth: '
+        'branch feat/worker-native-route-b @ 5831397 · source of truth: '
         'docs/P4-BOOKS-FINAL-PLAN.md §16</text>')
 
     # Done column
@@ -250,16 +260,17 @@ def svg() -> str:
     add(f'<rect x="16" y="708" width="{W - 32}" height="58" rx="10" '
         f'fill="{CARD}" stroke="{EDGE}"/>')
     add(f'<text x="30" y="732" font-size="12" fill="{TEXT}">{escape(DECISIONS)}</text>')
-    add(f'<text x="30" y="753" font-size="11" fill="{SUB}">None of these blocks a '
-        'START NOW package; each is recorded with its evidence in plan §16.4.</text>')
-    legend = [(BLUE, "solid", "START NOW — dispatch to an agent today"),
-              (AMBER, "dash", "NEEDS Oₙ — waits on an owner input"),
-              (GREY, "dash", "AFTER / LAST — waits on other packages"),
+    add(f'<text x="30" y="753" font-size="11" fill="{SUB}">'
+        f'{escape(DECISIONS_NOTE)}</text>')
+    legend = [(GREEN, "solid", "DONE — merged"),
+              (BLUE, "solid", "READY — agent can start"),
+              (AMBER, "dash", "NEEDS Oₙ — owner input"),
+              (GREY, "dash", "AFTER / LAST — other packages"),
               (ARROW, "arrow", "depends on")]
     x = 16
     for col, kind, label in legend:
         if kind == "arrow":
-            add(f'<line x1="{x}" y125="796" x12526="{x + 125268}" y12526="796" stroke="{col}" '
+            add(f'<line x1="{x}" y1="796" x2="{x + 28}" y2="796" stroke="{col}" '
                 'stroke-width="1.6" marker-end="url(#arr)"/>')
         else:
             dash = ' stroke-dasharray="5 3"' if kind == "dash" else ""
@@ -267,7 +278,7 @@ def svg() -> str:
                 f'stroke="{col}" stroke-width="1.6"{dash}/>')
         add(f'<text x="{x + 36}" y="800" font-size="11.5" fill="{SUB}">'
             f'{escape(label)}</text>')
-        x += 46 + int(6.3 * len(label))
+        x += 56 + int(7.0 * len(label))
     add(f'<text x="16" y="836" font-size="11" fill="{DIM_TEXT}">Generated by '
         'scripts/docs/make_dispatch_visuals.py from the same tables as '
         'docs/p4-dispatch-sequence.gif — edit the tables, not this file.</text>')
@@ -324,7 +335,7 @@ def _frame(step: int, caption: str, lit: set[str]):
                                        _font(12.5), _font(11), _font(10, True))
     d.text((16, 18), "P4 Act 1 — remaining work, dispatch sequence",
            font=f_title, fill=_rgb(TEXT))
-    d.text((16, 46), f"Status {STATUS_DATE} · source of truth: "
+    d.text((16, 46), f"Status {STATUS_DATE} · head 5831397 · source of truth: "
            "docs/P4-BOOKS-FINAL-PLAN.md §16", font=f_s, fill=_rgb(SUB))
 
     done_lit = "DONE" in lit
@@ -392,8 +403,7 @@ def _frame(step: int, caption: str, lit: set[str]):
     d.rounded_rectangle([16, 708, W - 16, 766], 10, fill=_rgb(CARD),
                         outline=_rgb(EDGE))
     d.text((30, 720), DECISIONS, font=_font(12), fill=_rgb(TEXT))
-    d.text((30, 742), "None of these blocks a START NOW package; each is "
-           "recorded with its evidence in plan §16.4.", font=f_s, fill=_rgb(SUB))
+    d.text((30, 742), DECISIONS_NOTE, font=f_s, fill=_rgb(SUB))
 
     # Caption bar
     d.rounded_rectangle([16, 780, W - 16, 846], 10, fill=_rgb("#0d2240"),

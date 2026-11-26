@@ -34,7 +34,6 @@ under [Watch it run](#watch-it-run-replays) below.
 | `fixture_assertions.sql` | Data assertions: fixture row counts, the Path A control join, the lying-ISBN join, the four CHECK-rejection probes (evidence candidates, listing-link target shape, assertion self-pair, works exactly-one-source), task claimability in both lock directions, and the `updated_at` trigger behaviour proof. Live-equivalent DB only. |
 | `make_gifs.py` | Renders the replay GIFs below from a gate run's logs (Pillow pinned in `requirements.txt`). Counts shown in the GIFs are derived, never hardcoded: PASS counts from the run's logs, and the assertions fraction's denominator from `assertions.sql`'s own section count, so a partial run renders as a partial fraction. |
 | `gifs/` | The four replay GIFs linked at the bottom of this README. |
-| `README.md` | This file. |
 
 ## The D-R4 scaffolding honesty note
 
@@ -56,14 +55,17 @@ migration files run verbatim, exactly as they run on Supabase.
 
 ## What a run does
 
-1. **`sb_p4_fresh`** — scaffolding → all 12 migrations (3 existing + 9
-   new) in filename order → `assertions.sql`.
-2. **`sb_p4_live`** (live-equivalent) — scaffolding → all 12 migrations
-   in the same order → `fixtures.sql` → `assertions.sql` →
-   `fixture_assertions.sql`. The 3 existing migrations *are* the live
-   schema and live tables hold 0 rows (owner recheck 2026-11-10), so
-   applying the 8 new ones on top in filename order is the honest
-   rehearsal of the live upgrade — there is no data migration to fake.
+1. **`sb_p4_fresh`** — scaffolding → every file in
+   `supabase/migrations/` (today 12: 3 base + 9 P4) in filename order →
+   `assertions.sql`.
+2. **`sb_p4_live`** (live-equivalent) — scaffolding → the same
+   migrations in the same order → `fixtures.sql` → `assertions.sql` →
+   `fixture_assertions.sql`. When this gate was built, the 3 base
+   migrations *were* the live schema and live tables held 0 rows (owner
+   recheck 2026-11-10), so applying the P4 files on top in filename
+   order was the honest rehearsal of the live upgrade — there is no data
+   migration to fake. (Live has since moved on; its current state is in
+   `DEPLOY.md` and `scripts/live-apply/RUNBOOK.md`.)
 3. **Dimension test** (in `run_gate.sh`, deliberately not in the SQL
    files, because it must assert on a *failure*): the
    `books.embedding` switch from 384 to 1024 dimensions **landed in
