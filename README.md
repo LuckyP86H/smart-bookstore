@@ -69,7 +69,6 @@ This is the one file tree for the repo; the other READMEs point here.
 │   ├── ai/                  Workers AI embeddings, ai_runs ledger, prompts, Jev and vision clients
 │   ├── photo/               POST /api/photos: JPEG checks, EXIF strip, retention, store seam
 │   ├── external/            Open Library and Google Books clients, ISBN helpers
-│   ├── dev/                 Hyperdrive connectivity proof route (dev only)
 │   └── gen/                 Generated protobuf types (from backend/proto)
 ├── frontend/                React + TypeScript + Vite app
 │   └── src/
@@ -192,7 +191,7 @@ curl -X POST https://<worker-host>/bookstore.v1.CustomerService/GetAvailableBook
 
 - Passwords are stored as PBKDF2 records with a pepper held as a Worker secret.
 - Database credentials live in the Hyperdrive config, not in the repo or the Worker vars.
-- `GET /api/dev/hyperdrive-proof` is an unauthenticated dev route that is still routed in `worker/src/index.ts`. Its header says it must be removed or gated before production. It is still open.
+- The unauthenticated P0 route `GET /api/dev/hyperdrive-proof` is removed by #91; until that merges it is still routed in production.
 - This is a demo. Before real use, replace Basic auth with tokens and change the seeded account passwords.
 
 ---
