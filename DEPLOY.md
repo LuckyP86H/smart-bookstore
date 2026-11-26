@@ -11,7 +11,7 @@ The deployment is one Cloudflare Worker plus a Supabase Postgres database. There
 | Embeddings | **Workers AI** binding `AI`, model from the `EMBEDDING_MODEL` var (`@cf/baai/bge-m3`) |
 | Task sweep | **Cron trigger** `*/15 * * * *` → `scheduled()` in `worker/src/index.ts` |
 
-Every other `/api/*` path answers **501 until Act 2**. The Go backend and Python AI service are not deployed; they stay in the repo as Act 2's differential oracle.
+Every other `/api/*` path answers **501 until Act 2**, except `GET /api/dev/hyperdrive-proof`, the unauthenticated P0 proof route, which #91 removes. The Go backend and Python AI service are not deployed; they stay in the repo as Act 2's differential oracle.
 
 ## One-time setup
 
@@ -106,7 +106,7 @@ The reference catalogue is loaded by `scripts/seed/load_slice.py` (already done 
 - **Database errors:** check the Hyperdrive config's origin host, user and password.
 - **Every login fails with 401:** check that `PASSWORD_PEPPER` is set and matches the value used for `npm run seed:cloud`.
 - **Build fails downloading `protoc`:** the `generate` scripts fetch `protoc` with `curl` and `unzip`; the build image needs both.
-- **Bundle size / startup:** at `4cbbc31` the upload was 2,850 KiB (694 KiB gzip), well under the 64 MiB limit. The limit to watch is the 1 s startup time (opencc-js); measure cold start after a redeploy (runbook S7).
+- **Bundle size / startup:** after wave 1 (`5831397`) the upload is 2,863.82 KiB (697.89 KiB gzip), well under the 64 MiB limit. The limit to watch is the 1 s startup time (opencc-js); measure cold start after a redeploy (runbook S7).
 
 ## Password records
 

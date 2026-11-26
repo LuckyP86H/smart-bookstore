@@ -107,7 +107,7 @@ WORK_PACKAGES = [
        ("reembed token total (before L2)", "load_slice helpers · isbn_masked"),
        "now", "READY", COLS[1], 604),
     WP("H3", "Worker follow-ups",
-       ("pathb.ts filter · residue wiring", "receipts · OpenCC · dev route · CI"),
+       ("pathb.ts filter · residue wiring", "receipts · OpenCC · CI steps"),
        "now", "READY", COLS[2], 604),
 ]
 

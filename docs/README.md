@@ -8,7 +8,8 @@ root [`README.md`](../README.md), not here.
 - [`P4-BOOKS-FINAL-PLAN.md`](P4-BOOKS-FINAL-PLAN.md) is the source of truth
   for P4. §15 lists the PR series. §16 is the current status and the
   dispatch of the remaining work as agent work packages (WPs), with
-  §16.3 for the WP table and §16.5 for the dispatch protocol.
+  §16.3 for the WP table, §16.5 for the dispatch protocol and §16.6 for
+  the consolidated open follow-ups and owner decisions.
 
 ## Build logs
 

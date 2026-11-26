@@ -69,6 +69,7 @@ This is the one file tree for the repo; the other READMEs point here.
 │   ├── ai/                  Workers AI embeddings, ai_runs ledger, prompts, Jev and vision clients
 │   ├── photo/               POST /api/photos: JPEG checks, EXIF strip, retention, store seam
 │   ├── external/            Open Library and Google Books clients, ISBN helpers
+│   ├── dev/                 P0 Hyperdrive proof route, still routed; removed by #91
 │   └── gen/                 Generated protobuf types (from backend/proto)
 ├── frontend/                React + TypeScript + Vite app
 │   └── src/
