@@ -98,10 +98,6 @@ class TextHashTests(unittest.TestCase):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class EmbedBatchUsageTests(unittest.TestCase):
     """The job totals tokens from the shared client's normalised usage:
     Workers AI reports them as cost_metric_value_1 (H1 review note)."""
@@ -116,3 +112,18 @@ class EmbedBatchUsageTests(unittest.TestCase):
             _vectors, usage = reembed_books.embed_batch("acct", ["one text"])
         self.assertEqual(usage["input_tokens"], 17)
         self.assertEqual(usage["neurons"], 0.5)
+
+    def test_missing_cost_metric_is_unmeasured_not_zero(self):
+        # main() records NULL for an unmeasured total; that relies on
+        # the shared client surfacing None here, never a fabricated 0.
+        body = {"result": {"data": [[0.0] * 1024],
+                           "meta": {"neurons": 0.5}}}
+        with mock.patch.object(reembed_books.embed_works, "cf_call",
+                               return_value=(200, body)):
+            _vectors, usage = reembed_books.embed_batch("acct", ["one text"])
+        self.assertIsNone(usage["input_tokens"])
+        self.assertEqual(usage["neurons"], 0.5)
+
+
+if __name__ == "__main__":
+    unittest.main()

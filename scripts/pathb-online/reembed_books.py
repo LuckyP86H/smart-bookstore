@@ -146,12 +146,17 @@ def main() -> int:
 
         total_tokens = 0
         total_neurons = 0.0
+        tokens_measured = True
         done = 0
         for start in range(0, len(todo), args.batch_size):
             batch = todo[start:start + args.batch_size]
             vectors, usage = embed_batch(account_id, [t for _, t in batch])
-            total_tokens += int(usage.get("input_tokens") or 0)
-            total_neurons += float(usage.get("neurons") or 0)
+            # Same totalling as embed_works: a batch whose response
+            # carried no token count marks the total unmeasured
+            # (recorded NULL below) instead of silently adding 0.
+            total_tokens, total_neurons, tokens_measured = \
+                embed_works.accumulate_usage(
+                    usage, total_tokens, total_neurons, tokens_measured)
             for (row, text), vector in zip(batch, vectors):
                 if len(vector) != EXPECTED_DIM:
                     raise RuntimeError(
@@ -180,10 +185,13 @@ def main() -> int:
             WHERE id = %s
             """,
             (json.dumps({"embedded": done}),
-             total_tokens, total_neurons, run_id),
+             total_tokens if tokens_measured else None,
+             total_neurons, run_id),
         )
         conn.commit()
-        print(f"done: {done} rows, {total_tokens} input tokens, "
+        tokens_label = (f"{total_tokens} input tokens" if tokens_measured
+                        else "input tokens unmeasured")
+        print(f"done: {done} rows, {tokens_label}, "
               f"{total_neurons:.3f} neurons (measured), ai_run {run_id}, "
               f"at {datetime.now(timezone.utc).isoformat()}")
     return 0
