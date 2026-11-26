@@ -2,7 +2,8 @@
 
 Branch `feat/p4-wp-8c`, cut from `8f70953` (`docs/p4-status-dispatch` =
 `feat/worker-native-route-b` @ `4cbbc31` plus one docs commit). Built
-2026-11-25. Pushed as PR #85 (head `90b2eed`).
+2026-11-25. Pushed as PR #85; approved in review round 2 at `949ea70`. Round 2's non-blocking
+follow-ups are applied in the commit after it (see "Review follow-ups" below).
 
 ## Scope vs plan
 
@@ -27,7 +28,7 @@ live was touched. Nothing is wired into `env.ts` or any service. That wiring is 
 | §1 image opt-in header | `TypeSafe-Danger-Zone-Images: true` is sent on every request that carries an image, and only on those. Text-only requests (assisted entry) omit it |
 | §7.3 asset keys | The default key is `crypto.randomUUID()`, and the generator is injectable. `assertAssetKeySafe` runs before any network call or ledger row. It requires the key to be ≥ 32 chars, to appear in no question text (ids, instructions, option keys, option descriptions, Noul criteria), and to appear exactly once in the serialised state |
 | §7.3 each image in the state once | The request shape allows one image per call. The client writes it into the state at one field it names, refuses that field if the caller's state already has it, and puts one entry in `assets` |
-| §7.3 batched questions per candidate set | One request carries the whole question batch for a candidate set: the Choice chunks plus their companions, with the state and image read once. See `capShortlist` / `buildIdentificationQuestions` |
+| §7.3 batched questions per candidate set | One request carries the whole question batch for a candidate set: the Choice chunks plus their companions, with the state and image read once. See `capShortlist` / `buildIdentificationQuestions`. A chunk whose editions all read the same on the copyright page gets no Choice (the options could not be told apart), only its Noul, as a single-edition chunk does |
 | §7.3 Choice over candidates, no raw Locate | Only Choice and Noul are offered. Box/Locate is not implemented, because no flow may depend on raw Locate. Score is not implemented either (A6) |
 | §7.3 never gate on returned confidence | `confidence` is dropped from the typed answers, so no caller can read it. Choice probabilities and Noul values are kept |
 | §7.3 pair "which" with "is it there at all" | `buildIdentificationQuestions` pairs each candidate Choice chunk with a Noul asking whether the page is one of these editions. `discriminatingQuestionsFor` pairs the flow (b) Choice with its companion Noul (`has_<field>`) |
@@ -45,7 +46,8 @@ live was touched. Nothing is wired into `env.ts` or any service. That wiring is 
 B = 50 subrequests (Workers Free)   R = 20 reserve (Hyperdrive, photo storage, OL/cover lookup, slack)
 A = attempts per call = 1 + retries (2)   F = 2 if the vision fallback may follow a failed Jev flow (default)
 K = options per Choice (8)          Q = questions per request (16)
-chunks(n) = ceil(n/K)   questions(n) = 2·chunks(n)   requests(n) = ceil(questions(n)/Q)
+chunks(n) = ceil(n/K)   questions(n) ≤ 2·chunks(n)   requests(n) = ceil(chunks(n) / floor(Q/2))
+            (floor(Q/2) chunks are packed per request; for even Q this equals ceil(2·chunks/Q))
 worst(n)  = (requests(n) + 1) · A · F        (+1 = the flow (b) follow-up)
 invariant: worst(kept) ≤ B − R
 ```
@@ -77,8 +79,12 @@ band handles it.
 No live docs were read: the brief forbids all network access. The TypeSafe skill points to the
 live docs as the source of truth, and the shape here comes from offline evidence instead. The
 2026-11-10 live-test scripts and raw responses (`research/jev-test-2026-11-10/run.mjs`, `run2.mjs`,
-`results.json`) are absent from the tree but present in git object `ec3f8c2`, and were read with
-`git show`. The other source is the payload in `scripts/catalogue/second_opinion.py` `jev_ask`.
+`results.json`) are absent from the tree but present in commit
+`ec3f8c2f8d03e67baaf59e46496a2f8735544985`, and were read with `git show`. That commit is a local
+stash index commit ("index on feat/supabase-and-cloudflare: 51fe92e", 2026-11-15) in the owner's
+clone; it was never pushed, so reviewers cannot fetch it. Until those files are committed to the
+repo (outside this WP's owned paths, so left to the owner or the docs pass), A1–A3 rest on
+evidence only the owner's clone holds, and WP-8D confirms them against live responses. The other source is the payload in `scripts/catalogue/second_opinion.py` `jev_ask`.
 `jev_ask` shells out to a VM helper (`~/workspace/custom-connectors/custom.typesafe/bin/jev_ask.py`)
 that is **not in this repo**, so its transport could not be inspected.
 
@@ -119,14 +125,26 @@ that is **not in this repo**, so its transport could not be inspected.
 
 | Suite | Baseline (`8f70953`) | WP-8C head |
 |---|---|---|
-| npm test (vitest) | 293/293 (25 files) | **341/341 (28 files)**: +48 (jev.test 24, vision.test 6, shortlist.test 18) |
+| npm test (vitest) | 293/293 (25 files) | **343/343 (28 files)**: +50 (jev.test 24, vision.test 6, shortlist.test 20: 18 at round 1, + the odd-Q test, + the identical-editions test) |
 | Worker typecheck (`npm run typecheck`) | clean | **clean** |
 | `test_pathb.py` | 28/28 | **28/28** |
 | `test_benchmarks.py` | 8/8 | **8/8** |
 | `test_reembed_books.py` | 9/9 | **not run**: collection fails in this environment (`ModuleNotFoundError: dynamic_credentials`, a VM-only module). This WP touches no Python |
-| Root build + zero-`localhost` check | green | **not run**: `npm run build` runs `frontend ci` and fetches `protoc` over the network, which this WP's no-network rule forbids. No frontend file changed |
+| Root build + zero-`localhost` check | green | **not run by the build agent**: `npm run build` runs `frontend ci` and fetches `protoc` over the network, which this WP's no-network rule forbids. Run afterwards outside that rule: by the owner at `90b2eed` and by the reviewer at `90b2eed` and `949ea70`, green, bundle unchanged at 2850.47 KiB / gzip 694.33 KiB. No frontend file changed |
 | PR 5/6/7 Postgres gates | 17/17 · 19/19 · 11/11 | **not run**: no SQL touched |
 | Catalogue selftest | 27 PASS / 1 WARN | **not run**: no catalogue code touched |
+
+## Review follow-ups (round 2, non-blocking)
+
+| Item | Done |
+|---|---|
+| Odd-Q `requestCount` undercount (round 1 should-fix) | Fixed in `949ea70`, with odd-Q tests |
+| Header and log formula still said `ceil(questions/Q)` | Updated in the `shortlist.ts` header and above to `ceil(chunks / floor(Q/2))` |
+| A chunk of identical editions still got a Choice | Fixed: `buildIdentificationQuestions` skips the Choice when every description in the chunk is identical, keeping the Noul. Test on the `publications_no_split` group |
+| Live-test evidence not retrievable | Full SHA recorded and its nature stated (API assumptions). Committing the files is outside 8C's paths: left for the owner or the docs pass |
+| Score not implemented | Unchanged. Whether the §7.4 rule needs Score answers is 8A's pre-registration to decide, before 8D runs: left for 8A / the docs pass |
+| §16.3 Owns row does not name the fixture path | Plan §16 is not 8C's file: left for the docs pass |
+| Stale counts and root-build wording | Tallies, status line and PR body refreshed |
 
 ## Visual
 

@@ -37,9 +37,12 @@
 //   n  = candidates kept
 //
 //   chunks(n)    = ceil(n / K)            one Choice + one companion Noul each
-//   questions(n) = 2 · chunks(n)
-//   requests(n)  = ceil(questions(n) / Q)   the image rides in every request,
-//                                           placed in its state once
+//                                         (at most: the Choice is skipped for a
+//                                         single edition or identical ones)
+//   questions(n) ≤ 2 · chunks(n)
+//   requests(n)  = ceil(chunks(n) / floor(Q / 2))   floor(Q/2) chunks packed per
+//                                           request; the image rides in every
+//                                           request, placed in its state once
 //   worst(n)     = (requests(n) + 1) · A · F   (+1 = the flow (b) follow-up)
 //
 //   Invariant enforced: worst(n) ≤ B − R. n starts at min(input, HARD_CAP)
@@ -601,7 +604,10 @@ export function buildIdentificationQuestions(
       optionEditions[key] = e.editionId;
     }
     const listed = chunk.map((e) => `- ${describeEdition(e)}`).join("\n");
-    if (chunk.length >= 2) {
+    // A Choice needs options the model can tell apart: skip it when the
+    // chunk has one edition, or when every edition's printed description
+    // is identical (any answer would be a guess). The Noul still runs.
+    if (new Set(Object.values(criteria)).size >= 2) {
       questions[`which_edition_${chunkIndex}`] = {
         type: "choice",
         instructions: `Which edition's copyright page is shown in \`${imageField}\`?`,

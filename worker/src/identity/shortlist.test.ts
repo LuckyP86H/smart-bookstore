@@ -154,6 +154,15 @@ describe("capShortlist — the 50-subrequest budget (§7.3)", () => {
     const text = questionTexts(questions).join("\n");
     expect(text).not.toMatch(/\b(left|right|first|second|third|top|bottom|yellow|red|blue)\b/i);
   });
+
+  it("skips the Choice when every edition in a chunk reads the same (keeps the Noul)", () => {
+    const plan = capShortlist(group("publications_no_split"));
+    expect(plan.kept).toHaveLength(4);
+    const { questions, optionEditions } = buildIdentificationQuestions(plan, 0);
+    expect(Object.keys(questions)).toEqual(["edition_listed_0"]);
+    expect(questions.edition_listed_0.type).toBe("noul");
+    expect(Object.keys(optionEditions)).toHaveLength(4);
+  });
 });
 
 describe("pickDiscriminatingQuestion — flow (b)", () => {
