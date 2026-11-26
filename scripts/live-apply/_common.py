@@ -35,6 +35,21 @@ EMBED_WORKS = CATALOGUE_DIR / "embed_works.py"
 REF_WORKS_EMBEDDING_DIM = 1024
 
 
+class BadInput(SystemExit):
+    """Bad input or environment: exit 2, as both scripts document.
+
+    A bare ``SystemExit("...")`` would exit 1, the code reserved for a
+    rolled-back count mismatch. The message goes to stderr once, here.
+    """
+
+    prefix = "ERROR"
+
+    def __init__(self, message: str):
+        print(f"{self.prefix}: {message}", file=sys.stderr)
+        super().__init__(2)
+        self.message = message
+
+
 def import_load_slice():
     """Import scripts/seed/load_slice.py (pinyin derivation lives there)."""
     if str(SEED_DIR) not in sys.path:
@@ -71,13 +86,13 @@ def resolve_snapshot(conn, table: str, requested: str | None) -> str:
         found = [r[0] for r in cur.fetchall()]
     if requested:
         if requested not in found:
-            raise SystemExit(
-                f"ERROR: snapshot {requested!r} not present in {table} "
+            raise BadInput(
+                f"snapshot {requested!r} not present in {table} "
                 f"(found {found})")
         return requested
     if len(found) != 1:
-        raise SystemExit(
-            f"ERROR: cannot pick a snapshot in {table} (found {found}); "
+        raise BadInput(
+            f"cannot pick a snapshot in {table} (found {found}); "
             "pass --snapshot-id")
     return found[0]
 
@@ -112,6 +127,6 @@ def embed_works_contract(path: Path = EMBED_WORKS) -> dict:
                 ast.literal_eval(f.elts[0]) for f in fields]
     missing = (wanted | {"EMBED_SCHEMA_COLUMNS"}) - set(out)
     if missing:
-        raise SystemExit(
-            f"ERROR: could not read {sorted(missing)} from {path}")
+        raise BadInput(
+            f"could not read {sorted(missing)} from {path}")
     return out

@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+from datetime import datetime, timezone
 
 import psycopg
 import pyarrow as pa
@@ -186,3 +187,44 @@ def test_cli_dry_run_never_prints_dsn(db, tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "would_update=10" in out and "neurons spent: 0" in out
     assert db not in out
+
+
+@pytest.mark.parametrize("bad", ["yesterday", "2026-13-01T00:00:00Z", 1700000000])
+def test_embedded_at_type_refused_before_connect(tmp_path, bad):
+    p = make_parquet(tmp_path / "v.parquet", ["/works/OL1W", "/works/OL2W"])
+    t = pq.read_table(p).to_pylist()
+    rows = {c: [r[c] for r in t] for c in t[0]}
+    # a str is replaced in row 1 only; a non-str fills the whole column
+    # (one parquet column, one type)
+    rows["embedded_at"] = ([rows["embedded_at"][0], bad]
+                           if isinstance(bad, str) else [bad, bad])
+    pq.write_table(pa.table(rows), p)
+    with pytest.raises(wrv.Refused) as exc:
+        # no database URL: the refusal must come before any connection
+        wrv.run("postgresql://invalid.invalid/none", p, apply=True)
+    assert exc.value.code == 2
+    assert "embedded_at" in exc.value.message
+
+
+def test_embedded_at_accepts_iso_and_datetime():
+    assert wrv._is_timestamp("2026-11-17T10:00:00Z")
+    assert wrv._is_timestamp("2026-11-17T10:00:00+00:00")
+    assert wrv._is_timestamp(datetime(2026, 11, 17, tzinfo=timezone.utc))
+    assert not wrv._is_timestamp("")
+    assert not wrv._is_timestamp(None)
+
+
+def test_contract_parse_failure_exits_2(tmp_path):
+    fake = tmp_path / "embed_works.py"
+    fake.write_text('EMBEDDING_MODEL = "@cf/baai/bge-m3"\n')
+    with pytest.raises(_common.BadInput) as exc:
+        _common.embed_works_contract(fake)
+    assert exc.value.code == 2
+    assert "EXPECTED_DIM" in exc.value.message
+
+
+def test_cli_refusal_exits_2(tmp_path, monkeypatch, capsys):
+    p = make_parquet(tmp_path / "v.parquet", ["/works/OL1W"], dim=384)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://invalid.invalid/none")
+    assert wrv.main(["--parquet", str(p)]) == 2
+    assert "REFUSED: " in capsys.readouterr().err

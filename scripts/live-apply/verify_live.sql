@@ -23,7 +23,8 @@
 --
 -- Expected values per step (S1 = 130600, S2 = 130700 + reembed,
 -- S3 = 130800, S4 = backfill_pinyin, S5 = write_ref_vectors,
--- S6 = seed accounts + synthetic listings + link_seed): a check reads
+-- S6 = seed accounts + synthetic listings + link_seed, S6r = the
+-- reembed_books.py --apply re-run after S6): a check reads
 -- expect_now until its flips_at step has run, and expect_done after.
 -- Store-side counts (V20-V25) assume an otherwise empty store side
 -- (true on 2026-11-25); S6 counts are the seed gate's measured numbers
@@ -34,9 +35,9 @@
 -- the 3 cloud accounts from `npm run seed:cloud`.
 --
 -- Replica note: on the WP-L1 scratch cluster (no pgvector) V06 reads
--- `extensions.vector_r384` / `extensions.vector_r1024` instead of
--- `vector(384)` / `vector(1024)`; the dim column it derives is the
--- same, which is what the check compares.
+-- `vector_r384 (384)` / `vector_r1024 (1024)` instead of
+-- `vector(384) (384)` / `vector(1024) (1024)` (the schema qualifier is
+-- stripped either way); the dim it derives is the same.
 
 with
 bt as (
@@ -83,9 +84,11 @@ select * from (values
        and column_name in ('embedding_model', 'embedding_recipe',
                            'embedding_text_hash', 'embedded_at'))::text,
    '0', 'S2', '4'),
-  ('V08', 'books rows / rows with embedding',
-   (select count(*) || ' / ' || count(embedding) from public.books),
-   '0 / 0', 'S6', '8 / 0 until reembed_books.py --apply is re-run after S6, then 8 / 8'),
+  -- V08 counts embedded rows only (V21 has the row count), so it moves
+  -- once, at S6r, and every value is a literal.
+  ('V08', 'books rows with an embedding (re-embedded at S6r)',
+   (select count(embedding) from public.books)::text,
+   '0', 'S6r', '8'),
   -- ---------------------------------------------------------------- S3: 130800
   ('V09', 'tables creations + creation_members exist',
    ((to_regclass('public.creations') is not null)

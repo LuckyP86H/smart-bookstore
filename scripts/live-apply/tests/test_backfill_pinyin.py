@@ -84,6 +84,19 @@ def test_cli_dry_run_and_missing_env(db, data_dir, monkeypatch, capsys):
     assert db not in out  # DSN never printed
 
 
-def test_missing_harvest_refused(db, tmp_path):
-    with pytest.raises(SystemExit):
+def test_missing_harvest_refused(db, tmp_path, monkeypatch, capsys):
+    with pytest.raises(SystemExit) as exc:
         backfill_pinyin.run(db, tmp_path, apply=True)
+    assert exc.value.code == 2  # bad input, not the mismatch code 1
+    monkeypatch.setenv("DATABASE_URL", db)
+    assert backfill_pinyin.main(["--data-dir", str(tmp_path)]) == 2
+    assert "enzh_author_aliases.parquet not found" in capsys.readouterr().err
+
+
+def test_unknown_snapshot_exits_2(db, data_dir, monkeypatch, capsys):
+    before = _state(db)
+    monkeypatch.setenv("DATABASE_URL", db)
+    assert backfill_pinyin.main(["--data-dir", str(data_dir), "--apply",
+                                 "--snapshot-id", "ol-1999-01-01"]) == 2
+    assert "not present in ref_authors" in capsys.readouterr().err
+    assert _state(db) == before

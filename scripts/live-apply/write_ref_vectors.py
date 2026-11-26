@@ -14,7 +14,8 @@ Refusals, all checked BEFORE any database connection:
 * any vector's length differs from 1024 (the column is halfvec(1024);
   embed_works.EXPECTED_DIM must also be 1024);
 * non-finite values, or values outside halfvec's range (|x| > 65504);
-* duplicate work keys or a malformed text hash;
+* duplicate work keys, a malformed text hash, or an ``embedded_at``
+  that is not a datetime / ISO-8601 timestamp string;
 * ``out/embed_run.json`` (when present next to the parquet) disagrees
   on model, recipe, dimension or row count.
 
@@ -42,6 +43,7 @@ import json
 import math
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -52,17 +54,31 @@ HALFVEC_MAX = 65504.0
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
-class Refused(SystemExit):
+class Refused(_common.BadInput):
     """Input refused before any database work (exit 2)."""
 
-    def __init__(self, message: str):
-        print(f"REFUSED: {message}", file=sys.stderr)
-        super().__init__(2)
-        self.message = message
+    prefix = "REFUSED"
 
 
 class _Mismatch(RuntimeError):
     pass
+
+
+def _is_timestamp(value) -> bool:
+    """True for a datetime, or an ISO-8601 string (a trailing ``Z``, as
+    embed_works.py writes, is accepted on every Python 3). Checked here
+    so a bad value is refused before any connection rather than failing
+    inside the UPDATE's ``::timestamptz`` cast."""
+    if isinstance(value, datetime):
+        return True
+    if not isinstance(value, str):
+        return False
+    text = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        datetime.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
 
 
 def load_vectors(parquet: Path, contract: dict | None = None) -> list[dict]:
@@ -106,6 +122,9 @@ def load_vectors(parquet: Path, contract: dict | None = None) -> list[dict]:
             raise Refused(f"{where}: malformed embedding_text_hash")
         if not r["embedded_at"]:
             raise Refused(f"{where}: embedded_at missing")
+        if not _is_timestamp(r["embedded_at"]):
+            raise Refused(f"{where}: embedded_at {r['embedded_at']!r} is "
+                          "not an ISO-8601 timestamp")
     run_record = parquet.parent / "embed_run.json"
     if run_record.exists():
         rec = json.loads(run_record.read_text(encoding="utf-8"))
@@ -248,6 +267,9 @@ def main(argv: list[str] | None = None) -> int:
     print("neurons spent: 0 (no API calls; vectors are PR 4's)")
     try:
         res = run(url, parquet, args.apply, args.snapshot_id, args.batch_size)
+    except _common.BadInput as err:
+        print("RESULT: FAIL (bad input)")
+        return err.code
     except _Mismatch as err:
         print(f"ERROR: {err}", file=sys.stderr)
         print("RESULT: FAIL")

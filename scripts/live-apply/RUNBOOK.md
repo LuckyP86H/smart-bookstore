@@ -8,7 +8,7 @@ rehearsed on a scratch Postgres 18 cluster only (see
 
 Steps are marked **[dashboard]** (Supabase or Cloudflare web UI, no
 credentials leave the browser) or **[terminal]** (your machine, your
-connection string in `DATABASE_URL`).
+connection string in `DATABASE_URL`), except for the re-embed.
 
 ## Before you start
 
@@ -35,6 +35,11 @@ connection string in `DATABASE_URL`).
   `opencc-python-reimplemented`, per `scripts/catalogue/requirements.txt`).
   Below, `PY` is that venv's `python`, and `DATA_DIR` is the data dir that
   holds `parquet/` and `out/`.
+- **The re-embed steps run on the VM, not your machine.** S2's
+  `reembed_books.py` and its re-run after S6 (S6r) reach Workers AI through
+  the VM's `custom.cloudflare` connector helper and read `/opt/muse/...`
+  paths, so run those two commands in a terminal on the VM. Every other
+  **[terminal]** step runs from your machine.
 - **Python scripts default to a dry run.** Run each one without `--apply`
   first. Compare its counts with the ones below, then re-run with
   `--apply`. `--apply` is one transaction, and a second `--apply` changes
@@ -66,7 +71,7 @@ cannot serve against live without it.
    when you apply. Check V21 just before you apply.
 2. **[dashboard]** SQL editor → paste
    `supabase/migrations/20261111130700_p4_pr5_embedding_switch.sql` → Run.
-3. **[terminal]**
+3. **[terminal, on the VM]**
    ```sh
    DATABASE_URL=... CLOUDFLARE_ACCOUNT_ID=... PY scripts/pathb-online/reembed_books.py          # dry run
    DATABASE_URL=... CLOUDFLARE_ACCOUNT_ID=... PY scripts/pathb-online/reembed_books.py --apply
@@ -78,10 +83,10 @@ cannot serve against live without it.
    script reaches Workers AI through the VM's `custom.cloudflare` connector
    helper, so as written it runs only on the VM (see the build log, "Needs
    from other WPs").
-- **Check:** V06 `vector(1024) (1024)`, V07 `4`, V08 `0 / 0`.
-- **Re-run after S6:** S6 inserts 8 listings with NULL embeddings. Run
-  `reembed_books.py --apply` again after S6 (V08 then reads `8 / 8`). It is
-  idempotent by text hash.
+- **Check:** V06 `vector(1024) (1024)`, V07 `4`, V08 `0`.
+- **Re-run after S6 (step S6r):** S6 inserts 8 listings with NULL
+  embeddings. Run `reembed_books.py --apply` again after S6 (V08 then reads
+  `8`). It is idempotent by text hash.
 - **Rollback:** this cannot be undone for vectors: 384-d vectors that
   were nulled cannot be recovered, and on 2026-11-25 there were none. The
   type can be switched back (`drop index public.idx_books_embedding; alter table public.books alter column embedding type extensions.vector(384) using null;`
@@ -118,8 +123,9 @@ DATA_DIR=... DATABASE_URL=... PY scripts/live-apply/backfill_pinyin.py --apply
   second `--apply` prints `updated: 0`.
 - **Check:** V12 `5070 / 1109`.
 - **Rollback:** every key was NULL before this step (V12 `5070 / 0`), so
-  `update public.ref_authors set pinyin_key = null where source = 'openlibrary' and snapshot_id = 'ol-2026-11-13';`
-  restores the exact prior state.
+  `update public.ref_authors set pinyin_key = null where source = 'openlibrary' and snapshot_id = '<snapshot_id>';`
+  restores the exact prior state. Use the `snapshot_id:` line the dry run
+  printed (`ol-2026-11-13` on 2026-11-25, V19).
 
 ## S5 — write the PR 4 work vectors into `ref_works.embedding` **[terminal]**
 
@@ -144,7 +150,9 @@ DATA_DIR=... DATABASE_URL=... PY scripts/live-apply/write_ref_vectors.py --apply
   A second `--apply` prints `updated: 0`.
 - **Check:** V13 `4993 / 4993`, V14
   `@cf/baai/bge-m3|work-v1:title+author_names+subjects[:10] = 4993`.
-- **Rollback:** `update public.ref_works set embedding = null, embedding_model = null, embedding_recipe = null, embedding_text_hash = null, embedded_at = null where embedding_model = '@cf/baai/bge-m3' and embedding_recipe = 'work-v1:title+author_names+subjects[:10]';`
+- **Rollback:** `update public.ref_works set embedding = null, embedding_model = null, embedding_recipe = null, embedding_text_hash = null, embedded_at = null where source = 'openlibrary' and snapshot_id = '<snapshot_id>' and embedding_model = '@cf/baai/bge-m3' and embedding_recipe = 'work-v1:title+author_names+subjects[:10]';`
+  Use the `snapshot_id:` line the dry run printed, so a later snapshot
+  written with the same model and recipe is left alone.
 
 ## S6 — seed accounts, synthetic listings, link them **[terminal]**
 
@@ -166,7 +174,8 @@ DATABASE_URL=... node scripts/seed/.link_seed.bundle.mjs
   `automatic = 6`, V25 `auto_linked = 6; rejected >= 1`. These are the seed
   gate's numbers on the same slice. The generator picks its anchors from the
   loaded slice, so read its printed picks if a count differs.
-- Then **re-run `reembed_books.py --apply`** (S2 note): V08 `8 / 8`.
+- **S6r — then re-run `reembed_books.py --apply` on the VM** (S2 note):
+  V08 `8`.
 - **Rollback:** `PY scripts/seed/generate_synthetic.py --staging --reset`
   removes the seed stores and listings with their sales, reviews, links and
   events. `ai_runs` rows survive with `listing_id` NULL, by design. To
@@ -207,6 +216,6 @@ DATABASE_URL=... node scripts/seed/.link_seed.bundle.mjs
 - **Step 7 (PR 6 log):** grid → work page → buy from a non-first offer.
   Then split and rejoin with the reversibility demo, which only moves
   synthetic listings with no assertions.
-- **Done when** (WP-L2 gate): V01–V14 read `expect_done`, staging POSTs
+- **Done when** (WP-L2 gate): V01–V14 read `expect_done` (V08 after S6r), staging POSTs
   return 200, and the three click-throughs pass. Record the results in the
   WP-L2 log.

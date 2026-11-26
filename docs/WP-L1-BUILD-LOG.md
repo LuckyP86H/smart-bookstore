@@ -2,7 +2,7 @@
 
 Branch `feat/p4-wp-l1`, cut from `8f70953` (`docs/p4-status-dispatch`,
 which is `feat/worker-native-route-b` @ `4cbbc31` plus one docs commit).
-Built 2026-11-25. Local commits only: nothing pushed, no PR opened.
+Built 2026-11-25; opened as PR #88 (review follow-ups below).
 **No live database, Supabase project, Cloudflare account or credential was
 touched.** Every database run in this log was against a scratch Postgres 18.3
 cluster on `127.0.0.1:55432`, stopped at the end.
@@ -29,8 +29,8 @@ and runbook step S6 (Node-based seed steps not run).
 | Plan item | Shipped (`scripts/live-apply/`) |
 |---|---|
 | `backfill_pinyin.py` | It imports `load_slice.build_rows`, the loader's own transform, and takes each author's `pinyin_key` from it. The written values are therefore exactly what a fresh load would have inserted, and nothing is re-derived. The default run is a dry run inside a `READ ONLY` transaction: it prints `would_update / already_set / no_key / conflicts / harvest_keys_not_in_db`. `--apply` runs one transaction. The `UPDATE … WHERE pinyin_key IS NULL` is keyed by `(source, source_key, snapshot_id)`. The updated count must equal `would_update`, or the transaction rolls back and the script exits 1. The snapshot is the single openlibrary snapshot present in the table (the `generate_synthetic.py` rule), or `--snapshot-id`. The script refuses to run when the harvest file is absent; otherwise `build_rows` would silently yield NULL keys |
-| `write_ref_vectors.py` | It copies `out/ref_work_embeddings.parquet` into `ref_works.embedding` plus the four provenance columns. It makes no API call and imports no HTTP client (a test proves this in a subprocess). Before connecting, it refuses: a missing EMBED_SCHEMA column; a model other than `@cf/baai/bge-m3`; a recipe other than `work-v1:title+author_names+subjects[:10]`; any dimension other than 1024; non-finite values or values beyond halfvec range; duplicate keys or malformed hashes; and `embed_run.json` disagreeing on model/recipe/dim/rows. It has the same dry-run / one-transaction / count-equality / WHERE-NULL contract, and writes in batches of 250 inside the single transaction |
-| `verify_live.sql` | One read-only `SELECT`, 25 checks, usable in the SQL editor or with `psql` under `default_transaction_read_only=on`. Each row carries `actual / expect_now (§16.1) / flips_at / expect_done`. Optional objects are probed through `to_regclass` / `to_regprocedure` / `information_schema`, so the query parses at every step. Coverage: 130600 functions, model row and propose-only threshold, index, `listing` kind (V01–V05); `books.embedding` type and provenance columns (V06–V07); creations (V09–V10); `security_invoker` (V11); pinyin / `ref_works.embedding` counts (V12–V14); reference counts (V15–V19); store-side counts (V08, V20–V25) |
+| `write_ref_vectors.py` | It copies `out/ref_work_embeddings.parquet` into `ref_works.embedding` plus the four provenance columns. It makes no API call and imports no HTTP client (a test proves this in a subprocess). Before connecting, it refuses: a missing EMBED_SCHEMA column; a model other than `@cf/baai/bge-m3`; a recipe other than `work-v1:title+author_names+subjects[:10]`; any dimension other than 1024; non-finite values or values beyond halfvec range; duplicate keys or malformed hashes; an `embedded_at` that is not a datetime or ISO-8601 string; and `embed_run.json` disagreeing on model/recipe/dim/rows. It has the same dry-run / one-transaction / count-equality / WHERE-NULL contract, and writes in batches of 250 inside the single transaction |
+| `verify_live.sql` | One read-only `SELECT`, 25 checks, usable in the SQL editor or with `psql` under `default_transaction_read_only=on`. Each row carries `actual / expect_now (§16.1) / flips_at / expect_done`. Optional objects are probed through `to_regclass` / `to_regprocedure` / `information_schema`, so the query parses at every step. Coverage: 130600 functions, model row and propose-only threshold, index, `listing` kind (V01–V05); `books.embedding` type and provenance columns (V06–V07); creations (V09–V10); `security_invoker` (V11); pinyin / `ref_works.embedding` counts (V12–V14); reference counts (V15–V19); store-side counts (V20–V25); books embedded after the S6r re-embed (V08) |
 | `RUNBOOK.md` | S0 baseline → S1 130600 → S2 re-embed decision + 130700 + `reembed_books.py` → S3 130800 → S4 backfill → S5 vectors → S6 cloud accounts + synthetic listings + `link_seed` → S7 redeploy + `PATHB_ONLINE_ENABLED` / `WORK_DEMO_ENABLED` → S8 staging gates (Steps 4/6/7). Each step gives its command, its verify rows, the expected output and rollback notes. Dashboard steps are marked **[dashboard]** |
 | Tests | `tests/` (pytest, 21 tests): `test_backfill_pinyin.py` 6, `test_write_ref_vectors.py` 13, `test_verify_live.py` 2 |
 | `_common.py` | Holds the `$DATABASE_URL` contract (never printed, never on argv), snapshot resolution, and `embed_works_contract()` |
@@ -123,10 +123,12 @@ count has to be confirmed by the owner's dry run (RUNBOOK S5).
 `verify_live.sql` was walked through S0→S5 plus the S6 generator
 (`test_runbook_walk`). At S0 all 25 rows read `expect_now`. After each
 step, exactly the rows whose `flips_at` names it read `expect_done`. V06
-read `extensions.vector_r384 (384)` → `extensions.vector_r1024 (1024)`,
-which is the replica spelling of `vector(384)` → `vector(1024)`. After the
-generator: V21 `8 / 8`, V22 `1`, V23 `1`, V20 `4 / 4` (the 3 cloud
-accounts were not run), V08 `8 / 0`.
+read `vector_r384 (384)` → `vector_r1024 (1024)` (schema qualifier
+stripped), which is the replica spelling of `vector(384)` → `vector(1024)`.
+After the generator: V21 `8 / 8`, V22 `1`, V23 `1`, V20 `4 / 4` (the 3
+cloud accounts were not run), V08 `0`. The walk then simulates S6r (the
+re-embed re-run, which needs Workers AI) by writing 1024-d vectors the way
+`reembed_books.py`'s UPDATE does: V08 `8`. No check is skipped.
 
 ## Deviations
 
@@ -148,7 +150,8 @@ accounts were not run), V08 `8 / 0`.
 
 | Suite | Result |
 |---|---|
-| `scripts/live-apply/tests` (pytest, scratch PG 18.3, replica) | **21 passed** (backfill 6, vectors 13, verify walk 2), 34.6 s |
+| `scripts/live-apply/tests` (pytest, scratch PG 18.3, replica), after the review follow-ups | **28 passed** (backfill 7, vectors 19, verify walk 2), 30.6 s |
+| Same suite at the original head | 21 passed (backfill 6, vectors 13, verify walk 2), 34.6 s |
 | Mutation check (WHERE-NULL guards removed from both UPDATEs) | 4 tests fail as they should (second-apply no-op ×2, overwrite guard, partial fill); restored → 21/21 |
 | `test_pathb.py` + `test_benchmarks.py` | **36 passed** (28 + 8; untouched files, regression only) |
 | `test_reembed_books.py` | **not run**: collection error off-VM (`dynamic_credentials` is VM-only); file untouched |
@@ -163,7 +166,22 @@ no pgvector).
 To re-run: start a scratch cluster on `127.0.0.1:55432` (or set
 `L1_GATE_ADMIN`; the suite refuses non-loopback hosts). Set `L1_DATA_DIR`
 to a copy of the data dir with the harvest regenerated, put `psql` on
-`PATH`, and run `python -m pytest scripts/live-apply/tests`.
+`PATH` (the walk test skips without it), and run `python -m pytest scripts/live-apply/tests`.
+
+## Review follow-ups (PR #88 Round 1 "(b)" items, Round 2 nits)
+
+| Item | Done |
+|---|---|
+| Exit codes vs docstrings | `_common.BadInput(SystemExit)` exits 2 and prints `ERROR: …` to stderr; `write_ref_vectors.Refused` is now a subclass of it (prefix `REFUSED`). Raised from the missing-harvest check, both snapshot-resolution failures and `embed_works_contract`'s missing-constant case. Both `main()`s catch it and return 2, so 1 means only a rolled-back count mismatch. Tests: missing harvest (run + CLI), unknown `--snapshot-id` (CLI, nothing written), contract parse failure, CLI refusal |
+| S4 rollback hardcoded `ol-2026-11-13` | Now `snapshot_id = '<snapshot_id>'`, taken from the dry run's `snapshot_id:` line |
+| S5 rollback without snapshot filter | Adds `source = 'openlibrary' and snapshot_id = '<snapshot_id>'` |
+| V08 non-literal `expect_done` | **Changed shape, same intent.** The literal fix (V08 `8 / 0` at S6 plus V08b `8 / 8`) would leave V08 reading `8 / 8` after the re-embed, which no longer equals its `expect_done`, so the walk would need its skip again and S8's "V01–V14 read `expect_done`" gate would fail. Any one row holding both counts passes through three values. V08 now counts embedded rows only (`count(embedding)`; V21 already has the row count): `0`, flips at the new step **S6r** (the re-embed re-run after S6), `8`. Still 25 rows; every value is a literal; the walk no longer skips V08 and proves the S6r flip by simulating the re-embed's UPDATE |
+| `embedded_at` type | `load_vectors` refuses, before connecting, any `embedded_at` that is not a `datetime` or an ISO-8601 string (`Z` suffix accepted on every Python 3). Tests: three bad values (free text, month 13, an int column) and the accepted forms |
+| `test_verify_live.py` without `psql` | `PSQL` is `None` when neither `PATH` nor the Homebrew path has it; the walk test is marked `skipif` ("psql not available") |
+| Runbook frame vs VM-only re-embed | "Before you start" now says the re-embed steps (S2, S6r) run on the VM; S2's command block is marked **[terminal, on the VM]** |
+| Round 2 nit: `verify_live.sql` header "Replica note" | Updated to the stripped spelling `vector_r384 (384)` |
+| Round 2 nits on the PR body | "#81's review is still open" → #81 is approved and awaiting merge; the merged #81 head is named as `53b2dbf` (#81 has since moved to `c4361fa`, docs-only) |
+| `reembed_books.py` token totals | Not fixed here; see "Needs from other WPs" item 4 |
 
 ## Visual
 
@@ -187,6 +205,19 @@ paragraph is the disclosure (the PR 7 precedent).
    way to run it off the VM, for example a `CLOUDFLARE_API_TOKEN` env path
    beside the surrogate. Also run the F7 probe only under `--apply`, so the
    dry run is network-free.
+4. **`reembed_books.py` token totals (parked here by H1's log, item 3):**
+   `main` sums `meta.get("input_tokens")`, but Workers AI reports tokens as
+   `cost_metric_value_1` with `cost_metric_name_1 = "input_tokens"` (the
+   parsing `embed_works.py` already does), so `ai_runs.input_tokens` for a
+   re-embed would record 0; neurons are unaffected. **Not fixed in L1:**
+   `scripts/pathb-online/` is outside L1's §16.3 "Owns" (`scripts/live-apply/**`),
+   and §16.5 says a change elsewhere is written up, not made. It would not
+   conflict textually with #82 (H1 edits lines ~23–80; the sum is at ~150),
+   so the owner of `scripts/pathb-online/` (or H1 as a follow-up) can take
+   it after #82 merges: read the shared client's parsed usage, or
+   `meta.get("cost_metric_value_1")` when `cost_metric_name_1 ==
+   "input_tokens"`, with a `test_reembed_books.py` case. It matters only for
+   the ledger row of the S2/S6r runs; with 0 then 8 books it is tiny.
 
 ## Owner questions
 

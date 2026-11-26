@@ -82,8 +82,8 @@ COUNT_FIELDS = ("total", "already_set", "would_update", "no_key", "conflicts")
 def harvest_targets(data_dir: Path) -> dict[str, str]:
     """{OL author key: pinyin_key} exactly as the loader derives it."""
     if not (data_dir / HARVEST).exists():
-        raise SystemExit(
-            f"ERROR: {data_dir / HARVEST} not found. Run "
+        raise _common.BadInput(
+            f"{data_dir / HARVEST} not found. Run "
             "scripts/catalogue/harvest_wikidata_aliases.py first (the "
             "loader would silently leave pinyin_key NULL without it).")
     load_slice = _common.import_load_slice()
@@ -159,6 +159,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"mode: {'APPLY' if args.apply else 'DRY RUN (no writes)'}")
     try:
         res = run(url, Path(args.data_dir), args.apply, args.snapshot_id)
+    except _common.BadInput as err:
+        print("RESULT: FAIL (bad input)")
+        return err.code
     except _Mismatch as err:
         print(f"ERROR: {err}", file=sys.stderr)
         print("RESULT: FAIL")

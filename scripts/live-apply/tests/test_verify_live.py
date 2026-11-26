@@ -31,7 +31,10 @@ import write_ref_vectors as wrv
 from test_write_ref_vectors import make_parquet
 
 VERIFY = Path(__file__).resolve().parents[1] / "verify_live.sql"
-PSQL = shutil.which("psql") or "/opt/homebrew/opt/postgresql@18/bin/psql"
+_BREW_PSQL = "/opt/homebrew/opt/postgresql@18/bin/psql"
+PSQL = shutil.which("psql") or (
+    _BREW_PSQL if os.access(_BREW_PSQL, os.X_OK) else None)
+needs_psql = pytest.mark.skipif(PSQL is None, reason="psql not available")
 
 # Replica spelling of V06 (no pgvector on the scratch cluster).
 REPLICA = {
@@ -82,6 +85,7 @@ def test_verify_is_read_only_text():
         assert word not in code, word
 
 
+@needs_psql
 def test_runbook_walk(db, data_dir, tmp_path):
     rows = verify(db)
     assert len(rows) == 25
@@ -91,16 +95,15 @@ def test_runbook_walk(db, data_dir, tmp_path):
     assert_state(verify(db), {"S1"})
 
     apply(db, "20261111130700")
-    assert_state(verify(db), {"S1", "S2"}, skip={"V08"})
-    assert verify(db)["V08"]["actual"] == "0 / 0"
+    assert_state(verify(db), {"S1", "S2"})
 
     apply(db, "20261111130800")
     done = {"S1", "S2", "S3"}
-    assert_state(verify(db), done, skip={"V08"})
+    assert_state(verify(db), done)
 
     backfill_pinyin.run(db, data_dir, apply=True)
     done.add("S4")
-    assert_state(verify(db), done, skip={"V08"})
+    assert_state(verify(db), done)
 
     with psycopg.connect(db) as conn:
         keys = [r[0] for r in conn.execute(
@@ -108,7 +111,7 @@ def test_runbook_walk(db, data_dir, tmp_path):
     wrv.run(db, make_parquet(tmp_path / "v.parquet", keys), apply=True)
     done.add("S5")
     rows = verify(db)
-    assert_state(rows, done, skip={"V08"})
+    assert_state(rows, done)
 
     # S6, partial: the synthetic generator only (no cloud accounts,
     # no link_seed — see module docstring).
@@ -121,10 +124,19 @@ def test_runbook_walk(db, data_dir, tmp_path):
     assert rows["V21"]["actual"] == rows["V21"]["done"] == "8 / 8"
     assert rows["V22"]["actual"] == "1" and rows["V23"]["actual"] == "1"
     assert rows["V20"]["actual"] == "4 / 4"  # + 3 cloud accounts = 7 / 4
-    assert rows["V08"]["actual"] == "8 / 0"
+    assert rows["V08"]["actual"] == rows["V08"]["now"] == "0"  # until S6r
     assert rows["V24"]["actual"] == "none"   # link_seed not run here
     for check_id in ("V01", "V02", "V03", "V04", "V05", "V06", "V07",
                      "V09", "V10", "V11", "V12", "V13", "V14", "V15",
                      "V16", "V17", "V18", "V19"):
         assert rows[check_id]["actual"] == expected(rows[check_id], "done",
                                                     check_id), check_id
+
+    # S6r, simulated: reembed_books.py needs Workers AI (VM only), so the
+    # walk writes 1024-d vectors the way its UPDATE does.
+    vec = "[" + ",".join(["0.03125"] * 1024) + "]"
+    with psycopg.connect(db) as conn:
+        conn.execute("UPDATE public.books SET embedding = %s::extensions.vector "
+                     "WHERE embedding IS NULL", (vec,))
+    rows = verify(db)
+    assert rows["V08"]["actual"] == rows["V08"]["done"] == "8"
