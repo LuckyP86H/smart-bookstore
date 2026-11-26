@@ -25,8 +25,10 @@ the job is a dry run: it counts the rows it would embed and exits.
 Access: Cloudflare Workers AI REST through the registered
 custom.cloudflare connection's surrogate helper, via the shared client
 in scripts/catalogue/embed_works.py (WP-H1); the account id comes from
-CLOUDFLARE_ACCOUNT_ID. Cost is measured from each
-response's result.meta and totalled into the run's ai_runs row.
+CLOUDFLARE_ACCOUNT_ID. Cost is measured from each response's
+result.meta (as normalised by embed_works: input tokens from
+cost_metric_value_1, plus neurons) and totalled into the run's
+ai_runs row.
 
 Usage:
     DATABASE_URL=... CLOUDFLARE_ACCOUNT_ID=... \
@@ -69,10 +71,12 @@ def text_hash(text: str) -> str:
 
 def embed_batch(account_id: str, texts: list[str]) -> tuple[list[list[float]], dict]:
     """Embed one batch through the shared client; returns (vectors, the
-    response's result.meta) exactly as this function always has."""
+    shared client's measured usage: ``input_tokens``, ``neurons``,
+    ``meta``). Workers AI reports tokens as cost_metric_value_1, not as
+    meta["input_tokens"], so reading raw meta recorded 0 tokens."""
     vectors, usage = embed_works.embed_batch(
         texts, account_id=account_id, model=EMBEDDING_MODEL)
-    return vectors, usage["meta"]
+    return vectors, usage
 
 
 def main() -> int:
@@ -142,12 +146,17 @@ def main() -> int:
 
         total_tokens = 0
         total_neurons = 0.0
+        tokens_measured = True
         done = 0
         for start in range(0, len(todo), args.batch_size):
             batch = todo[start:start + args.batch_size]
-            vectors, meta = embed_batch(account_id, [t for _, t in batch])
-            total_tokens += int(meta.get("input_tokens") or 0)
-            total_neurons += float(meta.get("neurons") or 0)
+            vectors, usage = embed_batch(account_id, [t for _, t in batch])
+            # Same totalling as embed_works: a batch whose response
+            # carried no token count marks the total unmeasured
+            # (recorded NULL below) instead of silently adding 0.
+            total_tokens, total_neurons, tokens_measured = \
+                embed_works.accumulate_usage(
+                    usage, total_tokens, total_neurons, tokens_measured)
             for (row, text), vector in zip(batch, vectors):
                 if len(vector) != EXPECTED_DIM:
                     raise RuntimeError(
@@ -176,10 +185,13 @@ def main() -> int:
             WHERE id = %s
             """,
             (json.dumps({"embedded": done}),
-             total_tokens, total_neurons, run_id),
+             total_tokens if tokens_measured else None,
+             total_neurons, run_id),
         )
         conn.commit()
-        print(f"done: {done} rows, {total_tokens} input tokens, "
+        tokens_label = (f"{total_tokens} input tokens" if tokens_measured
+                        else "input tokens unmeasured")
+        print(f"done: {done} rows, {tokens_label}, "
               f"{total_neurons:.3f} neurons (measured), ai_run {run_id}, "
               f"at {datetime.now(timezone.utc).isoformat()}")
     return 0
