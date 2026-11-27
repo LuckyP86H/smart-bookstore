@@ -133,6 +133,10 @@ def _authorise(req) -> str:
         raise RuntimeError(
             "no Cloudflare credentials: the custom.cloudflare surrogate "
             f"helper is not installed here and ${TOKEN_ENV} is not set")
+    if any(ch.isspace() for ch in token) or not token.isprintable():
+        raise RuntimeError(
+            f"${TOKEN_ENV} is malformed (whitespace/control characters); "
+            "refusing to send it")
     host = urlsplit(req.full_url).hostname
     if host != API_HOST:
         raise RuntimeError(

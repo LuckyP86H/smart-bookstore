@@ -130,13 +130,17 @@ def embed_works_contract(path: Path = EMBED_WORKS) -> dict:
     because the module imported its VM-only credential helper at load.
     It no longer does, nor does it load an HTTP client at import.
     """
-    module = _import_embed_works(path)
+    try:
+        module = _import_embed_works(path)
+    except Exception as err:  # noqa: BLE001 - a bad contract file is bad input
+        raise BadInput(
+            f"could not import {path} ({type(err).__name__})") from err
     out: dict = {name: getattr(module, name)
                  for name in ("EMBEDDING_MODEL", "EXPECTED_DIM", "RECIPE_ID")
                  if hasattr(module, name)}
-    schema = getattr(module, "EMBED_SCHEMA", None)
-    if schema is not None:
-        out["EMBED_SCHEMA_COLUMNS"] = list(schema.names)
+    names = getattr(getattr(module, "EMBED_SCHEMA", None), "names", None)
+    if names is not None:
+        out["EMBED_SCHEMA_COLUMNS"] = list(names)
     missing = {"EMBEDDING_MODEL", "EXPECTED_DIM", "RECIPE_ID",
                "EMBED_SCHEMA_COLUMNS"} - set(out)
     if missing:

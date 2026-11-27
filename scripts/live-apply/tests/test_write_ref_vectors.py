@@ -232,6 +232,26 @@ def test_contract_parse_failure_exits_2(tmp_path):
     assert "EXPECTED_DIM" in exc.value.message
 
 
+def test_contract_import_failure_exits_2(tmp_path):
+    fake = tmp_path / "embed_works.py"
+    fake.write_text('raise RuntimeError("boom")\n')
+    with pytest.raises(_common.BadInput) as exc:
+        _common.embed_works_contract(fake)
+    assert exc.value.code == 2
+    assert "could not import" in exc.value.message
+
+
+def test_contract_non_schema_exits_2(tmp_path):
+    fake = tmp_path / "embed_works.py"
+    fake.write_text(
+        'EMBEDDING_MODEL = "@cf/baai/bge-m3"\nEXPECTED_DIM = 1024\n'
+        'RECIPE_ID = "r1"\nEMBED_SCHEMA = "x"\n')
+    with pytest.raises(_common.BadInput) as exc:
+        _common.embed_works_contract(fake)
+    assert exc.value.code == 2
+    assert "EMBED_SCHEMA_COLUMNS" in exc.value.message
+
+
 def test_cli_refusal_exits_2(tmp_path, monkeypatch, capsys):
     p = make_parquet(tmp_path / "v.parquet", ["/works/OL1W"], dim=384)
     monkeypatch.setenv("DATABASE_URL", "postgresql://invalid.invalid/none")

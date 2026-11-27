@@ -335,6 +335,18 @@ class OffVmTokenPathTests(unittest.TestCase):
                 embed_works._authorise(req)
         self.assertIsNone(req.get_header("Authorization"))
 
+    def test_malformed_token_refused_without_echoing_it(self):
+        for bad in ("abc\ndef", "a b"):
+            req = self.request()
+            with mock.patch.object(embed_works, "_load_surrogate",
+                                   return_value=None), \
+                    mock.patch.dict(os.environ,
+                                    {"CLOUDFLARE_API_TOKEN": bad}):
+                with self.assertRaisesRegex(RuntimeError, "malformed") as cm:
+                    embed_works._authorise(req)
+            self.assertNotIn(bad, str(cm.exception))
+            self.assertIsNone(req.get_header("Authorization"))
+
     def test_no_credential_raises_before_any_request(self):
         env = {k: v for k, v in os.environ.items()
                if k != "CLOUDFLARE_API_TOKEN"}
