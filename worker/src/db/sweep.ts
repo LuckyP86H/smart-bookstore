@@ -22,6 +22,10 @@
 //      no evidence — as settled. Without those markers a rejected
 //      never-linked listing (1a) and every all-rejected ISBN-less
 //      listing (1b) re-enqueued on every tick forever (Lily round 1).
+//      1a reads only ref/local assertions (right_kind <> 'listing',
+//      WP-H5, §16.6 item 39): deriveListingInTx ignores listing↔listing
+//      rows in every branch (same, not_same unlink, suppression), so a
+//      rederive for one is a no-op; those pairs are step 1c's input.
 //   1c. RESIDUE REGROUP (WP-H3, §16.6 item 7) — when a listing↔listing
 //      assertion, or listing↔listing evidence (the veto input), is
 //      newer than both the newest residue receipt and the start of the
@@ -135,10 +139,15 @@ export async function runSweep(deps: SweepDeps): Promise<SweepResult> {
   const pathb = { run: deps.run, begin: deps.begin, enabled: deps.pathbEnabled };
 
   // 1a. Reconcile: asserted listings with no open rederive task.
+  // Listing↔listing assertions are excluded from the row source AND
+  // from both newest-assertion subqueries: deriveListingInTx reads
+  // them but no branch acts on them, so they neither need a rederive
+  // nor should make a settled ref/local assertion look unsettled.
+  // Step 1c regroups them.
   const asserted = await deps.run(
     `SELECT DISTINCT a.left_id AS listing_id
      FROM public.assertions a
-     WHERE a.left_kind = 'listing'
+     WHERE a.left_kind = 'listing' AND a.right_kind <> 'listing'
        AND NOT EXISTS (
          SELECT 1 FROM public.tasks t
          WHERE t.kind = 'rederive' AND t.listing_id = a.left_id
@@ -150,7 +159,8 @@ export async function runSweep(deps: SweepDeps): Promise<SweepResult> {
            WHERE ev.listing_id = a.left_id
          )
          OR (SELECT max(a2.created_at) FROM public.assertions a2
-             WHERE a2.left_kind = 'listing' AND a2.left_id = a.left_id)
+             WHERE a2.left_kind = 'listing' AND a2.left_id = a.left_id
+               AND a2.right_kind <> 'listing')
             > (SELECT max(ev2.created_at) FROM public.identity_events ev2
                WHERE ev2.listing_id = a.left_id)
        )
@@ -161,6 +171,7 @@ export async function runSweep(deps: SweepDeps): Promise<SweepResult> {
            AND td.updated_at >= (
              SELECT max(a3.created_at) FROM public.assertions a3
              WHERE a3.left_kind = 'listing' AND a3.left_id = a.left_id
+               AND a3.right_kind <> 'listing'
            )
        )
      LIMIT 50`,
