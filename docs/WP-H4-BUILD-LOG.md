@@ -77,3 +77,8 @@ that was true at 9A's merge and is left as history.
 - §16.6: delete items 32, 33, 34, 35 and 36 once this PR merges.
 - §16.3: H4's state becomes the PR number once opened; on merge, "merged".
 - Wave-1 suite baselines move: `scripts/enzh` 21 → 24; 9A residue gate 18/18 → 30/30.
+
+## Review addendum (before the PR)
+
+**Gate check 24 queues D's rederive directly, so it is independent of H5.** Run on this branch merged with WP-H5 (#96), the 9A gate first gave 28/30: checks 24 and 25 failed. Check 24 deleted D's link out of band and relied on sweep step 1a to re-queue D because of the later listing↔listing assertion. That is exactly the no-op re-derive H5 removes (§16.6 item 39). The fixture now inserts D's `rederive` task itself; 1a's `NOT EXISTS` open-task guard prevents a duplicate under the old behaviour. The check still tests what it claims: `deriveListingInTx` keeps the ref-work `same` over a later listing-kind `same`. Result: `WP-9A gate: 30/30 PASS`, both on this branch alone and merged with H5.
+

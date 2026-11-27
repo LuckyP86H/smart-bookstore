@@ -335,12 +335,17 @@ def routing_and_sweep() -> None:
               f"local_work {host} via listing {ids['B']}" in reason, reason)
 
         # A ref-work same, then a later listing-kind same; rederive keeps the ref link.
+        # D's link is removed out of band and its rederive is queued directly:
+        # since WP-H5 (§16.6 item 39) sweep step 1a ignores listing↔listing
+        # assertions, so the later listing-kind same no longer re-queues D by
+        # itself. The check is about deriveListingInTx's choice, not 1a.
         r3 = derive(DB_C, {"op": "assert", "listingId": ids["D"], "kind": "ref_work",
                            "candidateId": rw, "relation": "same"})
         c.execute(
             "insert into public.assertions (left_kind, left_id, right_kind, right_id, relation, level, asserted_by) "
             "values ('listing', %s, 'listing', %s, 'same', 'work', 'sql')", (ids["D"], ids["E"]))
         c.execute("delete from public.listing_links where listing_id = %s", (ids["D"],))
+        c.execute("insert into public.tasks (kind, listing_id) values ('rederive', %s)", (ids["D"],))
         s1 = derive(DB_C, {"op": "sweep"})
         d_link = c.execute(
             "select work_ref_id, local_work_id from public.listing_links where listing_id = %s", (ids["D"],)
