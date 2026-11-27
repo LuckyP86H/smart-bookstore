@@ -7,6 +7,7 @@ import type {
   TransactionRunner,
 } from "./client";
 import { linkListingPathA, lookupLocalPrefill } from "./identity";
+import { identityEventRecord } from "./receipts";
 
 // ---------------------------------------------------------------------------
 // A recording stub runner in the ai/*.test.ts style: canned rows per
@@ -100,7 +101,7 @@ describe("linkListingPathA", () => {
     }
     expect(callsTo(stub.calls, "INSERT INTO listing_links")).toHaveLength(1);
     expect(callsTo(stub.calls, "INSERT INTO listing_facets")).toHaveLength(1);
-    const events = callsTo(stub.calls, "INSERT INTO identity_events");
+    const events = callsTo(stub.calls, "INSERT INTO public.identity_events");
     expect(events).toHaveLength(1);
     expect(events[0].values).toContain("link");
     const evidence = callsTo(stub.calls, "INSERT INTO evidence");
@@ -136,9 +137,16 @@ describe("linkListingPathA", () => {
     const outcome = await linkListingPathA(stub, LYING);
     expect(outcome.status).toBe("demoted");
     expect(callsTo(stub.calls, "DELETE FROM listing_links")).toHaveLength(1);
-    const events = callsTo(stub.calls, "INSERT INTO identity_events");
+    const events = callsTo(stub.calls, "INSERT INTO public.identity_events");
     expect(events).toHaveLength(1);
-    expect(events[0].text).toContain("'unlink'");
+    expect(identityEventRecord(events[0].text, events[0].values)).toMatchObject({
+      event_type: "unlink",
+      actor: "path-a",
+    });
+    // Same columns as the pre-H3 inline INSERT.
+    expect(Object.keys(identityEventRecord(events[0].text, events[0].values))).toEqual([
+      "listing_id", "event_type", "actor", "from_state", "to_state", "evidence_ids", "manifest",
+    ]);
   });
 
   it("reports already_linked and writes nothing on an unchanged re-add", async () => {

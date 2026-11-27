@@ -22,10 +22,21 @@
 //      no evidence — as settled. Without those markers a rejected
 //      never-linked listing (1a) and every all-rejected ISBN-less
 //      listing (1b) re-enqueued on every tick forever (Lily round 1).
+//   1c. RESIDUE REGROUP (WP-H3, §16.6 item 7) — when a listing↔listing
+//      assertion, or listing↔listing evidence (the veto input), is
+//      newer than both the newest residue receipt and the start of the
+//      last completed 'residue_regroup' task, and none is open, one
+//      'residue_regroup' task is enqueued (listing_id NULL: it is about
+//      the whole residue). assertIdentity already re-derives the
+//      residue in the asserting transaction; this step catches
+//      assertions written any other way (SQL, a rolled-back derive).
+//      The completed task is the settle marker, as in 1a: a derivation
+//      that changes nothing writes no receipt.
 //   2. CLAIM + RUN — claim tasks through db/tasks.ts (SKIP LOCKED,
 //      priority order, F5-guarded finish/fail) and execute them:
 //      'pathb_resolve' scores the listing (evidence only, propose-
-//      only), 'rederive' re-derives its link from assertions.
+//      only), 'rederive' re-derives its link from assertions,
+//      'residue_regroup' runs residue.ts deriveResidueGroups.
 // A deliberately orphaned task (claimed, lock expired, never
 // finished) is reclaimed by the claim loop's locked_until check and
 // re-derived here — that is the exit-gate behaviour, not an accident.
@@ -36,6 +47,7 @@ import {
   resolveListingPathB,
   type ListingForPathB,
 } from "./pathb";
+import { deriveResidueGroups, RESIDUE_ENGINE } from "./residue";
 import { claimTasks, enqueueTask, failTask, finishTask } from "./tasks";
 
 export interface SweepDeps {
@@ -49,6 +61,7 @@ export interface SweepDeps {
 export interface SweepResult {
   enqueuedResolve: number;
   enqueuedRederive: number;
+  enqueuedRegroup: number;
   claimed: number;
   done: number;
   retried: number;
@@ -113,6 +126,7 @@ export async function runSweep(deps: SweepDeps): Promise<SweepResult> {
   const result: SweepResult = {
     enqueuedResolve: 0,
     enqueuedRederive: 0,
+    enqueuedRegroup: 0,
     claimed: 0,
     done: 0,
     retried: 0,
@@ -192,19 +206,52 @@ export async function runSweep(deps: SweepDeps): Promise<SweepResult> {
     }
   }
 
+  // 1c. Residue regroup: one task for the whole residue when its
+  // input (listing↔listing assertions or evidence) is newer than the
+  // newest residue receipt and the newest completed regroup's claim.
+  const regroup = await deps.run(
+    `SELECT 1 AS due
+     WHERE NOT EXISTS (
+         SELECT 1 FROM public.tasks t
+         WHERE t.kind = 'residue_regroup' AND t.status IN ('pending', 'claimed')
+       )
+       AND (
+         SELECT max(x.created_at) FROM (
+           SELECT a.created_at FROM public.assertions a
+           WHERE a.left_kind = 'listing' AND a.right_kind = 'listing'
+           UNION ALL
+           SELECT e.created_at FROM public.evidence e
+           WHERE e.candidate_listing_id IS NOT NULL
+         ) x
+       ) > greatest(
+         coalesce((SELECT max(ev.created_at) FROM public.identity_events ev
+                   WHERE ev.actor = $1), '-infinity'::timestamptz),
+         coalesce((SELECT max(td.claimed_at) FROM public.tasks td
+                   WHERE td.kind = 'residue_regroup' AND td.status = 'done'),
+                  '-infinity'::timestamptz)
+       )`,
+    [RESIDUE_ENGINE],
+  );
+  if (regroup.length > 0) {
+    await enqueueTask(deps.run, { kind: "residue_regroup", priority: 5 });
+    result.enqueuedRegroup += 1;
+  }
+
   // 2. Claim + run.
   const tasks = await claimTasks(deps.run, {
     workerId: deps.workerId,
-    kinds: ["pathb_resolve", "rederive"],
+    kinds: ["pathb_resolve", "rederive", "residue_regroup"],
     limit: deps.batchSize ?? 10,
   });
   result.claimed = tasks.length;
   for (const task of tasks) {
     try {
-      if (task.listingId === null) {
+      if (task.kind === "residue_regroup") {
+        // Whole-residue work: no listing_id by design.
+        await deriveResidueGroups({ run: deps.run, begin: deps.begin });
+      } else if (task.listingId === null) {
         throw new Error(`task ${task.id} has no listing_id`);
-      }
-      if (task.kind === "pathb_resolve") {
+      } else if (task.kind === "pathb_resolve") {
         const listing = await loadListing(deps.run, task.listingId);
         if (listing === null) throw new Error(`listing ${task.listingId} gone`);
         await resolveListingPathB(pathb, listing);

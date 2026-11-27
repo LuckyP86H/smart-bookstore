@@ -36,7 +36,7 @@ function parseDerivation(creation: Creation): Derivation {
 }
 
 /** The §8 header sentence, built from the recorded derivation. */
-export function derivationHeader(creation: Creation): string {
+function derivationHeader(creation: Creation): string {
   const derivation = parseDerivation(creation);
   const members = derivation.members ?? [];
   const editionIds = new Set(

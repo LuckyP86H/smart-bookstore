@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ main, develop, feat/worker-native-route-b ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main, develop, feat/worker-native-route-b ]
 
 # Cancel previous runs if a new push occurs
 concurrency:
@@ -19,6 +19,11 @@ jobs:
   backend-test:
     name: Backend (Go)
     runs-on: ubuntu-latest
+    # The Go backend is not deployed on the Route B branch: it is kept as
+    # Act 2's differential oracle and does not implement the RPCs added
+    # since PR 5 (AssertIdentity and later). It runs on main/develop only
+    # (plan §16.6). docker-build needs it, so it is skipped there too.
+    if: github.base_ref != 'feat/worker-native-route-b' && github.ref_name != 'feat/worker-native-route-b'
 
     steps:
       - name: Checkout code
@@ -104,6 +109,32 @@ jobs:
       - name: Build (includes type check)
         working-directory: ./frontend
         run: npm run build
+
+  worker-test:
+    name: Worker (TypeScript)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        # Root package only: the Worker tests and typecheck need neither the
+        # frontend's packages nor protoc (worker/src/gen is committed).
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Typecheck the Worker
+        run: npx tsc -p worker --noEmit
 
   ai-service-test:
     name: AI Service (Python)
@@ -205,7 +236,7 @@ jobs:
   ci-success:
     name: CI Success
     runs-on: ubuntu-latest
-    needs: [backend-test, frontend-test, ai-service-test, docker-build, security-scan]
+    needs: [backend-test, frontend-test, worker-test, ai-service-test, docker-build, security-scan]
     if: always()
 
     steps:

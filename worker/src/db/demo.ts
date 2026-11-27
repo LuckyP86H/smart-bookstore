@@ -31,6 +31,7 @@ import {
   type WorkSnapshot,
 } from "../gen/bookstore_pb";
 import type { QueryRunner, TransactionRunner } from "./client";
+import { appendIdentityEvent } from "./receipts";
 import { getWork, MEMBER_STATUS_SQL } from "./works";
 
 export interface DemoDeps {
@@ -257,30 +258,26 @@ export async function splitWorkForDemo(
          WHERE listing_id = $2`,
         [newLocalWorkId, listingId],
       );
-      await tx(
-        `INSERT INTO public.identity_events
-           (listing_id, local_work_id, event_type, actor, from_state, to_state, manifest)
-         VALUES ($1, $2, 'group_split', $3, $4::jsonb, $5::jsonb, $6::jsonb)`,
-        [
-          listingId,
-          newLocalWorkId,
-          DEMO_ACTOR,
-          linkStateJson(prior),
-          {
-            edition_ref_id: null,
-            work_ref_id: null,
-            local_work_id: newLocalWorkId.toString(),
-            status: prior.status,
-          },
-          {
-            demo: true,
-            origin_work_id: target.projectionId.toString(),
-            origin_work_ref_id: target.workRefId?.toString() ?? null,
-            origin_local_work_id: target.localWorkId?.toString() ?? null,
-            split_work_id: newProjectionId.toString(),
-          },
-        ],
-      );
+      await appendIdentityEvent(tx, {
+        listingId,
+        localWorkId: newLocalWorkId,
+        eventType: "group_split",
+        actor: DEMO_ACTOR,
+        fromState: linkStateJson(prior),
+        toState: {
+          edition_ref_id: null,
+          work_ref_id: null,
+          local_work_id: newLocalWorkId.toString(),
+          status: prior.status,
+        },
+        manifest: {
+          demo: true,
+          origin_work_id: target.projectionId.toString(),
+          origin_work_ref_id: target.workRefId?.toString() ?? null,
+          origin_local_work_id: target.localWorkId?.toString() ?? null,
+          split_work_id: newProjectionId.toString(),
+        },
+      });
     }
   });
 
@@ -417,19 +414,15 @@ export async function rejoinWorkForDemo(
          WHERE listing_id = $4`,
         [restore.editionRefId, restore.workRefId, restore.localWorkId, listingId],
       );
-      await tx(
-        `INSERT INTO public.identity_events
-           (listing_id, local_work_id, event_type, actor, from_state, to_state, manifest)
-         VALUES ($1, $2, 'group_merge', $3, $4::jsonb, $5::jsonb, $6::jsonb)`,
-        [
-          listingId,
-          restore.localWorkId,
-          DEMO_ACTOR,
-          linkStateJson(current),
-          linkStateJson(restore),
-          { demo: true, rejoined_work_id: workId.toString() },
-        ],
-      );
+      await appendIdentityEvent(tx, {
+        listingId,
+        localWorkId: restore.localWorkId,
+        eventType: "group_merge",
+        actor: DEMO_ACTOR,
+        fromState: linkStateJson(current),
+        toState: linkStateJson(restore),
+        manifest: { demo: true, rejoined_work_id: workId.toString() },
+      });
       // If the demo local work the listing came from is now empty,
       // remove it (projection first, then the local work row).
       if (current.localWorkId !== null) {

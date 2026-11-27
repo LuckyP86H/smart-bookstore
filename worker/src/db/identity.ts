@@ -38,6 +38,7 @@ import {
 import { canonicalISBN13 } from "../identity/isbn13";
 import type { OlEditionInfo } from "../external/open-library";
 import type { Db, QueryRunner, TransactionRunner } from "./client";
+import { appendIdentityEvent } from "./receipts";
 
 export interface PathADeps {
   run: QueryRunner;
@@ -292,23 +293,18 @@ async function writeLink(
           [normalizeForAgreement(listing.author)].filter((a) => a !== ""),
         ],
       );
-      await tx(
-        `INSERT INTO identity_events
-         (listing_id, event_type, actor, from_state, to_state,
-          evidence_ids, manifest)
-       VALUES ($1, $2, 'path-a', $3::jsonb, $4::jsonb, $5, $6::jsonb)`,
-        [
-          listing.id,
-          existing === null ? "link" : "relink",
-          linkStateJson(existing),
-          {
-            edition_ref_id: candidate.editionId.toString(),
-            work_ref_id: candidate.workRefId.toString(),
-          },
-          [evidenceId],
-          { path: "a", isbn13, source, bands },
-        ],
-      );
+      await appendIdentityEvent(tx, {
+        listingId: listing.id,
+        eventType: existing === null ? "link" : "relink",
+        actor: "path-a",
+        fromState: linkStateJson(existing),
+        toState: {
+          edition_ref_id: candidate.editionId.toString(),
+          work_ref_id: candidate.workRefId.toString(),
+        },
+        evidenceIds: [evidenceId],
+        manifest: { path: "a", isbn13, source, bands },
+      });
       await finishRun(txDb, runId, {
         output: {
           edition_ref_id: candidate.editionId.toString(),
@@ -405,24 +401,20 @@ async function writeDemotion(
       "rejected",
     );
     await tx(`DELETE FROM listing_links WHERE listing_id = $1`, [listing.id]);
-    await tx(
-      `INSERT INTO identity_events
-         (listing_id, event_type, actor, from_state, to_state,
-          evidence_ids, manifest)
-       VALUES ($1, 'unlink', 'path-a', $2::jsonb, $3::jsonb, $4, $5::jsonb)`,
-      [
-        listing.id,
-        linkStateJson(existing),
-        { link: null },
-        [evidenceId],
-        {
-          path: "a",
-          isbn13,
-          reason: "guard_disagreement",
-          bands: named.bands,
-        },
-      ],
-    );
+    await appendIdentityEvent(tx, {
+      listingId: listing.id,
+      eventType: "unlink",
+      actor: "path-a",
+      fromState: linkStateJson(existing),
+      toState: { link: null },
+      evidenceIds: [evidenceId],
+      manifest: {
+        path: "a",
+        isbn13,
+        reason: "guard_disagreement",
+        bands: named.bands,
+      },
+    });
   });
 }
 

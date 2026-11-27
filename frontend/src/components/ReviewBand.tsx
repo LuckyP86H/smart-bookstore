@@ -45,22 +45,36 @@ function ReviewBand({ client }: ReviewBandProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await client.listReviewBand({ limit: 50 });
-      setEnabled(response.enabled);
-      setProposals(response.proposals);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load the review band');
-    } finally {
-      setLoading(false);
-    }
-  }, [client]);
+  // One fetch used by the mount effect and by reloads after an action.
+  // The initial state is already "loading", so the effect sets state
+  // only after the await (react-hooks/set-state-in-effect); a reload
+  // sets "loading" in its event handler.
+  const load = useCallback(
+    async (isCancelled: () => boolean = () => false) => {
+      try {
+        const response = await client.listReviewBand({ limit: 50 });
+        if (isCancelled()) return;
+        setEnabled(response.enabled);
+        setProposals(response.proposals);
+        setError(null);
+      } catch (err) {
+        if (isCancelled()) return;
+        setError(err instanceof Error ? err.message : 'Failed to load the review band');
+      } finally {
+        if (!isCancelled()) setLoading(false);
+      }
+    },
+    [client],
+  );
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    (async () => {
+      await load(() => cancelled);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   const act = async (proposal: ReviewProposal, relation: 'same' | 'not_same') => {
@@ -80,6 +94,7 @@ function ReviewBand({ client }: ReviewBandProps) {
           ? `Confirmed: listing linked (${out.linkStatus}).`
           : `Recorded as not the same — this proposal is suppressed from now on (${out.suppressedProposals} suppressed).`,
       );
+      setLoading(true);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Assertion failed');

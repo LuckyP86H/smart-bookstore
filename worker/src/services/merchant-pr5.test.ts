@@ -313,3 +313,89 @@ describe("Path B RPCs — enabled", () => {
     expect(json.code).toBe("invalid_argument");
   });
 });
+
+// §16.6 item 7: the RPC accepts candidate_kind 'listing' (a
+// listing↔listing assertion, the input residue grouping reads).
+describe("AssertIdentity — candidate_kind 'listing' (WP-H3)", () => {
+  const assertListing = async (
+    run: QueryRunner,
+    body: Record<string, string>,
+  ): Promise<Response> =>
+    serveConnectRequest(
+      rpc("AssertIdentity", {
+        listingId: "55",
+        candidateKind: "listing",
+        candidateId: "56",
+        relation: "same",
+        level: "work",
+        ...body,
+      }),
+      ENV,
+      run,
+      {
+        checker: createTestDoubleCredentialChecker(),
+        begin: async (fn) => fn(run),
+        pathbEnabled: true,
+      },
+    );
+
+  it("writes a listing↔listing assertion and runs the residue derivation", async () => {
+    const calls: { text: string; values: QueryValue[] }[] = [];
+    const run: QueryRunner = async (text, values) => {
+      calls.push({ text, values });
+      if (text.includes("SELECT id FROM public.books WHERE id")) {
+        return [{ id: values[0] }] as never;
+      }
+      if (text.includes("INSERT INTO public.assertions")) {
+        return [{ id: 300n }] as never;
+      }
+      return [] as never;
+    };
+    const response = await assertListing(run, {});
+    expect(response.status).toBe(200);
+    const json = (await response.json()) as { [key: string]: any };
+    expect(json.assertionId).toBe("300");
+    const insert = calls.find((c) => c.text.includes("INSERT INTO public.assertions"));
+    expect(insert?.values.slice(0, 3)).toEqual([55n, "listing", 56n]);
+    // The residue derivation read its listing↔listing input in the same call.
+    expect(
+      calls.some((c) =>
+        c.text.includes("WHERE left_kind = 'listing' AND right_kind = 'listing'"),
+      ),
+    ).toBe(true);
+  });
+
+  it("refuses a self pair before any lookup or write", async () => {
+    const calls: { text: string; values: QueryValue[] }[] = [];
+    const run: QueryRunner = async (text, values) => {
+      calls.push({ text, values });
+      return [] as never;
+    };
+    const response = await assertListing(run, { candidateId: "55" });
+    expect(response.status).toBe(400);
+    const json = (await response.json()) as { [key: string]: any };
+    expect(json.code).toBe("invalid_argument");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses a candidate listing that does not exist", async () => {
+    const calls: { text: string; values: QueryValue[] }[] = [];
+    const run: QueryRunner = async (text, values) => {
+      calls.push({ text, values });
+      return [] as never;
+    };
+    const response = await assertListing(run, { candidateId: "999" });
+    expect(response.status).toBe(400);
+    expect(
+      calls.some((c) => c.text.includes("INSERT INTO public.assertions")),
+    ).toBe(false);
+  });
+
+  it("still refuses an unknown kind", async () => {
+    const run: QueryRunner = async () => [] as never;
+    const response = await assertListing(run, { candidateKind: "creation" });
+    expect(response.status).toBe(400);
+    const json = (await response.json()) as { [key: string]: any };
+    expect(json.message).toContain("local_work or listing");
+  });
+});
