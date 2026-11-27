@@ -18,6 +18,22 @@ run_gate.sh and executed through db/client.ts / postgres.js):
   * row order does not matter: the same assertions inserted in reverse
     physical order (identical ids) give the identical partition.
 
+Folded in by WP-H4 (WP-H3's routing and sweep check, §16.6 item 36),
+driving the REAL pathb.ts assertIdentity and sweep.ts runSweep through
+the same driver, on a third fresh database:
+  * a residue listing's `local_work` `same` is routed through a member
+    listing and goes through the group check: A⊥C, A same L(B) moves A
+    next to B, then C same L(B) is refused at group level; no
+    local_work-kind assertion is written, so nothing is pinned;
+  * one residue receipt for the change, and the translated assertion
+    names the local work it was asked about;
+  * a later listing-kind `same` does not shadow a ref-work `same` (the
+    sweep's rederive relinks to the reference work), and pathb receipts
+    carry model_version_id;
+  * sweep step 1c enqueues and runs one residue_regroup task for
+    SQL-written listing↔listing input, settles on the next tick, picks
+    up new input, and is quiet again.
+
 SCAFFOLDING HONESTY: all 12 migrations in supabase/migrations/ are
 applied in filename order, verbatim except for these LABELLED
 substitutions (printed at run time with their counts), because this
@@ -33,7 +49,8 @@ cluster has no pgvector and is not Supabase:
 Connection: RESIDUE_GATE_ADMIN env or the default
 host=127.0.0.1 port=55431 user=postgres dbname=postgres (a scratch
 cluster; see README.md). The gate DROPS and recreates the
-sb_wp9a_gate and sb_wp9a_gate_b databases, and refuses a non-local host.
+sb_wp9a_gate, sb_wp9a_gate_b and sb_wp9a_gate_c databases, and refuses
+a non-local host.
 """
 
 from __future__ import annotations
@@ -55,6 +72,7 @@ ADMIN = os.environ.get(
 DRIVER = os.environ.get("RESIDUE_GATE_DRIVER", "")
 DB_A = "sb_wp9a_gate"
 DB_B = "sb_wp9a_gate_b"
+DB_C = "sb_wp9a_gate_c"
 ENGINE = "path-c-residue@1"
 
 RESULTS: list[tuple[bool, str, str]] = []
@@ -116,8 +134,11 @@ def fresh_db(db: str) -> dict[str, int]:
     return totals
 
 
-def derive(db: str) -> dict:
-    out = subprocess.run(["node", DRIVER, url_for(db)], capture_output=True, text=True, check=False)
+def derive(db: str, op: dict | None = None) -> dict:
+    """Run the driver: deriveResidueGroups with no op, or the
+    assertIdentity / runSweep op given (see derive_driver.ts)."""
+    argv = ["node", DRIVER, url_for(db)] + ([json.dumps(op)] if op is not None else [])
+    out = subprocess.run(argv, capture_output=True, text=True, check=False)
     if out.returncode != 0:
         print(out.stderr)
         raise SystemExit("gate: driver failed")
@@ -243,6 +264,120 @@ def counts(conn: psycopg.Connection) -> tuple[int, int, int, str]:
     return ev, runs, lws, links
 
 
+def routing_and_sweep() -> None:
+    """WP-H3's routing (item 7b) and sweep (item 7c) checks, folded in
+    by WP-H4. Listings B, A, C, D, E are inserted in that order, so B
+    has the lowest id and is the member that stands in for L(B)."""
+    fresh_db(DB_C)
+    with psycopg.connect(dsn_for(DB_C), autocommit=True) as c:
+        store = c.execute(
+            "insert into public.stores (username, password) values ('wp9a-routing', 'x') returning id"
+        ).fetchone()[0]
+        ids: dict[str, int] = {}
+        for letter in "BACDE":
+            ids[letter] = c.execute(
+                "insert into public.books (store_id, title, author, genre, price, is_synthetic) "
+                "values (%s, %s, 'Anon', 'fiction', 10, true) returning id",
+                (store, f"Routing {letter}"),
+            ).fetchone()[0]
+        lw: dict[str, int] = {}
+        for letter in "BACE":
+            lw[letter] = c.execute(
+                "insert into public.local_works (title, created_from) values (%s, 'residue') returning id",
+                (f"Routing {letter}",),
+            ).fetchone()[0]
+            c.execute(
+                "insert into public.listing_links (listing_id, local_work_id, status) values (%s, %s, 'automatic')",
+                (ids[letter], lw[letter]),
+            )
+            c.execute(
+                "insert into public.works (work_ref_id, local_work_id, title) values (NULL, %s, %s)",
+                (lw[letter], f"Routing {letter}"),
+            )
+        rw = c.execute(
+            "insert into public.ref_works (source_key, snapshot_id, title) "
+            "values ('wp9a/routing-w', 'gate', 'Ref') returning id"
+        ).fetchone()[0]
+
+        def local_of(letter: str) -> int:
+            return c.execute(
+                "select local_work_id from public.listing_links where listing_id = %s", (ids[letter],)
+            ).fetchone()[0]
+
+        # 7b: A⊥C, A same L(B), C same L(B) -> A and C never together.
+        derive(DB_C, {"op": "assert", "listingId": ids["A"], "kind": "listing",
+                      "candidateId": ids["C"], "relation": "not_same"})
+        r1 = derive(DB_C, {"op": "assert", "listingId": ids["A"], "kind": "local_work",
+                           "candidateId": lw["B"], "relation": "same"})
+        check("routing: A same L(B) is routed via listing B and moves A next to B",
+              r1["routedVia"] == {"localWorkId": str(lw["B"]), "memberListingId": str(ids["B"])}
+              and local_of("A") == local_of("B"),
+              f"routedVia={r1['routedVia']} linkStatus={r1['linkStatus']}")
+        host = local_of("B")
+        r2 = derive(DB_C, {"op": "assert", "listingId": ids["C"], "kind": "local_work",
+                           "candidateId": host, "relation": "same"})
+        check("routing: C same L(B) with A⊥C is refused at group level; A and C stay apart",
+              local_of("A") != local_of("C") and len(r2["residue"]["refused"]) == 1
+              and r2["linkStatus"] == "unchanged",
+              f"refused={json.dumps(r2['residue']['refused'])[:160]}")
+        kinds = c.execute("select distinct right_kind from public.assertions").fetchall()
+        check("routing: no local_work-kind assertion written (nothing pinned)",
+              kinds == [("listing",)], str(kinds))
+        rcpt = c.execute(
+            "select event_type, actor, listing_id, model_version_id from public.identity_events order by id"
+        ).fetchall()
+        check("routing: one residue receipt (group_merge, engine actor, listing_id NULL)",
+              rcpt == [("group_merge", ENGINE, None, None)], str(rcpt))
+        reason = c.execute(
+            "select reason from public.assertions where left_id = %s and relation = 'same'", (ids["C"],)
+        ).fetchone()[0]
+        check("routing: the translated assertion records the named local work",
+              f"local_work {host} via listing {ids['B']}" in reason, reason)
+
+        # A ref-work same, then a later listing-kind same; rederive keeps the ref link.
+        # D's link is removed out of band and its rederive is queued directly:
+        # since WP-H5 (§16.6 item 39) sweep step 1a ignores listing↔listing
+        # assertions, so the later listing-kind same no longer re-queues D by
+        # itself. The check is about deriveListingInTx's choice, not 1a.
+        r3 = derive(DB_C, {"op": "assert", "listingId": ids["D"], "kind": "ref_work",
+                           "candidateId": rw, "relation": "same"})
+        c.execute(
+            "insert into public.assertions (left_kind, left_id, right_kind, right_id, relation, level, asserted_by) "
+            "values ('listing', %s, 'listing', %s, 'same', 'work', 'sql')", (ids["D"], ids["E"]))
+        c.execute("delete from public.listing_links where listing_id = %s", (ids["D"],))
+        c.execute("insert into public.tasks (kind, listing_id) values ('rederive', %s)", (ids["D"],))
+        s1 = derive(DB_C, {"op": "sweep"})
+        d_link = c.execute(
+            "select work_ref_id, local_work_id from public.listing_links where listing_id = %s", (ids["D"],)
+        ).fetchone()
+        check("sweep: a later listing-kind same does not shadow the ref-work same (rederive relinks D)",
+              r3["linkStatus"] == "linked" and d_link == (rw, None), f"d_link={d_link}")
+        pb = c.execute(
+            "select event_type, model_version_id is not null from public.identity_events "
+            "where listing_id = %s order by id", (ids["D"],)).fetchall()
+        check("sweep: pathb receipts (appendIdentityEvent) carry model_version_id",
+              pb == [("link", True), ("link", True)], str(pb))
+
+        # 7c: SQL-written listing↔listing input makes the residue due.
+        check("sweep: step 1c enqueued and ran one residue_regroup task",
+              s1["enqueuedRegroup"] == 1, json.dumps(s1))
+        t = c.execute("select status, listing_id from public.tasks where kind = 'residue_regroup'").fetchall()
+        check("sweep: the residue_regroup task is done, with listing_id NULL",
+              t == [("done", None)], str(t))
+        s2 = derive(DB_C, {"op": "sweep"})
+        check("sweep: step 1c is settled on the next tick (the completed task is the marker)",
+              s2["enqueuedRegroup"] == 0, json.dumps(s2))
+        c.execute(
+            "insert into public.assertions (left_kind, left_id, right_kind, right_id, relation, level, asserted_by) "
+            "values ('listing', %s, 'listing', %s, 'same', 'work', 'sql')", (ids["E"], ids["B"]))
+        s3 = derive(DB_C, {"op": "sweep"})
+        check("sweep: a new SQL-written listing same is picked up by 1c and applied (E joins {A,B})",
+              s3["enqueuedRegroup"] == 1 and local_of("E") == local_of("B") and local_of("A") == local_of("B"),
+              f"E={local_of('E')} B={local_of('B')}")
+        s4 = derive(DB_C, {"op": "sweep"})
+        check("sweep: quiet again", s4["enqueuedRegroup"] == 0 and s4["claimed"] == 0, json.dumps(s4))
+
+
 def main() -> None:
     if not DRIVER or not Path(DRIVER).exists():
         sys.exit("gate: RESIDUE_GATE_DRIVER not built (use run_gate.sh)")
@@ -363,6 +498,8 @@ def main() -> None:
         check("row-order independence: assertions inserted in reverse physical order give the same partition",
               partition(conn, ids_b) == final_a,
               f"{partition(conn, ids_b)} vs {final_a}")
+
+    routing_and_sweep()
 
     failed = [name for ok, name, _ in RESULTS if not ok]
     print(f"\nWP-9A gate: {len(RESULTS) - len(failed)}/{len(RESULTS)} PASS")

@@ -27,6 +27,34 @@ non-null upper threshold.
 | Frontend | `AddBookForm.tsx` (assisted entry), `ReviewBand.tsx` (evidence screen) | §6 |
 | F2 embedding switch | migration `20261111130700` (384→1024 + provenance) + `reembed_books.py` (owner-gated `--apply`) | §7 F2 |
 
+## Running `reembed_books.py` (F2)
+
+- **Dry run (default, no `--apply`): network-free.** It makes no
+  Workers AI call (the F7 probe runs only under `--apply`) and needs
+  no Cloudflare credential or `CLOUDFLARE_ACCOUNT_ID`. It still needs
+  `DATABASE_URL`: it opens the database, reads `public.books`, prints
+  how many rows need (re-)embedding, and exits without writing.
+- **`--apply`** also needs `CLOUDFLARE_ACCOUNT_ID`. It runs the F7
+  probe first (before the database is opened), then embeds and writes.
+  Against the live database this is an owner-run step.
+- **Credentials** are picked per call by the shared client
+  `scripts/catalogue/embed_works.py`: on the VM, the
+  `custom.cloudflare` surrogate helper (it wins whenever it is
+  importable); off the VM, an owner-supplied `CLOUDFLARE_API_TOKEN`,
+  sent only as a Bearer header to `api.cloudflare.com` and never
+  printed. The token is stripped of surrounding whitespace; one that
+  still contains whitespace or control characters is refused as
+  malformed before any request, as is a request to any other host,
+  and redirects are refused. With neither credential, the call raises
+  before any request is opened.
+
+```sh
+DATABASE_URL=... python reembed_books.py [--limit N]          # dry run
+DATABASE_URL=... CLOUDFLARE_ACCOUNT_ID=... \
+  [CLOUDFLARE_API_TOKEN=...   # off the VM only] \
+  python reembed_books.py --apply [--limit N] [--batch-size N]
+```
+
 ## Gates
 
 - `run_gate.sh` — this directory's Postgres gate (scratch cluster;

@@ -17,6 +17,21 @@ Code: `worker/src/db/residue.ts` (+ `residue.test.ts`). Build log: `docs/WP-9A-B
 | Idempotence | `deriveResidueGroups` | no change means no writes, not even an `ai_runs` row |
 | Fences | `readInputs` | never writes assertions or evidence; never reads ref links for writing; skips `demo_split` local works and any group pinned by a `local_work`-kind assertion |
 
+## Callers
+
+WP-9A shipped `deriveResidueGroups` with no caller (its build log records that state). Since
+WP-H3 it has two:
+
+- **`assertIdentity`** (`worker/src/db/pathb.ts`, the one assertion write path). A
+  listing↔listing assertion runs the derivation in the same transaction. A residue listing's
+  `local_work` `same` is written as a listing↔listing `same` against a member of that local work,
+  so it goes through the group check and pins nothing.
+- **The cron sweep** (`worker/src/db/sweep.ts`, step 1c). It enqueues one `residue_regroup` task
+  when listing↔listing input is newer than the last residue receipt and the last completed
+  regroup, and the claim loop runs the derivation for it.
+
+Both callers are exercised on real Postgres by the gate's routing and sweep checks (below).
+
 ## Running the gate
 
 ```bash
@@ -30,11 +45,12 @@ RESIDUE_GATE_BOOTSTRAP=1 RESIDUE_GATE_PYTHON=/path/to/venv/bin/python \
 With `RESIDUE_GATE_BOOTSTRAP=1` the wrapper initdb's a scratch cluster under
 `RESIDUE_GATE_PGDATA` (default `${TMPDIR}/sb-wp9a-pg`), on 127.0.0.1:55431 over TCP only,
 and stops it on exit. Without it, point `RESIDUE_GATE_ADMIN` at your own scratch cluster.
-The gate drops and recreates `sb_wp9a_gate` and `sb_wp9a_gate_b` and refuses any non-local
-host. Postgres binaries: `RESIDUE_GATE_PGBIN` (default Homebrew `postgresql@18`).
+The gate drops and recreates `sb_wp9a_gate`, `sb_wp9a_gate_b` and `sb_wp9a_gate_c` and refuses
+any non-local host. Postgres binaries: `RESIDUE_GATE_PGBIN` (default Homebrew `postgresql@18`).
 
-The gate runs the real `residue.ts` through the real `db/client.ts` (postgres.js). It
-bundles `derive_driver.ts` with esbuild and applies **all** migrations in filename order.
+The gate runs the real `residue.ts`, and its two callers (`pathb.ts` `assertIdentity` and
+`sweep.ts` `runSweep`), through the real `db/client.ts` (postgres.js). It bundles
+`derive_driver.ts` with esbuild and applies **all** migrations in filename order.
 Only these labelled substitutions are made, and the gate prints their counts:
 S1 skips the `vector` extension, S2 makes vector/halfvec columns `real[]`, S3 skips hnsw
 indexes. P1 is a prelude that creates the Supabase-provided `anon` / `authenticated` roles
@@ -43,4 +59,7 @@ and a stub `rls_auto_enable()`.
 If the bootstrap start fails with "postmaster became multithreaded during startup", set
 `LC_ALL=en_US.UTF-8` (any valid locale) before running.
 
-Expected result: `WP-9A gate: 18/18 PASS`.
+Checks 1–18 are WP-9A's grouping checks. Checks 19–30 are WP-H3's routing and sweep checks,
+folded in by WP-H4 on a third fresh database (`sb_wp9a_gate_c`).
+
+Expected result: `WP-9A gate: 30/30 PASS`.

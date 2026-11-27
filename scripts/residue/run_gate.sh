@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# WP-9A gate wrapper. Bundles the offline driver (the REAL residue.ts +
-# db/client.ts) with the repo's own esbuild, then runs gate.py against
-# a scratch Postgres. Never point this at a live database: the gate
-# DROPS and recreates sb_wp9a_gate / sb_wp9a_gate_b, and refuses any
-# host other than 127.0.0.1 / localhost.
+# WP-9A gate wrapper. Bundles the offline driver (the REAL residue.ts,
+# pathb.ts assertIdentity and sweep.ts runSweep, through db/client.ts)
+# with the repo's own esbuild, then runs gate.py against a scratch
+# Postgres. Never point this at a live database: the gate DROPS and
+# recreates sb_wp9a_gate / sb_wp9a_gate_b / sb_wp9a_gate_c, and refuses
+# any host other than 127.0.0.1 / localhost.
 #
 # Scratch cluster: either bring your own (RESIDUE_GATE_ADMIN), or let
 # this script start one with RESIDUE_GATE_BOOTSTRAP=1 (initdb under

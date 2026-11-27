@@ -60,7 +60,7 @@
 //   AI binding call — is counted against the same 50, which is the
 //   conservative reading.
 
-import type { ListingForPathB, RankedCandidate } from "../db/pathb";
+import type { RankedCandidate } from "../db/pathb";
 import { extractEditionStatementLite } from "../db/pathb";
 import type { ChoiceQuestion, NoulQuestion, TypedQuestion } from "../ai/jev";
 import { normalizeForAgreement } from "./agreement";
@@ -72,16 +72,15 @@ import { normalizeUbn } from "./ubn";
 // ---------------------------------------------------------------------------
 
 /**
- * An edition still in contention. Built from pathb.ts's own types:
- * identity fields from RankedCandidate, edition facets with the field
- * names ListingForPathB uses (which match pathb.ts's internal
- * CandidateRow, except the year, named publishYear there and here).
- * pathb.ts does not export CandidateRow nor carry publisher/year/pages
- * on RankedCandidate — see build log "Needs from other WPs".
+ * An edition still in contention, typed from pathb.ts's RankedCandidate:
+ * identity fields required, edition facets optional (a ranked list is
+ * structurally a ShortlistEdition[]), plus fields no reference source
+ * carries yet.
  */
 export type ShortlistEdition = Pick<RankedCandidate, "editionId" | "editionTitle" | "isbn13"> &
-  Partial<Pick<ListingForPathB, "publisher" | "pageCount" | "unifiedBookNumber">> & {
-    publishYear?: number | null;
+  Partial<
+    Pick<RankedCandidate, "publisher" | "publishYear" | "pageCount" | "unifiedBookNumber">
+  > & {
     /** An edition statement known from a richer source (OL
      * edition_name, a photo reading). When absent it is derived from
      * editionTitle with pathb.ts's extractEditionStatementLite. */

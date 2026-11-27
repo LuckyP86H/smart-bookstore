@@ -1,27 +1,61 @@
-// Offline driver for the WP-9A gate: runs the REAL
-// worker/src/db/residue.ts deriveResidueGroups against a scratch
-// Postgres, through the REAL db/client.ts createDb (postgres.js), and
-// prints the summary as one JSON line. Bundled with the repo's own
-// esbuild by run_gate.sh; never pointed at a live database (the gate
-// refuses any DSN that is not 127.0.0.1 / localhost).
+// Offline driver for the WP-9A gate: runs the REAL worker code against
+// a scratch Postgres, through the REAL db/client.ts createDb
+// (postgres.js), and prints the result as one JSON line. Bundled with
+// the repo's own esbuild by run_gate.sh; never pointed at a live
+// database (the gate refuses any DSN that is not 127.0.0.1 / localhost).
 //
-// Usage: node residue-driver.mjs "<postgres DSN>"
+// Usage: node residue-driver.mjs "<postgres DSN>" ['<json op>']
+//
+//   no op                 residue.ts deriveResidueGroups (WP-9A)
+//   {"op":"assert",...}   pathb.ts assertIdentity, the RPC write path that
+//                         routes a residue listing's local_work `same`
+//                         through the group check (WP-H3 item 7b)
+//   {"op":"sweep"}        sweep.ts runSweep, whose step 1c enqueues and
+//                         runs residue_regroup (WP-H3 item 7c)
 
 import type { Env } from "../../worker/src/env";
 import { createDb } from "../../worker/src/db/client";
+import { assertIdentity, type AssertionInput } from "../../worker/src/db/pathb";
 import { deriveResidueGroups } from "../../worker/src/db/residue";
+import { runSweep } from "../../worker/src/db/sweep";
 
 async function main(): Promise<void> {
   const dsn = process.argv[2];
   if (!dsn || !/@(127\.0\.0\.1|localhost)[:/]/.test(dsn)) {
     throw new Error("derive_driver: refusing a non-local DSN");
   }
+  const op = process.argv[3] ? (JSON.parse(process.argv[3]) as Record<string, unknown>) : null;
   const env = { HYPERDRIVE: { connectionString: dsn } } as unknown as Env;
   const db = createDb(env);
   try {
-    const summary = await deriveResidueGroups({ run: db.run, begin: db.begin });
+    let out: unknown;
+    if (op === null) {
+      out = await deriveResidueGroups({ run: db.run, begin: db.begin });
+    } else if (op["op"] === "assert") {
+      out = await assertIdentity(
+        { run: db.run, begin: db.begin, enabled: true },
+        {
+          listingId: BigInt(op["listingId"] as number),
+          candidateKind: op["kind"] as AssertionInput["candidateKind"],
+          candidateId: BigInt(op["candidateId"] as number),
+          relation: op["relation"] as AssertionInput["relation"],
+          level: "work",
+          assertedBy: "wp9a-gate",
+          reason: (op["reason"] as string | undefined) ?? null,
+        },
+      );
+    } else if (op["op"] === "sweep") {
+      out = await runSweep({
+        run: db.run,
+        begin: db.begin,
+        workerId: "wp9a-gate-sweep",
+        pathbEnabled: false,
+      });
+    } else {
+      throw new Error(`derive_driver: unknown op ${JSON.stringify(op["op"])}`);
+    }
     process.stdout.write(
-      JSON.stringify(summary, (_k, v) => (typeof v === "bigint" ? v.toString() : v)) + "\n",
+      JSON.stringify(out, (_k, v) => (typeof v === "bigint" ? v.toString() : v)) + "\n",
     );
   } finally {
     await db.close();
