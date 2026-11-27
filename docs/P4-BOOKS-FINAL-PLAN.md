@@ -1215,7 +1215,7 @@ here. Other sections point here instead of repeating it.
 | 29 | H1: should the seeds adopt NFKC? It means deleting `nfkc=False` in two places, and changes 0 of the 17,479 slice ISBNs | a new PR, if adopted | #82 |
 | 30 | Flow (b) in assisted entry (§16.4 item 6): a UI change | — (new UI work) | 8C parked items |
 | 31 | Decision 6 revisit (§16.4 item 4), Path B round 3 (item 8), embedding ~1k completion works (item 9), a ZH refit under §11, and the VOLUME_RE / 分册 question | — | §16.4 |
-| 40 | H3: a `local_work` `same` from a listing **not** in the residue (unlinked ISBN-less, or ref-linked), or into a group a pre-H3 `local_work` assertion already pinned, still takes the direct, unchecked path. Proposal: mint a singleton residue local work for an unlinked listing at assertion time, then route it (the writer 9A parked); needs a link status, `automatic` or `confirmed` | a new PR on the owner's nod | #94 |
+| 40 | **Decided 2026-11-27; the unlinked half is built in #98.** A `local_work` `same` from a listing **not** in the residue took the direct, unchecked path. The owner approved `automatic`, unlinked-only: the listing mints a singleton residue local work at assertion time (`created_from = 'residue'`) and routes through the residue check, so §3.2 rule 5 can refuse the merge; a pinned target group keeps the direct path and the mint rolls back. **Still open:** a ref-linked listing's `local_work` `same` still takes the direct, unchecked path | a new PR on the owner's nod (ref-linked half) | #94 · #98 |
 
 **Carried from before wave 1** (owner unless noted): the P3 parity harness's real-Postgres
 concurrency check (DEPLOY.md "Parity with the Go backend → Still open"); the selftest's standing WARN
