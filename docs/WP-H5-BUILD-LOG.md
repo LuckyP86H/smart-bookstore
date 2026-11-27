@@ -1,6 +1,6 @@
 # WP-H5 build log: sweep 1a skips listing↔listing assertions
 
-**Status: built, PR not opened.** Branch `feat/p4-wp-h5`, cut from `feat/worker-native-route-b`
+**Status: PR #96 open.** Branch `feat/p4-wp-h5`, cut from `feat/worker-native-route-b`
 @ `fe43353`. Built 2026-11-27. Nothing was written to a live database, nothing was deployed, no
 secret was used, and no network call was made beyond `git fetch`.
 
