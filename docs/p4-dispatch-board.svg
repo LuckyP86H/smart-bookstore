@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="864" viewBox="0 0 1280 864" font-family="Segoe UI, Helvetica, Arial, 'PingFang SC', 'Noto Sans CJK SC', sans-serif" role="img" aria-labelledby="t d"><title id="t">P4 Act 1 dispatch board</title><desc id="d">Status 2026-11-25: PRs 1-7 and wave 1 (#81-#88) merged; remaining work packages for PR 8 (photo flows), PR 9 (closeout), the live apply and the wave-1 follow-ups, with the owner inputs each one waits on. Source: plan section 16.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="864" viewBox="0 0 1280 864" font-family="Segoe UI, Helvetica, Arial, 'PingFang SC', 'Noto Sans CJK SC', sans-serif" role="img" aria-labelledby="t d"><title id="t">P4 Act 1 dispatch board</title><desc id="d">Status 2026-11-26: PRs 1-7, wave 1 and its fixes (#81-#91) merged; remaining work packages for PR 8 (photo flows), PR 9 (closeout), the live apply and the wave-1 follow-ups, with the owner inputs each one waits on. Source: plan section 16.</desc>
 <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#7cc4ff"/></marker></defs>
 <rect width="1280" height="864" fill="#0f131a"/>
 <text x="16" y="38" font-size="21" font-weight="bold" fill="#e8ecf3">P4 Act 1 — remaining work, dispatch board</text>
-<text x="16" y="58" font-size="12.5" fill="#aeb8c8">Status 2026-11-25 · branch feat/worker-native-route-b @ 5831397 · source of truth: docs/P4-BOOKS-FINAL-PLAN.md §16</text>
+<text x="16" y="58" font-size="12.5" fill="#aeb8c8">Status 2026-11-26 · branch feat/worker-native-route-b @ 0b0b2c2 · source of truth: docs/P4-BOOKS-FINAL-PLAN.md §16</text>
 <text x="16" y="88" font-size="12" font-weight="bold" fill="#3fb950">MERGED</text>
 <rect x="16" y="98" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
 <text x="28" y="121" font-size="14" font-weight="bold" fill="#e8ecf3">PR 1 <tspan fill="#3fb950" font-size="12">✓ #62 · #74</tspan></text>
@@ -26,8 +26,8 @@
 <text x="28" y="517" font-size="14" font-weight="bold" fill="#e8ecf3">PR 7 <tspan fill="#3fb950" font-size="12">✓ #80</tspan></text>
 <text x="28" y="537" font-size="11.5" fill="#aeb8c8">EN/ZH stratum</text>
 <rect x="16" y="560" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
-<text x="28" y="583" font-size="14" font-weight="bold" fill="#e8ecf3">Wave 1 <tspan fill="#3fb950" font-size="12">✓ #81–#88</tspan></text>
-<text x="28" y="603" font-size="11.5" fill="#aeb8c8">H1 S1½ 8A 8C 9A 8B L1</text>
+<text x="28" y="583" font-size="14" font-weight="bold" fill="#e8ecf3">Wave 1 <tspan fill="#3fb950" font-size="12">✓ #81–#91</tspan></text>
+<text x="28" y="603" font-size="11.5" fill="#aeb8c8">H1 S1½ 8A 8C 9A 8B L1 + fixes</text>
 <rect x="210" y="70" width="788" height="232" rx="12" fill="#141922" stroke="#3a4356"/>
 <text x="224" y="89" font-size="12.5" font-weight="bold" fill="#aeb8c8">PR 8 · photo flows (Step 9)</text>
 <rect x="210" y="312" width="788" height="124" rx="12" fill="#141922" stroke="#3a4356"/>
@@ -133,7 +133,7 @@
 <rect x="676.0" y="613" width="42" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
 <text x="697" y="626.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">READY</text>
 <text x="494" y="648" font-size="12.5" fill="#e8ecf3">Offline follow-ups</text>
-<text x="494" y="666" font-size="11" fill="#aeb8c8">reembed token total (before L2)</text>
+<text x="494" y="666" font-size="11" fill="#aeb8c8">network-free reembed dry run</text>
 <text x="494" y="681" font-size="11" fill="#aeb8c8">load_slice helpers · isbn_masked</text>
 <rect x="740" y="604" width="244" height="86" rx="8" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
 <text x="752" y="628" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-H3</text>

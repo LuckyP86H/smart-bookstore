@@ -20,7 +20,7 @@ __all__ = [
 
 # Bump this (and plan §16) together whenever the visuals are re-rendered
 # against a new state of the branch.
-STATUS_DATE = "2026-11-25"
+STATUS_DATE = "2026-11-26"
 
 FONT_FAMILY = ("Segoe UI, Helvetica, Arial, 'PingFang SC', "
                "'Noto Sans CJK SC', sans-serif")
