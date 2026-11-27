@@ -89,7 +89,7 @@ def template_db(data_dir):
         r["pinyin_key"] = None  # live was loaded before PR 7
     import json
     manifest = json.loads((data_dir / "out" / "slice_manifest.json").read_text())
-    snapshot = "ol-" + manifest["generated_at"][:10]
+    snapshot = load_slice.snapshot_id_from_manifest(manifest)
     load_slice.run_load(rows, snapshot, _conninfo(TEMPLATE))
     yield {"name": TEMPLATE, "applied": applied, "snapshot": snapshot}
     admin.close()
