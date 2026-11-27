@@ -63,7 +63,7 @@ This is the one file tree for the repo; the other READMEs point here.
 │   ├── env.ts               Bindings, vars and secrets the Worker reads
 │   ├── connect-app.ts       ConnectRPC router and auth interceptor
 │   ├── services/            CustomerService and MerchantService handlers
-│   ├── db/                  SQL layer: queries, works, identity, Path B, tasks, sweep, residue, creations, demo
+│   ├── db/                  SQL layer: queries, works, identity, Path B, tasks, sweep, residue, receipts, creations, demo
 │   ├── identity/            ISBN-13 and unified book number parsing, agreement guard, OpenCC, photo shortlist
 │   ├── auth/                Basic auth, PBKDF2 password records, rate limiting
 │   ├── ai/                  Workers AI embeddings, ai_runs ledger, prompts, Jev and vision clients
@@ -100,7 +100,7 @@ This is the one file tree for the repo; the other READMEs point here.
 ├── backend/                 NOT DEPLOYED. Go + ConnectRPC oracle (proto/ is still the live contract)
 ├── ai-service/              NOT DEPLOYED. Python + FastAPI + LiteLLM oracle
 ├── docker-compose.yml       NOT DEPLOYED. Runs the oracle stack locally
-└── .github/workflows/       ci.yml: Go, frontend, Python, Docker builds, Trivy (not the Worker tests);
+└── .github/workflows/       ci.yml: Worker tests + typecheck, frontend, Python, Trivy (Go and Docker on main/develop only);
                              deploy.yml: manual Docker image push for the oracle stack (not the Worker deploy)
 ```
 
@@ -128,7 +128,7 @@ Wave-1 pieces that are merged but not yet live or not yet wired. Each has more d
 | Jev and vision clients (WP-8C) | `worker/src/ai/jev.ts`, `worker/src/ai/vision.ts`, `worker/src/identity/shortlist.ts` | Clients, shortlist cap and question picker built. No request path calls them; the `TYPESAFE_API_KEY` secret is WP-8E's. |
 | B-photo benchmark (WP-8A) | [`research/b-photo/PREREGISTRATION.md`](research/b-photo/PREREGISTRATION.md), [`scripts/photo/`](scripts/photo/README.md) | Rules and scorer done. Needs the owner's capture data and the WP-8D runner. |
 | B-shelf capture (WP-S1) | [`scripts/enzh/`](scripts/enzh/README.md) | Template and converter done. Waiting on the owner's shelf data. |
-| Path C residue grouping (WP-9A) | `worker/src/db/residue.ts`, [`scripts/residue/`](scripts/residue/README.md) | Built and gated on scratch Postgres. Not yet called by the sweep or any RPC. |
+| Path C residue grouping (WP-9A) | `worker/src/db/residue.ts`, [`scripts/residue/`](scripts/residue/README.md) | Built and gated on scratch Postgres. Since WP-H3 (#94), `assertIdentity` and the sweep's `residue_regroup` step run it. |
 | Live apply (WP-L1) | [`scripts/live-apply/RUNBOOK.md`](scripts/live-apply/RUNBOOK.md) | Kit done. The owner runs the steps; nothing in it has touched the live database. |
 
 ---

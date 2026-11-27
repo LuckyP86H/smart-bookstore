@@ -54,6 +54,7 @@ DONE = [
     ("PR 6", "#79", "work pages complete"),
     ("PR 7", "#80", "EN/ZH stratum"),
     ("Wave 1", "#81–#91", "H1 S1½ 8A 8C 9A 8B L1 + fixes"),
+    ("Wave 2", "#92–#94", "H2 H3 (+ prep)"),
 ]
 
 LANES = [
@@ -61,7 +62,7 @@ LANES = [
     ("PR 8 · photo flows (Step 9)", 70, 232),
     ("PR 9 · closeout (Step 10)", 312, 124),
     ("Live-apply kit + B-shelf (carried from PRs 5–7)", 446, 124),
-    ("Hygiene + wave-1 follow-ups · one implementation per job", 580, 114),
+    ("Hygiene + follow-ups · one implementation per job", 580, 114),
 ]
 
 COLS = (224, 482, 740)
@@ -83,7 +84,7 @@ WORK_PACKAGES = [
        ("kept flows · UBN + printing facets", "iOS Safari check · live: O2 O4 O5"),
        "after", "AFTER 8D", COLS[2], 206),
     WP("9A", "Path C residue",
-       ("group-level veto checks", "no caller yet (H3 wires it)"),
+       ("group-level veto checks", "wired by H3 (#94)"),
        "done", "DONE #86", COLS[0], 340),
     WP("9B", "Snapshot-refresh drill",
        ("newer OL dump → re-derive all", "gate: zero assertions lost"),
@@ -100,15 +101,15 @@ WORK_PACKAGES = [
     WP("S1", "B-shelf",
        ("absent-answer accounting: #83", "the run itself waits on O6"),
        "part", "RUN NEEDS O6", COLS[2], 474),
-    WP("H1", "De-duplicate + drop dead deps",
-       ("ISBN ×3 → 1 · AI REST ×2 → 1", "@cloudflare/containers dropped"),
-       "done", "DONE #82", COLS[0], 604),
-    WP("H2", "Offline follow-ups",
-       ("network-free reembed dry run", "load_slice helpers · isbn_masked"),
+    WP("H1", "Hygiene, waves 1–2",
+       ("H1 #82 · H2 #93 · H3 #94", "residue wired · CI on branch"),
+       "done", "DONE", COLS[0], 604),
+    WP("H4", "Wave-2 leftovers",
+       ("stale comments · strata tests", "H3 check folded into 9A gate"),
        "now", "READY", COLS[1], 604),
-    WP("H3", "Worker follow-ups",
-       ("pathb.ts filter · residue wiring", "receipts · OpenCC · CI steps"),
-       "now", "READY", COLS[2], 604),
+    WP("N1", "Owner-nod designs",
+       ("listing↔listing evidence (11)", "singleton residue writer (40)"),
+       "gated", "NEEDS NOD", COLS[2], 604),
 ]
 
 EDGES = [("8A", "8D"), ("8C", "8D"), ("8B", "8E"), ("8C", "8E"),
@@ -130,15 +131,15 @@ DECISIONS = (
     "8C reserve + fallback · seed NFKC · 9A veto rules · HEIC · decision 6 · round 3 · 分册"
 )
 DECISIONS_NOTE = ("8D waits on the 8A answers and L2 on the re-embed answer; the rest block "
-                  "no READY package. H2/H3 are proposed: dispatch on the owner's nod.")
+                  "no READY package. H4 is proposed: dispatch on the owner's nod.")
 
 # GIF frames: (caption, highlighted ids). "DONE" = merged column,
 # "O:<ids>" = owner-input rows lit, "LANES" = everything.
 WAVES = [
-    ("Today: PRs 1–7, wave 1 and its fixes (#81–#91) are merged; head 0b0b2c2.",
+    ("Today: PRs 1–7, waves 1 and 2 (#81–#94) are merged; head 3211f4a.",
      {"DONE", "8A", "8B", "8C", "9A", "L1", "H1", "S1"}),
-    ("Agent-ready now: H2 + H3 follow-ups. L2 waits only on the owner running O8.",
-     {"H2", "H3", "L2", "O:O8"}),
+    ("Agent-ready now: H4 leftovers. L2 waits only on the owner running O8.",
+     {"H4", "N1", "L2", "O:O8"}),
     ("Owner sends O1 + O3 and answers 8A's questions: 8D runs the benchmark.",
      {"8D", "O:O1", "O:O3"}),
     ("Verdict → 8E wires only the kept flows (iOS Safari first); live needs O2 O4 O5.",
@@ -182,16 +183,16 @@ def svg() -> str:
     out: list[str] = []
     add = out.append
     add(svg_open(W, H, "P4 Act 1 dispatch board",
-                 f"Status {STATUS_DATE}: PRs 1-7, wave 1 and its fixes (#81-#91) merged; remaining "
+                 f"Status {STATUS_DATE}: PRs 1-7 and waves 1-2 (#81-#94) merged; remaining "
                  "work packages for PR 8 (photo flows), PR 9 (closeout), the live "
-                 "apply and the wave-1 follow-ups, with the owner inputs each one "
+                 "apply and the follow-ups, with the owner inputs each one "
                  "waits on. Source: plan section 16."))
     add("<defs>" + marker("arr", ARROW) + "</defs>")
     add(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
     add(f'<text x="16" y="38" font-size="21" font-weight="bold" fill="{TEXT}">'
         'P4 Act 1 — remaining work, dispatch board</text>')
     add(f'<text x="16" y="58" font-size="12.5" fill="{SUB}">Status {STATUS_DATE} · '
-        'branch feat/worker-native-route-b @ 0b0b2c2 · source of truth: '
+        'branch feat/worker-native-route-b @ 3211f4a · source of truth: '
         'docs/P4-BOOKS-FINAL-PLAN.md §16</text>')
 
     # Done column
@@ -335,7 +336,7 @@ def _frame(step: int, caption: str, lit: set[str]):
                                        _font(12.5), _font(11), _font(10, True))
     d.text((16, 18), "P4 Act 1 — remaining work, dispatch sequence",
            font=f_title, fill=_rgb(TEXT))
-    d.text((16, 46), f"Status {STATUS_DATE} · head 0b0b2c2 · source of truth: "
+    d.text((16, 46), f"Status {STATUS_DATE} · head 3211f4a · source of truth: "
            "docs/P4-BOOKS-FINAL-PLAN.md §16", font=f_s, fill=_rgb(SUB))
 
     done_lit = "DONE" in lit
