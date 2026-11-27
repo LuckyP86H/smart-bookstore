@@ -1,6 +1,6 @@
 # WP-H3 build log: Worker follow-ups from wave 1 (hygiene lane)
 
-**Status: built, not pushed, no PR opened** (the dispatcher reviews first). Branch
+**Status: PR #94 open.** Branch
 `feat/p4-wp-h3`, cut from `feat/worker-native-route-b` @ `d7788b4`. Built 2026-11-27. Nothing
 was written to a live database, nothing was deployed, and no secret was used.
 
@@ -59,8 +59,9 @@ PR 5 / 6 / 7 gates and 9A's residue gate all pass at the final head. **Cold star
    two derivations still never fight. Using `residue.ts`'s own `ignored` report keeps one pin
    rule instead of copying it. See the parked gap below.
 5. **The sweep's settle marker.** As in 1a, a derivation that changes nothing writes no receipt.
-   The completed `residue_regroup` task (its `claimed_at`, so input committed during the run
-   triggers one more pass) is the marker that stops a refused assertion from re-enqueueing
+   The completed `residue_regroup` task (its `claimed_at`; the comparison is on `created_at`,
+   so input committed during the run triggers one more pass unless its transaction began before
+   the claim) is the marker that stops a refused assertion from re-enqueueing
    forever. Step 1c runs whether or not `PATHB_ONLINE_ENABLED` is set, like 1a: it scores
    nothing.
 6. **Evidence as a trigger.** Listing↔listing evidence is the derivation's other input, so 1c
@@ -113,7 +114,7 @@ PR 5 / 6 / 7 gates and 9A's residue gate all pass at the final head. **Cold star
 | Root `npm run build` + zero-`localhost` | build ok; `grep -r -o localhost frontend/dist` → **0**. The worker gen regenerated with no diff (local protoc 33.2) |
 | `wrangler deploy --dry-run` | Total Upload **2885.88 KiB / gzip 703.45 KiB**. No baseline was taken at `d7788b4`, so it is not compared |
 | Cold start on staging | **not run** (needs the next staging deploy) |
-| CI workflow | parsed (Ruby YAML): triggers, the `worker-test` steps and `ci-success.needs` as intended. **Not run on GitHub** (nothing pushed). Its three commands were run locally on Node v26.13.1 |
+| CI workflow | parsed (Ruby YAML): triggers, the `worker-test` steps and `ci-success.needs` as intended. Ran on GitHub at the reviewed head: Worker, Frontend, AI Service, Security Scan and CI Success green; Backend (Go) and Docker Build skipped on this branch (see Deviations). Its three commands were also run locally on Node v26.13.1 |
 | Other wave-1 suites (`scripts/live-apply/tests`, `scripts/photo`, `scripts/enzh` pytest) | not run: H3 imports none of their files. 8C's `shortlist.ts` suite is part of `npm test` |
 
 The PR 5 / 6 / 7 gates are SQL-level: they replay SQL and do not execute the Worker's TypeScript.
