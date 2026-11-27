@@ -12,7 +12,7 @@ from __future__ import annotations
 from xml.sax.saxutils import escape
 
 __all__ = [
-    "STATUS_DATE", "FONT_FAMILY", "escape", "svg_open", "marker",
+    "STATUS_DATE", "LIVE_DB_VERIFIED_DATE", "FONT_FAMILY", "escape", "svg_open", "marker",
     "BG", "PANEL", "EDGE", "BOX", "TEXT", "SUB", "DIM", "DIM_BOX",
     "GREEN", "GREEN_BG", "BLUE", "TEAL", "AMBER", "AMBER_BG", "RED",
     "RED_BG", "VIOLET", "GREY", "ARROW",
@@ -21,6 +21,11 @@ __all__ = [
 # Bump this (and plan §16) together whenever the visuals are re-rendered
 # against a new state of the branch.
 STATUS_DATE = "2026-11-26"
+
+# Date the live-database rows in plan §16.1 were last queried. Kept apart
+# from STATUS_DATE: re-rendering against a new branch head does not
+# re-verify the live database. Bump only with a fresh §16.1 query.
+LIVE_DB_VERIFIED_DATE = "2026-11-25"
 
 FONT_FAMILY = ("Segoe UI, Helvetica, Arial, 'PingFang SC', "
                "'Noto Sans CJK SC', sans-serif")
