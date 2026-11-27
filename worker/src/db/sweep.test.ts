@@ -23,6 +23,7 @@ class FakeDb {
   listingGone = false;
   claimAttempts = 0;
   evidenceInserts = 0;
+  regroupDue = false;
 
   run: QueryRunner = async (text, values) => {
     this.calls.push({ text, values });
@@ -30,6 +31,7 @@ class FakeDb {
     // Sweep reconcile queries.
     if (text.includes("SELECT DISTINCT a.left_id")) return rows(this.assertedRows);
     if (text.includes("b.isbn IS NULL")) return rows(this.orphanRows);
+    if (text.includes("SELECT 1 AS due")) return rows(this.regroupDue ? [{ due: 1 }] : []);
     // Claim loop: the orphaned task is reclaimable.
     if (text.includes("WITH picked AS")) {
       this.taskClaimedBy = values[0] as string;
@@ -329,5 +331,67 @@ describe("runSweep", () => {
     });
     expect(result.failed).toBe(0);
     expect(result.retried).toBe(1);
+  });
+});
+
+describe("runSweep — residue_regroup (WP-H3, §16.6 item 7)", () => {
+  it("1c: enqueues one whole-residue task when listing↔listing input is newer than the last regroup", async () => {
+    const db = new FakeDb();
+    db.regroupDue = true;
+    db.claimRows = [];
+    const result = await runSweep({
+      run: db.run,
+      begin: db.begin,
+      workerId: "sweep",
+      pathbEnabled: false,
+    });
+    expect(result.enqueuedRegroup).toBe(1);
+    const due = db.calls.find((c) => c.text.includes("SELECT 1 AS due"));
+    // Settled by the newest residue receipt (actor = engine) or the
+    // newest completed regroup's claim, and never while one is open.
+    expect(due?.values).toEqual(["path-c-residue@1"]);
+    expect(due?.text).toContain("t.status IN ('pending', 'claimed')");
+    expect(due?.text).toContain("td.claimed_at");
+    expect(due?.text).toContain("e.candidate_listing_id IS NOT NULL");
+    const enqueues = db.calls.filter((c) => c.text.includes("INSERT INTO public.tasks"));
+    expect(enqueues).toHaveLength(1);
+    expect(enqueues[0].values[0]).toBe("residue_regroup");
+    expect(enqueues[0].values[1]).toBeNull();
+  });
+
+  it("1c: enqueues nothing when the residue is settled", async () => {
+    const db = new FakeDb();
+    db.claimRows = [];
+    const result = await runSweep({
+      run: db.run,
+      begin: db.begin,
+      workerId: "sweep",
+      pathbEnabled: true,
+    });
+    expect(result.enqueuedRegroup).toBe(0);
+    expect(db.calls.filter((c) => c.text.includes("INSERT INTO public.tasks"))).toHaveLength(0);
+  });
+
+  it("claims residue_regroup and runs deriveResidueGroups, with no listing_id needed", async () => {
+    const db = new FakeDb();
+    db.claimRows = [
+      { id: 7n, kind: "residue_regroup", listing_id: null, payload: {}, priority: 5, attempts: 0 },
+    ] as QueryRow[];
+    const result = await runSweep({
+      run: db.run,
+      begin: db.begin,
+      workerId: "sweep",
+      pathbEnabled: true,
+    });
+    const claim = db.calls.find((c) => c.text.includes("WITH picked AS"));
+    expect(JSON.stringify(claim?.values)).toContain("residue_regroup");
+    expect(result.done).toBe(1);
+    expect(result.failed + result.retried).toBe(0);
+    expect(db.taskStatus).toBe("done");
+    // The residue derivation read its population (empty here: writes nothing).
+    expect(
+      db.calls.some((c) => c.text.includes("lw.created_from = 'residue'")),
+    ).toBe(true);
+    expect(db.calls.filter((c) => c.text.includes("INSERT INTO public.identity_events"))).toHaveLength(0);
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { QueryRow, QueryRunner, TransactionRunner } from "./client";
 import { rejoinWorkForDemo, splitWorkForDemo } from "./demo";
+import { identityEventRecord } from "./receipts";
 
 // A stateful fake for the reversibility demo: one synthetic fixture
 // work ("Refactoring", projection 9 / ref work 31) with two member
@@ -130,15 +131,16 @@ function makeFake(): { state: FakeState; run: QueryRunner; begin: TransactionRun
     if (text.includes("FROM public.identity_events") && text.includes("group_split")) {
       const listing = values[0] as bigint;
       const ev = [...state.events]
+        .map((e) => identityEventRecord(e.text, e.values))
         .reverse()
         .find(
           (e) =>
-            e.text.includes("'group_split'") &&
-            (e.values[0] as bigint) === listing,
+            e["event_type"] === "group_split" &&
+            (e["listing_id"] as bigint) === listing,
         );
       if (!ev) return [];
       return [
-        { from_state: ev.values[3], manifest: ev.values[5] },
+        { from_state: ev["from_state"], manifest: ev["manifest"] },
       ] as QueryRow[];
     }
     if (text.includes("SELECT edition_ref_id, work_ref_id, local_work_id, status")) {
@@ -281,8 +283,14 @@ describe("reversibility demo (Step 7 gate)", () => {
     expect(result.assertionsCount).toBe(0);
     // One group_split receipt; no assertion was written, ever.
     expect(
-      state.events.filter((e) => e.text.includes("'group_split'")),
+      state.events.filter(
+        (e) => identityEventRecord(e.text, e.values)["event_type"] === "group_split",
+      ),
     ).toHaveLength(1);
+    // Same columns as the pre-H3 inline INSERT.
+    expect(Object.keys(identityEventRecord(state.events[0].text, state.events[0].values))).toEqual([
+      "listing_id", "local_work_id", "event_type", "actor", "from_state", "to_state", "manifest",
+    ]);
     for (const text of state.calls) {
       expect(text).not.toContain("INSERT INTO public.assertions");
       expect(text).not.toContain("UPDATE public.assertions");
@@ -313,7 +321,9 @@ describe("reversibility demo (Step 7 gate)", () => {
     // The emptied demo local work was cleaned up.
     expect(state.projections.has(10n)).toBe(false);
     expect(
-      state.events.filter((e) => e.text.includes("'group_merge'")),
+      state.events.filter(
+        (e) => identityEventRecord(e.text, e.values)["event_type"] === "group_merge",
+      ),
     ).toHaveLength(1);
   });
 

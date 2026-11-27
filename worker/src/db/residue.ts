@@ -48,6 +48,7 @@
 
 import { finishRun, startRun } from "../ai/runs";
 import type { Db, QueryRunner, TransactionRunner } from "./client";
+import { appendIdentityEvent } from "./receipts";
 import { MEMBER_STATUS_SQL } from "./works";
 
 /** The actor stamped on every receipt this module writes. */
@@ -673,52 +674,48 @@ export async function deriveResidueGroups(
             touches([v.listingId, v.candidateListingId]),
         )
         .map((v) => v.id);
-      await tx(
-        `INSERT INTO public.identity_events
-           (listing_id, local_work_id, event_type, actor, from_state, to_state,
-            evidence_ids, manifest, model_version_id)
-         VALUES (NULL, $1, $2, $3, $4::jsonb, $5::jsonb, $6, $7::jsonb, NULL)`,
-        [
-          host,
-          p.eventType as string,
-          RESIDUE_ENGINE,
-          {
-            groups: p.priorGroups.map((g) => ({
-              local_work_id: g.localWorkId.toString(),
-              listing_ids: ids(g.listingIds),
+      await appendIdentityEvent(tx, {
+        listingId: null,
+        localWorkId: host,
+        eventType: p.eventType as "group_merge" | "group_split",
+        actor: RESIDUE_ENGINE,
+        fromState: {
+          groups: p.priorGroups.map((g) => ({
+            local_work_id: g.localWorkId.toString(),
+            listing_ids: ids(g.listingIds),
+          })),
+        },
+        toState: {
+          local_work_id: host.toString(),
+          listing_ids: ids(p.listingIds),
+          new_local_work: p.hostLocalWorkId === null,
+        },
+        evidenceIds: [...vetoIds, ...editionOnly].sort(cmp),
+        manifest: {
+          path: "c",
+          engine: RESIDUE_ENGINE,
+          run_id: String(runId),
+          model: "none (propose-only: groups come only from assertions)",
+          same_assertion_ids: ids(
+            result.applied
+              .filter((m) => touches(m.pair))
+              .flatMap((m) => m.assertionIds)
+              .sort(cmp),
+          ),
+          cannot_links: cannot.map(cannotLinkJson),
+          refused_merges: result.refused
+            .filter((r) => touches(r.pair))
+            .map((r) => ({
+              listing_ids: ids(r.pair),
+              assertion_ids: ids(r.assertionIds),
+              reason: r.reason,
+              blocking: r.blocking.map(cannotLinkJson),
             })),
-          },
-          {
-            local_work_id: host.toString(),
-            listing_ids: ids(p.listingIds),
-            new_local_work: p.hostLocalWorkId === null,
-          },
-          [...vetoIds, ...editionOnly].sort(cmp),
-          {
-            path: "c",
-            engine: RESIDUE_ENGINE,
-            run_id: String(runId),
-            model: "none (propose-only: groups come only from assertions)",
-            same_assertion_ids: ids(
-              result.applied
-                .filter((m) => touches(m.pair))
-                .flatMap((m) => m.assertionIds)
-                .sort(cmp),
-            ),
-            cannot_links: cannot.map(cannotLinkJson),
-            refused_merges: result.refused
-              .filter((r) => touches(r.pair))
-              .map((r) => ({
-                listing_ids: ids(r.pair),
-                assertion_ids: ids(r.assertionIds),
-                reason: r.reason,
-                blocking: r.blocking.map(cannotLinkJson),
-              })),
-            edition_vetoes_not_binding: ids(editionOnly),
-            moved_listing_ids: ids(p.moves.map((m) => m.listingId)),
-          },
-        ],
-      );
+          edition_vetoes_not_binding: ids(editionOnly),
+          moved_listing_ids: ids(p.moves.map((m) => m.listingId)),
+        },
+        modelVersionId: null,
+      });
       summary.receipts += 1;
     }
     await finishRun(txDb, runId, {

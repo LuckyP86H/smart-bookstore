@@ -9,6 +9,7 @@ import {
   type ListingAssertion,
   type VetoEvidence,
 } from "./residue";
+import { identityEventRecord } from "./receipts";
 
 const A = 1n;
 const B = 2n;
@@ -229,7 +230,7 @@ interface Fake {
   localWorks: Map<bigint, string>; // id -> created_from
   assertions: { id: bigint; lk: string; li: bigint; rk: string; ri: bigint; relation: string; level: string }[];
   evidence: { id: bigint; listing: bigint; candListing: bigint | null; bands: Record<string, unknown> }[];
-  events: unknown[][];
+  events: Record<string, unknown>[];
   writes: string[];
   nextLocal: bigint;
   runs: number;
@@ -294,7 +295,7 @@ function makeFake(init: Partial<Fake>): { state: Fake; run: QueryRunner; begin: 
       return [{ listing_id: listing }] as QueryRow[];
     }
     if (text.includes("INSERT INTO public.identity_events")) {
-      state.events.push(values);
+      state.events.push(identityEventRecord(text, values));
       return [];
     }
     throw new Error(`unexpected SQL: ${text}`);
@@ -337,10 +338,22 @@ describe("deriveResidueGroups (derivation + receipts)", () => {
     expect(summary.ignored).toContainEqual({ id: 4n, reason: "endpoint_not_residue" });
 
     expect(state.events).toHaveLength(1);
-    // listing_id is the literal NULL in the SQL: a group receipt.
-    const [host, type, actor, from, to, evidenceIds, manifest] = state.events[0] as [
-      bigint, string, string, Record<string, unknown>, Record<string, unknown>, bigint[], Record<string, unknown>,
-    ];
+    // listing_id is written as NULL: a group receipt.
+    const ev = state.events[0];
+    expect("listing_id" in ev && ev["listing_id"] === null).toBe(true);
+    expect("model_version_id" in ev && ev["model_version_id"] === null).toBe(true);
+    // Same columns as the pre-H3 inline INSERT.
+    expect(Object.keys(ev)).toEqual([
+      "listing_id", "local_work_id", "event_type", "actor", "from_state", "to_state",
+      "evidence_ids", "manifest", "model_version_id",
+    ]);
+    const host = ev["local_work_id"];
+    const type = ev["event_type"];
+    const actor = ev["actor"];
+    const from = ev["from_state"];
+    const to = ev["to_state"];
+    const evidenceIds = ev["evidence_ids"];
+    const manifest = ev["manifest"] as Record<string, unknown>;
     expect(host).toBe(10n);
     expect(type).toBe("group_merge");
     expect(actor).toBe(RESIDUE_ENGINE);
@@ -397,7 +410,7 @@ describe("deriveResidueGroups (derivation + receipts)", () => {
     expect(state.links.get(A)?.local).toBe(10n);
     expect(state.links.get(B)?.local).toBe(10n);
     expect(state.links.get(C)?.local).toBe(500n);
-    expect(state.events.map((e) => e[1])).toEqual(["group_split", "group_split"]);
+    expect(state.events.map((e) => e["event_type"])).toEqual(["group_split", "group_split"]);
     // and the next run is quiet
     const writes = state.writes.length;
     expect((await deriveResidueGroups({ run, begin })).changedGroups).toBe(0);
@@ -414,7 +427,7 @@ describe("deriveResidueGroups (derivation + receipts)", () => {
     await deriveResidueGroups({ run, begin });
     expect(state.links.get(C)?.local).toBe(12n);
     expect(state.events).toHaveLength(1);
-    expect((state.events[0] as unknown[])[5]).toEqual([900n]);
+    expect(state.events[0]["evidence_ids"]).toEqual([900n]);
   });
 
   it("pinned groups (named by a local_work assertion) are skipped, never moved", async () => {

@@ -16,6 +16,12 @@ import {
   type Bands,
   type PathBDeps,
 } from "./pathb";
+import { identityEventRecord } from "./receipts";
+import {
+  capShortlist,
+  pickDiscriminatingQuestion,
+  type ShortlistEdition,
+} from "../identity/shortlist";
 
 // ---------------------------------------------------------------------------
 // Stateful fake DB in the identity.test.ts style. It models just the
@@ -577,5 +583,332 @@ describe("assertIdentity — the shared write path (exit-gate behaviours)", () =
         (e) => e.candidate_edition_id === 11n && e.outcome === "proposed",
       ),
     ).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// WP-H3 (§16.6 items 6, 7, 9)
+// ---------------------------------------------------------------------------
+
+describe("deriveListingInTx — only ref/local kinds choose the link (§16.6 item 6)", () => {
+  it("a later listing-kind 'same' no longer shadows an earlier ref-work 'same'", async () => {
+    const db = new FakeDb();
+    db.assertions.push(
+      { id: 1n, left_id: 55n, right_kind: "ref_work", right_id: 21n, relation: "same", level: "work" },
+      { id: 2n, left_id: 55n, right_kind: "listing", right_id: 77n, relation: "same", level: "work" },
+    );
+    const out = await rederiveListing(db.deps(), 55n, "sweep");
+    // Before H3 the listing-kind row became `chosen`, matched no branch,
+    // and the listing stayed unlinked.
+    expect(out.linkStatus).toBe("linked");
+    expect(db.link?.work_ref_id).toBe(21n);
+    expect(db.link?.local_work_id).toBeNull();
+  });
+
+  it("a listing-kind 'not_same' does not unlink a ref-work link", async () => {
+    const db = new FakeDb();
+    db.assertions.push(
+      { id: 1n, left_id: 55n, right_kind: "ref_work", right_id: 21n, relation: "same", level: "work" },
+    );
+    await rederiveListing(db.deps(), 55n, "sweep");
+    db.assertions.push(
+      { id: 2n, left_id: 55n, right_kind: "listing", right_id: 77n, relation: "not_same", level: "work" },
+    );
+    const again = await rederiveListing(db.deps(), 55n, "sweep");
+    expect(again.linkStatus).toBe("unchanged");
+    expect(db.link?.work_ref_id).toBe(21n);
+  });
+});
+
+describe("rankCandidates — ranked candidates feed the shortlist (§16.6 item 9)", () => {
+  it("carries the edition facets, so the ranked list is a ShortlistEdition[]", async () => {
+    const db = new FakeDb();
+    const ranked = await rankCandidates(db.deps(), LISTING);
+    const top = ranked.find((r) => r.editionId === 11n);
+    expect(top).toMatchObject({
+      publisher: "Addison-Wesley",
+      publishYear: 2018,
+      pageCount: 412,
+      language: "eng",
+      unifiedBookNumber: null,
+    });
+    // Type-level: assignable without a mapping step.
+    const editions: ShortlistEdition[] = ranked;
+    const plan = capShortlist(editions);
+    expect(plan.kept).toHaveLength(2);
+    // The two editions differ in year (2018 vs 2019), so a question exists.
+    const q = pickDiscriminatingQuestion(ranked);
+    expect(q).not.toBeNull();
+  });
+});
+
+// A stateful fake for the residue routing: models listing_links,
+// local_works and assertions for BOTH assertIdentity's SQL and
+// residue.ts's readInputs, with real rollback (a snapshot restored when
+// the transaction callback throws), so the routed path's fallback is
+// observable.
+interface RLink { edition: bigint | null; work: bigint | null; local: bigint | null; status: string }
+interface RAssertion { id: bigint; lk: string; li: bigint; rk: string; ri: bigint; relation: string; level: string; reason: string | null }
+interface RState {
+  links: Map<bigint, RLink>;
+  localWorks: Map<bigint, string>;
+  assertions: RAssertion[];
+  events: Record<string, unknown>[];
+  nextId: bigint;
+  nextLocal: bigint;
+}
+
+function residueFake(init: { links: [bigint, RLink][]; localWorks: [bigint, string][] }) {
+  let state: RState = {
+    links: new Map(init.links),
+    localWorks: new Map(init.localWorks),
+    assertions: [],
+    events: [],
+    nextId: 1n,
+    nextLocal: 500n,
+  };
+  const isResidue = (l: RLink): boolean =>
+    l.local !== null && l.edition === null && l.work === null &&
+    (l.status === "automatic" || l.status === "confirmed") &&
+    state.localWorks.get(l.local) === "residue";
+  const run: QueryRunner = async (text, values) => {
+    const rows = (v: unknown): QueryRow[] => v as QueryRow[];
+    if (text.includes("FROM public.listing_links ll") && text.includes("ll.listing_id <> $2")) {
+      const [local, except] = values as bigint[];
+      const ids = [...state.links.entries()]
+        .filter(([id, l]) => id !== except && l.local === local && isResidue(l))
+        .map(([id]) => id)
+        .sort((a, b) => (a < b ? -1 : 1));
+      return rows(ids.length === 0 ? [] : [{ listing_id: ids[0] }]);
+    }
+    if (text.includes("FROM public.listing_links ll")) {
+      return rows(
+        [...state.links.entries()]
+          .filter(([, l]) => isResidue(l))
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(([id, l]) => ({ listing_id: id, local_work_id: l.local, title: `T${id}`, author: "X" })),
+      );
+    }
+    if (text.includes("FROM public.listing_links WHERE listing_id")) {
+      const l = state.links.get(values[0] as bigint);
+      return rows(l ? [{ edition_ref_id: l.edition, work_ref_id: l.work, local_work_id: l.local, status: l.status }] : []);
+    }
+    if (text.includes("INSERT INTO public.assertions")) {
+      const id = state.nextId;
+      state.nextId += 1n;
+      state.assertions.push({
+        id, lk: "listing", li: values[0] as bigint, rk: values[1] as string, ri: values[2] as bigint,
+        relation: values[3] as string, level: values[4] as string, reason: values[6] as string | null,
+      });
+      return rows([{ id }]);
+    }
+    if (text.includes("left_kind = 'local_work' OR right_kind = 'local_work'")) {
+      return rows(
+        state.assertions
+          .filter((a) => a.lk === "local_work" || a.rk === "local_work")
+          .map((a) => ({ left_kind: a.lk, left_id: a.li, right_kind: a.rk, right_id: a.ri })),
+      );
+    }
+    if (text.includes("left_kind = 'listing' AND right_kind = 'listing'")) {
+      return rows(
+        state.assertions
+          .filter((a) => a.lk === "listing" && a.rk === "listing")
+          .map((a) => ({ id: a.id, left_id: a.li, right_id: a.ri, relation: a.relation, level: a.level })),
+      );
+    }
+    if (text.includes("SELECT id, right_kind, right_id, relation, level FROM public.assertions")) {
+      return rows(
+        state.assertions
+          .filter((a) => a.lk === "listing" && a.li === values[0])
+          .map((a) => ({ id: a.id, right_kind: a.rk, right_id: a.ri, relation: a.relation, level: a.level })),
+      );
+    }
+    if (text.includes("FROM public.evidence")) return rows([]);
+    if (text.includes("SELECT id FROM public.model_versions")) return rows([{ id: 5n }]);
+    if (text.includes("INSERT INTO ai_runs")) return rows([{ id: 42 }]);
+    if (text.includes("UPDATE ai_runs")) return rows([{ id: 42 }]);
+    if (text.includes("INSERT INTO public.local_works")) {
+      const id = state.nextLocal;
+      state.nextLocal += 1n;
+      state.localWorks.set(id, "residue");
+      return rows([{ id }]);
+    }
+    if (text.includes("INSERT INTO public.works")) return rows([]);
+    if (text.includes("UPDATE public.listing_links")) {
+      const [host, , listing, from] = values as bigint[];
+      const l = state.links.get(listing);
+      if (!l || l.local !== from) return rows([]);
+      l.local = host;
+      return rows([{ listing_id: listing }]);
+    }
+    if (text.includes("INSERT INTO public.listing_links")) {
+      state.links.set(values[0] as bigint, {
+        edition: values[1] as bigint | null,
+        work: values[2] as bigint | null,
+        local: values[3] as bigint | null,
+        status: "confirmed",
+      });
+      return rows([]);
+    }
+    if (text.includes("INSERT INTO public.identity_events")) {
+      state.events.push(identityEventRecord(text, values));
+      return rows([]);
+    }
+    throw new Error(`unexpected SQL: ${text}`);
+  };
+  const snapshot = (s: RState): RState => ({
+    links: new Map([...s.links].map(([k, v]) => [k, { ...v }])),
+    localWorks: new Map(s.localWorks),
+    assertions: s.assertions.map((a) => ({ ...a })),
+    events: [...s.events],
+    nextId: s.nextId,
+    nextLocal: s.nextLocal,
+  });
+  const begin: TransactionRunner = async (fn) => {
+    const saved = snapshot(state);
+    try {
+      return await fn(run);
+    } catch (err) {
+      state = saved;
+      throw err;
+    }
+  };
+  return {
+    get state() {
+      return state;
+    },
+    deps: { run, begin, enabled: true } as PathBDeps,
+  };
+}
+
+const rlink = (local: bigint): RLink => ({ edition: null, work: null, local, status: "automatic" });
+const groupOf = (s: RState, listing: bigint): bigint[] => {
+  const local = s.links.get(listing)?.local;
+  return [...s.links.entries()]
+    .filter(([, l]) => l.local === local)
+    .map(([id]) => id)
+    .sort((a, b) => (a < b ? -1 : 1));
+};
+const sameLocal = (listingId: bigint, localWorkId: bigint) => ({
+  listingId,
+  candidateKind: "local_work" as const,
+  candidateId: localWorkId,
+  relation: "same" as const,
+  level: "work" as const,
+  assertedBy: "merchant1",
+});
+const notSameListing = (listingId: bigint, other: bigint) => ({
+  listingId,
+  candidateKind: "listing" as const,
+  candidateId: other,
+  relation: "not_same" as const,
+  level: "work" as const,
+  assertedBy: "merchant1",
+});
+
+describe("assertIdentity — residue 'same' on a local work goes through the group check (§16.6 item 7)", () => {
+  // B on L11, A on L10, C on L12; ids chosen so the member picked for
+  // C's assertion is B, not the vetoed A: the refusal must come from the
+  // GROUP check, not a direct pair veto.
+  const B = 1n;
+  const A = 2n;
+  const C = 3n;
+  const fresh = () =>
+    residueFake({
+      links: [[B, rlink(11n)], [A, rlink(10n)], [C, rlink(12n)]],
+      localWorks: [[10n, "residue"], [11n, "residue"], [12n, "residue"]],
+    });
+
+  it("A same L(B), C same L(B), A⊥C never puts A and C in one group", async () => {
+    const f = fresh();
+    await assertIdentity(f.deps, notSameListing(A, C));
+    const first = await assertIdentity(f.deps, sameLocal(A, 11n));
+    expect(first.routedVia).toEqual({ localWorkId: 11n, memberListingId: B });
+    expect(groupOf(f.state, A)).toEqual([B, A]);
+
+    // C names B's CURRENT local work (the {A,B} group's host).
+    const hostOfB = f.state.links.get(B)?.local as bigint;
+    const second = await assertIdentity(f.deps, sameLocal(C, hostOfB));
+    expect(second.routedVia?.memberListingId).toBe(B);
+    expect(second.linkStatus).toBe("unchanged");
+    expect(second.residue?.refused).toHaveLength(1);
+    expect(second.residue?.refused[0].blocking[0].pair).toEqual([A, C]);
+    expect(groupOf(f.state, C)).toEqual([C]);
+    expect(f.state.links.get(A)?.local).not.toBe(f.state.links.get(C)?.local);
+    // No local_work-kind assertion was written, so nothing is pinned.
+    expect(f.state.assertions.every((a) => a.rk === "listing")).toBe(true);
+  });
+
+  it("the same holds in the other order (C first, then A)", async () => {
+    const f = fresh();
+    await assertIdentity(f.deps, notSameListing(A, C));
+    await assertIdentity(f.deps, sameLocal(C, 11n));
+    expect(groupOf(f.state, C)).toEqual([B, C]);
+    const hostOfB = f.state.links.get(B)?.local as bigint;
+    const out = await assertIdentity(f.deps, sameLocal(A, hostOfB));
+    expect(out.residue?.refused).toHaveLength(1);
+    expect(f.state.links.get(A)?.local).not.toBe(f.state.links.get(C)?.local);
+  });
+
+  it("control: without the veto, A same L(B) and C same L(B) form one group with receipts", async () => {
+    const f = fresh();
+    await assertIdentity(f.deps, sameLocal(A, 11n));
+    const hostOfB = f.state.links.get(B)?.local as bigint;
+    const out = await assertIdentity(f.deps, sameLocal(C, hostOfB));
+    expect(out.linkStatus).toBe("linked");
+    expect(out.localWorkId).toBe(hostOfB);
+    expect(groupOf(f.state, A)).toEqual([B, A, C]);
+    expect(f.state.events.map((e) => e["event_type"])).toEqual(["group_merge", "group_merge"]);
+    expect(f.state.events.every((e) => e["actor"] === "path-c-residue@1")).toBe(true);
+  });
+
+  it("records the named local work in the translated assertion's reason", async () => {
+    const f = fresh();
+    await assertIdentity(f.deps, { ...sameLocal(A, 11n), reason: "same cover" });
+    expect(f.state.assertions[0]).toMatchObject({
+      li: A,
+      rk: "listing",
+      ri: B,
+      reason: "same cover [local_work 11 via listing 1]",
+    });
+  });
+
+  it("falls back to the direct path when the local work has no other residue member", async () => {
+    const f = fresh();
+    const out = await assertIdentity(f.deps, sameLocal(A, 12n)); // L12 holds only C
+    // L12 has C, so this one routes; L99 below is empty.
+    expect(out.routedVia).not.toBeNull();
+    const g = residueFake({
+      links: [[A, rlink(10n)]],
+      localWorks: [[10n, "residue"], [99n, "residue"]],
+    });
+    const direct = await assertIdentity(g.deps, sameLocal(A, 99n));
+    expect(direct.routedVia).toBeNull();
+    expect(g.state.assertions).toHaveLength(1);
+    expect(g.state.assertions[0]).toMatchObject({ rk: "local_work", ri: 99n });
+    expect(g.state.links.get(A)?.local).toBe(99n);
+  });
+
+  it("falls back (and rolls the routed write back) when the asserting listing is not residue", async () => {
+    // A is linked to a reference work: not in the residue population.
+    const f = residueFake({
+      links: [[A, { edition: null, work: 21n, local: null, status: "confirmed" }], [B, rlink(11n)]],
+      localWorks: [[11n, "residue"]],
+    });
+    const out = await assertIdentity(f.deps, sameLocal(A, 11n));
+    expect(out.routedVia).toBeNull();
+    // Only the direct local_work assertion survives; the routed
+    // listing↔listing row was rolled back.
+    expect(f.state.assertions).toHaveLength(1);
+    expect(f.state.assertions[0]).toMatchObject({ rk: "local_work", ri: 11n });
+    expect(f.state.links.get(A)?.local).toBe(11n);
+  });
+
+  it("a 'listing' candidate cannot name the listing itself", async () => {
+    const f = fresh();
+    await expect(
+      assertIdentity(f.deps, { ...notSameListing(A, A) }),
+    ).rejects.toThrow("itself");
+    expect(f.state.assertions).toHaveLength(0);
   });
 });
