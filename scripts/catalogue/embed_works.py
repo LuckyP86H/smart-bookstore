@@ -20,9 +20,20 @@ whatever identity evidence the API returns (response shape/pooling
 fields + the model id it was called with). Any mismatch aborts the
 job loudly before a single batch is spent.
 
-Access: Cloudflare Workers AI REST through the registered
-``custom.cloudflare`` connection's surrogate helper -- the API key
-never appears in this process. Cost is MEASURED: every response's
+Access: Cloudflare Workers AI REST. Credentials are attached per call
+(``_authorise``), never at import, so the module's constants and pure
+helpers import anywhere (WP-H2):
+
+* on the VM, the registered ``custom.cloudflare`` connection's
+  surrogate helper (``dynamic_credentials``) -- the API key never
+  appears in this process. This path is unchanged and wins whenever
+  the helper is importable;
+* off the VM (the helper is absent), an owner-supplied
+  ``$CLOUDFLARE_API_TOKEN``, sent only as a Bearer header to
+  ``api.cloudflare.com`` and never printed or logged;
+* with neither, the call raises before any request is opened.
+
+Cost is MEASURED: every response's
 ``result.meta`` carries input tokens and neurons, which are summed
 into the run record (``out/embed_run.json``).
 
@@ -49,21 +60,25 @@ import json
 import os
 import sys
 import time
-import urllib.error
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
-from dynamic_credentials import add_surrogate_to_request  # noqa: E402
+# The credential helper and the HTTP client are imported inside the call
+# path (``_authorise`` / ``cf_call``), not here: importing this module for
+# its constants (WP-L1's live-apply kit) loads no network client and needs
+# no VM-only path.
+DYNAMIC_CREDENTIALS_DIR = "/opt/muse/skills/custom-connector-setup/bin"
+TOKEN_ENV = "CLOUDFLARE_API_TOKEN"
+API_HOST = "api.cloudflare.com"
 
 EMBEDDING_MODEL = "@cf/baai/bge-m3"
 EXPECTED_DIM = 1024
 ACCOUNT_ID = "054a2aa930cbabae6faeb7c7a4ce4da3"
-API_BASE = "https://api.cloudflare.com/client/v4"
+API_BASE = f"https://{API_HOST}/client/v4"
 RECIPE_ID = "work-v1:title+author_names+subjects[:10]"
 PROBE_TEXT = "pathb model identity probe — Path B fitting, PR 4"
 USER_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -89,14 +104,54 @@ def log_progress(data_dir: Path, message: str) -> None:
         handle.write(line + "\n")
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        raise RuntimeError("redirect refused, verify the endpoint")
+def _load_surrogate():
+    """The VM's surrogate helper, or None when it is not installed."""
+    if DYNAMIC_CREDENTIALS_DIR not in sys.path:
+        sys.path.insert(0, DYNAMIC_CREDENTIALS_DIR)
+    try:
+        from dynamic_credentials import add_surrogate_to_request  # noqa: PLC0415
+    except ImportError:
+        return None
+    return add_surrogate_to_request
+
+
+def _authorise(req) -> str:
+    """Attach credentials to ``req``; return which path was used
+    (``"surrogate"`` or ``"token_env"``), never the credential itself.
+
+    The surrogate (VM) path wins whenever its helper is importable, so
+    the VM behaves as it did before WP-H2. Otherwise
+    ``$CLOUDFLARE_API_TOKEN`` is sent as a Bearer header, and only to
+    ``api.cloudflare.com`` (the surrogate's own allowed host). With
+    neither, this raises before any request is opened."""
+    add_surrogate = _load_surrogate()
+    if add_surrogate is not None:
+        add_surrogate(req, "custom.cloudflare", allowed_hosts=[API_HOST])
+        return "surrogate"
+    token = os.environ.get(TOKEN_ENV, "").strip()
+    if not token:
+        raise RuntimeError(
+            "no Cloudflare credentials: the custom.cloudflare surrogate "
+            f"helper is not installed here and ${TOKEN_ENV} is not set")
+    host = urlsplit(req.full_url).hostname
+    if host != API_HOST:
+        raise RuntimeError(
+            f"refusing to send ${TOKEN_ENV} to {host!r} (only {API_HOST})")
+    req.add_header("Authorization", f"Bearer {token}")
+    return "token_env"
 
 
 def cf_call(path: str, payload: dict | None, timeout: float = 120.0):
-    """One Cloudflare API call through the surrogate. Returns
-    (status, parsed_json_or_error_dict). Never prints credentials."""
+    """One Cloudflare API call, credentials from ``_authorise``. Returns
+    (status, parsed_json_or_error_dict). Never prints credentials.
+    Redirects are refused, so a credential never follows one."""
+    import urllib.error  # noqa: PLC0415
+    import urllib.request  # noqa: PLC0415
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args):
+            raise RuntimeError("redirect refused, verify the endpoint")
+
     data = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request(
         f"{API_BASE}{path}",
@@ -106,8 +161,7 @@ def cf_call(path: str, payload: dict | None, timeout: float = 120.0):
                  "Content-Type": "application/json",
                  "Accept": "application/json"},
     )
-    add_surrogate_to_request(req, "custom.cloudflare",
-                             allowed_hosts=["api.cloudflare.com"])
+    _authorise(req)
     opener = urllib.request.build_opener(_NoRedirect())
     try:
         with opener.open(req, timeout=timeout) as resp:

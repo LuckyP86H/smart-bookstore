@@ -35,11 +35,15 @@ connection string in `DATABASE_URL`), except for the re-embed.
   `opencc-python-reimplemented`, per `scripts/catalogue/requirements.txt`).
   Below, `PY` is that venv's `python`, and `DATA_DIR` is the data dir that
   holds `parquet/` and `out/`.
-- **The re-embed steps run on the VM, not your machine.** S2's
-  `reembed_books.py` and its re-run after S6 (S6r) reach Workers AI through
-  the VM's `custom.cloudflare` connector helper and read `/opt/muse/...`
-  paths, so run those two commands in a terminal on the VM. Every other
-  **[terminal]** step runs from your machine.
+- **The re-embed steps run on the VM or on your machine (WP-H2).** S2's
+  `reembed_books.py --apply` and its re-run after S6 (S6r) reach Workers
+  AI. On the VM they use the `custom.cloudflare` connector helper, as
+  before. On your machine (no helper installed) they need a Cloudflare API
+  token with Workers AI access in `CLOUDFLARE_API_TOKEN`: set it in the
+  environment only, like `DATABASE_URL`, and never print it. The client
+  sends it only to `api.cloudflare.com`. The dry run makes no Workers AI
+  call, so it needs neither. Every other **[terminal]** step runs from
+  your machine.
 - **Python scripts default to a dry run.** Run each one without `--apply`
   first. Compare its counts with the ones below, then re-run with
   `--apply`. `--apply` is one transaction, and a second `--apply` changes
@@ -71,18 +75,17 @@ cannot serve against live without it.
    when you apply. Check V21 just before you apply.
 2. **[dashboard]** SQL editor → paste
    `supabase/migrations/20261111130700_p4_pr5_embedding_switch.sql` → Run.
-3. **[terminal, on the VM]**
+3. **[terminal]** (on the VM, or on your machine with
+   `CLOUDFLARE_API_TOKEN` set for `--apply`; see "Before you start")
    ```sh
-   DATABASE_URL=... CLOUDFLARE_ACCOUNT_ID=... PY scripts/pathb-online/reembed_books.py          # dry run
+   DATABASE_URL=... PY scripts/pathb-online/reembed_books.py                                  # dry run
    DATABASE_URL=... CLOUDFLARE_ACCOUNT_ID=... PY scripts/pathb-online/reembed_books.py --apply
    ```
    With 0 books, both runs report `rows needing (re-)embedding: 0` and
-   write nothing. Each run still makes one F7 probe call first: the
-   script probes before it connects, so its dry run is not
-   network-free. **Note:** this
-   script reaches Workers AI through the VM's `custom.cloudflare` connector
-   helper, so as written it runs only on the VM (see the build log, "Needs
-   from other WPs").
+   write nothing. The dry run is network-free: it prints
+   `F7 probe: not run (dry run, ...)` and only reads `books`. `--apply`
+   makes one F7 probe call first, before it opens the database; a wrong
+   dimension aborts with `F7 ABORT` and nothing written.
 - **Check:** V06 `vector(1024) (1024)`, V07 `4`, V08 `0`.
 - **Re-run after S6 (step S6r):** S6 inserts 8 listings with NULL
   embeddings. Run `reembed_books.py --apply` again after S6 (V08 then reads
@@ -174,7 +177,8 @@ DATABASE_URL=... node scripts/seed/.link_seed.bundle.mjs
   `automatic = 6`, V25 `auto_linked = 6; rejected >= 1`. These are the seed
   gate's numbers on the same slice. The generator picks its anchors from the
   loaded slice, so read its printed picks if a count differs.
-- **S6r — then re-run `reembed_books.py --apply` on the VM** (S2 note):
+- **S6r — then re-run `reembed_books.py --apply`** (on the VM or with
+  `CLOUDFLARE_API_TOKEN`; S2 note):
   V08 `8`.
 - **Rollback:** `PY scripts/seed/generate_synthetic.py --staging --reset`
   removes the seed stores and listings with their sales, reviews, links and
