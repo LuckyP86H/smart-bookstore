@@ -24,12 +24,28 @@ class FakeDb {
   claimAttempts = 0;
   evidenceInserts = 0;
   regroupDue = false;
+  // WP-H5: when set, the 1a reconcile answer is computed from these
+  // assertion rows instead of assertedRows. The fake honours the
+  // listing↔listing exclusion only if the SQL it is sent carries it,
+  // so these tests fail if the filter is dropped from sweep.ts. (The
+  // SQL's real semantics are checked against Postgres; see
+  // docs/WP-H5-BUILD-LOG.md.)
+  assertionFixture: { leftId: bigint; rightKind: string }[] | null = null;
 
   run: QueryRunner = async (text, values) => {
     this.calls.push({ text, values });
     const rows = (v: unknown): QueryRow[] => v as QueryRow[];
     // Sweep reconcile queries.
-    if (text.includes("SELECT DISTINCT a.left_id")) return rows(this.assertedRows);
+    if (text.includes("SELECT DISTINCT a.left_id")) {
+      if (this.assertionFixture === null) return rows(this.assertedRows);
+      const excludesListing = text.includes("a.right_kind <> 'listing'");
+      const ids = new Set<bigint>();
+      for (const a of this.assertionFixture) {
+        if (excludesListing && a.rightKind === "listing") continue;
+        ids.add(a.leftId);
+      }
+      return rows([...ids].map((id) => ({ listing_id: id })));
+    }
     if (text.includes("b.isbn IS NULL")) return rows(this.orphanRows);
     if (text.includes("SELECT 1 AS due")) return rows(this.regroupDue ? [{ due: 1 }] : []);
     // Claim loop: the orphaned task is reclaimable.
@@ -393,5 +409,69 @@ describe("runSweep — residue_regroup (WP-H3, §16.6 item 7)", () => {
       db.calls.some((c) => c.text.includes("lw.created_from = 'residue'")),
     ).toBe(true);
     expect(db.calls.filter((c) => c.text.includes("INSERT INTO public.identity_events"))).toHaveLength(0);
+  });
+});
+
+describe("runSweep — 1a skips listing↔listing assertions (WP-H5, §16.6 item 39)", () => {
+  const sweep = (db: FakeDb) =>
+    runSweep({ run: db.run, begin: db.begin, workerId: "sweep", pathbEnabled: true });
+  const enqueued = (db: FakeDb, kind: string) =>
+    db.calls.filter(
+      (c) => c.text.includes("INSERT INTO public.tasks") && c.values[0] === kind,
+    );
+
+  it("a listing↔listing assertion no longer enqueues a rederive", async () => {
+    const db = new FakeDb();
+    db.assertionFixture = [{ leftId: 61n, rightKind: "listing" }];
+    db.claimRows = [];
+    const result = await sweep(db);
+    expect(result.enqueuedRederive).toBe(0);
+    expect(enqueued(db, "rederive")).toHaveLength(0);
+  });
+
+  it("ref/local assertions still enqueue a rederive for their left listing", async () => {
+    const db = new FakeDb();
+    db.assertionFixture = [
+      { leftId: 55n, rightKind: "ref_edition" },
+      { leftId: 56n, rightKind: "ref_work" },
+      { leftId: 57n, rightKind: "local_work" },
+      // 58 has a ref assertion too, so it is still re-derived once.
+      { leftId: 58n, rightKind: "listing" },
+      { leftId: 58n, rightKind: "ref_work" },
+      { leftId: 61n, rightKind: "listing" },
+    ];
+    db.claimRows = [];
+    const result = await sweep(db);
+    expect(result.enqueuedRederive).toBe(4);
+    expect(enqueued(db, "rederive").map((c) => c.values[1])).toEqual([55n, 56n, 57n, 58n]);
+  });
+
+  it("1a excludes listing↔listing rows from the row source and both newest-assertion subqueries", async () => {
+    const db = new FakeDb();
+    db.claimRows = [];
+    await sweep(db);
+    const q = db.calls.find((c) => c.text.includes("SELECT DISTINCT a.left_id"));
+    expect(q?.text).toContain("a.left_kind = 'listing' AND a.right_kind <> 'listing'");
+    // The receipt comparison and the done-task settle marker both look
+    // at the newest ref/local assertion only, so a later listing↔listing
+    // assertion cannot make a settled listing look unsettled.
+    expect(q?.text).toContain("AND a2.right_kind <> 'listing')");
+    expect(q?.text).toContain("AND a3.right_kind <> 'listing'");
+    expect(q?.text.match(/right_kind <> 'listing'/g)).toHaveLength(3);
+  });
+
+  it("step 1c's regroup is unaffected: a listing↔listing assertion still enqueues residue_regroup", async () => {
+    const db = new FakeDb();
+    db.assertionFixture = [{ leftId: 61n, rightKind: "listing" }];
+    db.regroupDue = true;
+    db.claimRows = [];
+    const result = await sweep(db);
+    expect(result.enqueuedRederive).toBe(0);
+    expect(result.enqueuedRegroup).toBe(1);
+    expect(enqueued(db, "residue_regroup")).toHaveLength(1);
+    const due = db.calls.find((c) => c.text.includes("SELECT 1 AS due"));
+    // 1c still reads exactly the listing↔listing rows 1a now skips.
+    expect(due?.text).toContain("a.left_kind = 'listing' AND a.right_kind = 'listing'");
+    expect(due?.text).not.toContain("<> 'listing'");
   });
 });
