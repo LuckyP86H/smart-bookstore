@@ -41,6 +41,9 @@ B-shelf: if ``parquet/benchmarks/b_shelf.parquet`` exists in the
 data dir it is evaluated with the identical code path; if it does
 not exist (it is owner-provided data, §10 item 6), the result
 records ``b_shelf: PENDING OWNER DATA`` and nothing is fabricated.
+B-shelf alone also reports per stratum (``strata``: zh / non_zh /
+pre1987_zh / no_isbn / with_isbn, see ``SHELF_STRATA``; WP-H2), from
+the same candidates and scores; B-enzh's output has no such block.
 
 Absent-answer accounting (WP-S1): a case with a null true work (the
 decided answer "no reference work", e.g. a pre-1987 local work) is
@@ -213,6 +216,40 @@ def account_variant(case_records: list, candidates: dict, by_case: dict,
     return result
 
 
+# B-shelf strata (plan §3.4, §4.3; WP-H2). Overlapping tags, so a case
+# can sit in several: language (zh / non_zh, via facets.language_tags),
+# pre-1987 Chinese (mainland books before 1987 carry a 统一书号 instead
+# of an ISBN, §3.1), and ISBN presence from the case's ``isbn_masked``
+# (True = the book has one, withheld; False = it genuinely has none;
+# None = not recorded, in neither ISBN stratum).
+SHELF_STRATA = ("zh", "non_zh", "pre1987_zh", "no_isbn", "with_isbn")
+PRE_ISBN_ZH_YEAR = 1987
+
+
+def shelf_strata(case: dict) -> list:
+    """The SHELF_STRATA tags one case record belongs to (pure)."""
+    zh = "zho" in facets.language_tags(case.get("languages"))
+    tags = ["zh" if zh else "non_zh"]
+    year = case.get("publish_year")
+    if zh and year is not None and year < PRE_ISBN_ZH_YEAR:
+        tags.append("pre1987_zh")
+    if case.get("isbn_masked") is False:
+        tags.append("no_isbn")
+    elif case.get("isbn_masked") is True:
+        tags.append("with_isbn")
+    return tags
+
+
+def stratum_members(case_records: list) -> dict:
+    """{stratum: [case records]} over SHELF_STRATA, every stratum
+    present (possibly empty), case order kept."""
+    members: dict = {s: [] for s in SHELF_STRATA}
+    for case in case_records:
+        for tag in shelf_strata(case):
+            members[tag].append(case)
+    return members
+
+
 def register_listing_authors(cat, case_rows: list) -> int:
     """Register B-shelf author keys that are not OL author keys.
 
@@ -261,8 +298,13 @@ def variant_author(case: dict, ed: dict, variant: str) -> str:
 def evaluate_suite(cat, data_dir: Path, suite_name: str,
                    case_records: list, editions: list, ed_by_key: dict,
                    weights, thresholds, conn, work_emb, case_vecs,
-                   tf) -> dict:
-    """Score one suite under every ablation variant."""
+                   tf, by_stratum: bool = False) -> dict:
+    """Score one suite under every ablation variant.
+
+    ``by_stratum`` (B-shelf only, WP-H2) adds a ``strata`` block: the
+    same ``account_variant`` over each SHELF_STRATA subset, reusing the
+    suite's candidates and scores (nothing is re-blocked or re-scored).
+    Off by default, so B-enzh's output is unchanged."""
     work_row = {}
     mat = None
     if work_emb is not None:
@@ -324,6 +366,8 @@ def evaluate_suite(cat, data_dir: Path, suite_name: str,
     n_absent = len(case_records) - n_present
 
     results: dict = {}
+    members = stratum_members(case_records) if by_stratum else {}
+    strata_results: dict = {s: {} for s in members}
     author_band_by_variant: dict = {}
     for variant in VARIANTS:
         use_emb = variant in ("+emb", "full")
@@ -364,6 +408,9 @@ def evaluate_suite(cat, data_dir: Path, suite_name: str,
             })
         results[variant] = account_variant(
             case_records, candidates, by_case, ed_by_key, thresholds)
+        for stratum, subset in members.items():
+            strata_results[stratum][variant] = account_variant(
+                subset, candidates, by_case, ed_by_key, thresholds)
     # Author-band movement: pairs whose author band is 'alias' in a
     # variant but not in base (the witnesses' visible effect).
     base_bands = author_band_by_variant["base"]
@@ -399,6 +446,19 @@ def evaluate_suite(cat, data_dir: Path, suite_name: str,
         # "no reference work" rows): B-enzh output keeps its shape.
         out["n_cases_present_answer"] = n_present
         out["n_cases_absent_answer"] = n_absent
+    if by_stratum:
+        out["strata"] = {
+            "note": ("overlapping tags: language via facets.language_tags; "
+                     f"pre1987_zh = zh and publish_year < {PRE_ISBN_ZH_YEAR}; "
+                     "no_isbn / with_isbn from isbn_masked (False / True; "
+                     "unrecorded is in neither). Small strata: read the "
+                     "Wilson intervals, not the point values."),
+            **{s: {"n_cases": len(subset),
+                   "n_cases_present_answer": sum(
+                       1 for c in subset if is_present_answer(c)),
+                   "variants": strata_results[s]}
+               for s, subset in members.items()},
+        }
     return out
 
 
@@ -582,7 +642,7 @@ def main(argv=None) -> int:
             cat, data_dir, "b_shelf", shelf_cases, editions2,
             {e["key"]: e for e in editions2},
             weights, thresholds, conn, work_emb, case_vecs,
-            pathb.TermFreq(editions2))
+            pathb.TermFreq(editions2), by_stratum=True)
     else:
         out["b_shelf"] = "PENDING OWNER DATA"
     conn.close()
