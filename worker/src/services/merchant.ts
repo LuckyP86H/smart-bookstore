@@ -502,10 +502,11 @@ export function createMerchantService(
       if (
         req.candidateKind !== "ref_work" &&
         req.candidateKind !== "ref_edition" &&
-        req.candidateKind !== "local_work"
+        req.candidateKind !== "local_work" &&
+        req.candidateKind !== "listing"
       ) {
         throw new ConnectError(
-          "candidate_kind must be ref_work, ref_edition or local_work",
+          "candidate_kind must be ref_work, ref_edition, local_work or listing",
           Code.InvalidArgument,
         );
       }
@@ -570,6 +571,25 @@ export function createMerchantService(
           if (rows.length === 0) {
             throw new ConnectError(
               `candidate work ${req.candidateId} does not exist`,
+              Code.InvalidArgument,
+            );
+          }
+        } else if (req.candidateKind === "listing") {
+          // A listing↔listing assertion (§16.6 item 7): residue.ts
+          // groups from these. The schema forbids a self pair.
+          if (req.candidateId === req.listingId) {
+            throw new ConnectError(
+              "candidate listing must differ from listing_id",
+              Code.InvalidArgument,
+            );
+          }
+          const rows = await run(
+            `SELECT id FROM public.books WHERE id = $1`,
+            [req.candidateId],
+          );
+          if (rows.length === 0) {
+            throw new ConnectError(
+              `candidate listing ${req.candidateId} does not exist`,
               Code.InvalidArgument,
             );
           }

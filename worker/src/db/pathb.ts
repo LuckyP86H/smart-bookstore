@@ -29,6 +29,8 @@ import { normalizeScript } from "../identity/opencc";
 import { normalizeUbn } from "../identity/ubn";
 import type { Db, QueryRunner, TransactionRunner } from "./client";
 import { appendIdentityEvent } from "./receipts";
+import { deriveResidueGroups, type ResidueSummary } from "./residue";
+import { MEMBER_STATUS_SQL } from "./works";
 
 export interface PathBDeps {
   run: QueryRunner;
@@ -71,6 +73,15 @@ export interface RankedCandidate {
   workTitle: string | null;
   authorDisplay: string | null;
   isbn13: string | null;
+  // Edition facets carried from CandidateRow (§16.6 item 9), so a
+  // ranked list feeds identity/shortlist.ts's capShortlist and
+  // pickDiscriminatingQuestion directly: RankedCandidate is
+  // structurally a ShortlistEdition (field names match it).
+  publisher: string | null;
+  publishYear: number | null;
+  pageCount: number | null;
+  language: string | null;
+  unifiedBookNumber: string | null;
   score: number;
   bands: Bands;
   outcome: "proposed" | "rejected";
@@ -389,7 +400,9 @@ export function authorVerdict(
 // Candidate generation + ranking
 // ---------------------------------------------------------------------------
 
-interface CandidateRow {
+/** One reference edition as candidateRows reads it (exported for
+ * identity/shortlist.ts, §16.6 item 9). */
+export interface CandidateRow {
   editionId: bigint;
   workId: bigint;
   editionTitle: string | null;
@@ -674,6 +687,11 @@ export async function rankCandidates(
       workTitle: candidate.workTitle,
       authorDisplay: candidate.authorDisplay,
       isbn13: candidate.isbn13,
+      publisher: candidate.publisher,
+      publishYear: candidate.publishYear,
+      pageCount: candidate.pageCount,
+      language: candidate.language,
+      unifiedBookNumber: candidate.unifiedBookNumber,
       score,
       bands,
       outcome,
@@ -760,7 +778,10 @@ export async function resolveListingPathB(
 
 export interface AssertionInput {
   listingId: bigint;
-  candidateKind: "ref_work" | "ref_edition" | "local_work";
+  /** 'listing' (§16.6 item 7): a listing↔listing assertion, the input
+   * residue.ts groups from. deriveResidueGroups applies it in the same
+   * transaction; deriveListingInTx never does. */
+  candidateKind: "ref_work" | "ref_edition" | "local_work" | "listing";
   candidateId: bigint;
   relation: "same" | "not_same";
   level: "work" | "edition";
@@ -812,6 +833,13 @@ function linkStateJson(link: LinkState | null): Record<string, unknown> {
     status: link.status,
   };
 }
+
+/** The right-hand kinds deriveListingInTx links a listing to. */
+const DERIVED_KINDS: ReadonlySet<string> = new Set([
+  "ref_edition",
+  "ref_work",
+  "local_work",
+]);
 
 /**
  * Re-derives one listing's link from its assertions + evidence, in
@@ -880,7 +908,13 @@ export async function deriveListingInTx(
     }
   }
 
-  const same = assertions.filter((a) => a.relation === "same");
+  // Only the three kinds this function derives from (§16.6 item 6). A
+  // listing↔listing 'same' belongs to residue.ts's group derivation;
+  // left in this list, a later one would become `chosen`, match no
+  // branch below, and shadow an earlier ref-work 'same'.
+  const same = assertions.filter(
+    (a) => a.relation === "same" && DERIVED_KINDS.has(a.rightKind),
+  );
   let target: LinkState | null = existing;
   let recoveredIsbn13: string | null = null;
 
@@ -1059,6 +1093,150 @@ export async function rederiveListing(
   return summary;
 }
 
+/** What assertIdentity returns: the listing's derived link afterwards,
+ * the assertion written, and, when the residue derivation ran in the
+ * same transaction, its summary (refused merges included). */
+export type AssertionResult = DerivationSummary & {
+  assertionId: bigint;
+  residue: ResidueSummary | null;
+  /** Set when a residue listing's 'same' on a local work was written as
+   * a listing↔listing assertion against a member of that local work. */
+  routedVia: { localWorkId: bigint; memberListingId: bigint } | null;
+};
+
+/** Thrown inside the routed transaction to roll it back when the
+ * residue derivation would not apply the translated assertion. */
+class NotResidueRoutable extends Error {}
+
+/** Runs deriveResidueGroups inside the caller's transaction: its
+ * `begin` reuses `tx` instead of opening a second transaction. */
+function residueInTx(tx: QueryRunner): Promise<ResidueSummary> {
+  return deriveResidueGroups({ run: tx, begin: async (fn) => fn(tx) });
+}
+
+/** The lowest-id OTHER residue member of a residue local work, or null.
+ * Same population shape as residue.ts's readInputs: a "local alone"
+ * link with a membership status on a local work created_from
+ * 'residue'. */
+async function residueMemberOf(
+  tx: QueryRunner,
+  localWorkId: bigint,
+  exceptListingId: bigint,
+): Promise<bigint | null> {
+  const rows = await tx(
+    `SELECT ll.listing_id AS listing_id
+     FROM public.listing_links ll
+     JOIN public.local_works lw ON lw.id = ll.local_work_id
+     WHERE ll.local_work_id = $1 AND ll.listing_id <> $2
+       AND ll.edition_ref_id IS NULL AND ll.work_ref_id IS NULL
+       AND ${MEMBER_STATUS_SQL}
+       AND lw.created_from = 'residue'
+     ORDER BY ll.listing_id ASC
+     LIMIT 1`,
+    [localWorkId, exceptListingId],
+  );
+  return toBigIntOrNull(rows[0]?.["listing_id"]);
+}
+
+/** The one INSERT INTO assertions (left side is always the listing). */
+async function insertAssertion(
+  tx: QueryRunner,
+  input: AssertionInput,
+  right: { kind: string; id: bigint; reason: string | null },
+): Promise<bigint> {
+  const rows = await tx(
+    `INSERT INTO public.assertions
+       (left_kind, left_id, right_kind, right_id, relation, level, asserted_by, reason)
+     VALUES ('listing', $1, $2, $3, $4, $5, $6, $7)
+     RETURNING id`,
+    [
+      input.listingId,
+      right.kind,
+      right.id,
+      input.relation,
+      input.level,
+      input.assertedBy,
+      right.reason,
+    ],
+  );
+  return toBigIntOrNull(rows[0]?.["id"]) ?? 0n;
+}
+
+/** The summary for an assertion that only the residue derivation acts
+ * on: the listing's link before and after. */
+function residueSummaryFor(
+  listingId: bigint,
+  before: LinkState | null,
+  after: LinkState | null,
+): DerivationSummary {
+  const moved =
+    (before === null) !== (after === null) ||
+    (before !== null &&
+      after !== null &&
+      (before.localWorkId !== after.localWorkId ||
+        before.workRefId !== after.workRefId ||
+        before.editionRefId !== after.editionRefId));
+  return {
+    listingId,
+    linkStatus: !moved ? "unchanged" : after === null ? "unlinked" : "linked",
+    workRefId: after?.workRefId ?? null,
+    editionRefId: after?.editionRefId ?? null,
+    localWorkId: after?.localWorkId ?? null,
+    suppressedProposals: 0,
+    recoveredIsbn13: null,
+  };
+}
+
+/**
+ * A residue listing's 'same' on a local work L, routed through the
+ * group check (§3.2 rule 5; §16.6 item 7). It is written as a
+ * listing↔listing 'same' against L's lowest-id other residue member (a
+ * stable id, chosen at write time), then deriveResidueGroups runs in
+ * the same transaction, so the listing moves only if no cannot-link
+ * pair spans the two groups. Returns null when it cannot be routed: L
+ * has no other residue member, or the derivation would ignore the pair
+ * because an endpoint is not residue or is pinned. In that case the
+ * routed transaction has rolled back and the caller takes the direct
+ * path, which is where pinned and non-residue links already live.
+ */
+async function assertLocalWorkViaResidue(
+  deps: PathBDeps,
+  input: AssertionInput,
+): Promise<AssertionResult | null> {
+  try {
+    return await deps.begin(async (tx) => {
+      const member = await residueMemberOf(tx, input.candidateId, input.listingId);
+      if (member === null) return null;
+      const before = await getLink(tx, input.listingId);
+      const note = `[local_work ${input.candidateId} via listing ${member}]`;
+      const given = input.reason ?? "";
+      const assertionId = await insertAssertion(tx, input, {
+        kind: "listing",
+        id: member,
+        reason: given === "" ? note : `${given} ${note}`,
+      });
+      const residue = await residueInTx(tx);
+      if (
+        residue.ignored.some(
+          (i) => i.id === assertionId && i.reason === "endpoint_not_residue",
+        )
+      ) {
+        throw new NotResidueRoutable();
+      }
+      const after = await getLink(tx, input.listingId);
+      return {
+        ...residueSummaryFor(input.listingId, before, after),
+        assertionId,
+        residue,
+        routedVia: { localWorkId: input.candidateId, memberListingId: member },
+      };
+    });
+  } catch (err) {
+    if (err instanceof NotResidueRoutable) return null;
+    throw err;
+  }
+}
+
 /**
  * THE assertions write path — one implementation used by both the
  * assisted-entry flow and the review screen. Writes the assertion,
@@ -1067,32 +1245,53 @@ export async function rederiveListing(
  * recovers an omitted ISBN into the listing's CANONICAL FACET only:
  * listing_facets.isbn13 is set; books.isbn (the stored ISBN and the
  * (store_id, isbn) upsert key) is never touched.
+ *
+ * Residue (§16.6 item 7): a 'listing' candidate writes a listing↔listing
+ * assertion and re-derives the residue groups in the same transaction.
+ * A residue listing's 'same' on a local work is routed the same way
+ * (assertLocalWorkViaResidue), so it passes the group check instead of
+ * moving the listing pairwise.
  */
 export async function assertIdentity(
   deps: PathBDeps,
   input: AssertionInput,
-): Promise<DerivationSummary & { assertionId: bigint }> {
+): Promise<AssertionResult> {
+  if (input.candidateKind === "listing") {
+    if (input.candidateId === input.listingId) {
+      throw new Error("assertIdentity: a listing cannot be asserted against itself");
+    }
+    return deps.begin(async (tx) => {
+      const before = await getLink(tx, input.listingId);
+      const assertionId = await insertAssertion(tx, input, {
+        kind: "listing",
+        id: input.candidateId,
+        reason: input.reason ?? null,
+      });
+      const residue = await residueInTx(tx);
+      const after = await getLink(tx, input.listingId);
+      return {
+        ...residueSummaryFor(input.listingId, before, after),
+        assertionId,
+        residue,
+        routedVia: null,
+      };
+    });
+  }
+  if (input.candidateKind === "local_work" && input.relation === "same") {
+    const routed = await assertLocalWorkViaResidue(deps, input);
+    if (routed !== null) return routed;
+  }
+
   let assertionId = 0n;
   // Holder object: a plain `let` assigned inside the transaction
   // callback defeats TS control-flow narrowing at the return site.
   const holder: { summary: DerivationSummary | null } = { summary: null };
   await deps.begin(async (tx) => {
-    const rows = await tx(
-      `INSERT INTO public.assertions
-         (left_kind, left_id, right_kind, right_id, relation, level, asserted_by, reason)
-       VALUES ('listing', $1, $2, $3, $4, $5, $6, $7)
-       RETURNING id`,
-      [
-        input.listingId,
-        input.candidateKind,
-        input.candidateId,
-        input.relation,
-        input.level,
-        input.assertedBy,
-        input.reason ?? null,
-      ],
-    );
-    assertionId = toBigIntOrNull(rows[0]?.["id"]) ?? 0n;
+    assertionId = await insertAssertion(tx, input, {
+      kind: input.candidateKind,
+      id: input.candidateId,
+      reason: input.reason ?? null,
+    });
     const derived = await deriveListingInTx(tx, input.listingId, input.assertedBy);
     holder.summary = derived;
     if (
@@ -1121,6 +1320,8 @@ export async function assertIdentity(
     suppressedProposals: result.suppressedProposals,
     recoveredIsbn13: result.recoveredIsbn13,
     assertionId,
+    residue: null,
+    routedVia: null,
   };
 }
 
