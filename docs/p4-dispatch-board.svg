@@ -2,7 +2,7 @@
 <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#7cc4ff"/></marker></defs>
 <rect width="1280" height="864" fill="#0f131a"/>
 <text x="16" y="38" font-size="21" font-weight="bold" fill="#e8ecf3">P4 Act 1 — remaining work, dispatch board</text>
-<text x="16" y="58" font-size="12.5" fill="#aeb8c8">Status 2026-11-27 · branch feat/worker-native-route-b @ 23686ac · source of truth: docs/P4-BOOKS-FINAL-PLAN.md §16</text>
+<text x="16" y="58" font-size="12.5" fill="#aeb8c8">Status 2026-11-27 · branch feat/worker-native-route-b @ 03617ec · source of truth: docs/P4-BOOKS-FINAL-PLAN.md §16</text>
 <text x="16" y="88" font-size="12" font-weight="bold" fill="#3fb950">MERGED</text>
 <rect x="16" y="98" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
 <text x="28" y="121" font-size="14" font-weight="bold" fill="#e8ecf3">PR 1 <tspan fill="#3fb950" font-size="12">✓ #62 · #74</tspan></text>
@@ -29,8 +29,8 @@
 <text x="28" y="583" font-size="14" font-weight="bold" fill="#e8ecf3">Wave 1 <tspan fill="#3fb950" font-size="12">✓ #81–#91</tspan></text>
 <text x="28" y="603" font-size="11.5" fill="#aeb8c8">H1 S1½ 8A 8C 9A 8B L1 + fixes</text>
 <rect x="16" y="626" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
-<text x="28" y="649" font-size="14" font-weight="bold" fill="#e8ecf3">Waves 2–3 <tspan fill="#3fb950" font-size="12">✓ #92–#97</tspan></text>
-<text x="28" y="669" font-size="11.5" fill="#aeb8c8">H2 H3 H4 H5 + docs</text>
+<text x="28" y="649" font-size="14" font-weight="bold" fill="#e8ecf3">Waves 2–3 <tspan fill="#3fb950" font-size="12">✓ #92–#98</tspan></text>
+<text x="28" y="669" font-size="11.5" fill="#aeb8c8">H2–H5 · decision 40 + docs</text>
 <rect x="210" y="70" width="788" height="232" rx="12" fill="#141922" stroke="#3a4356"/>
 <text x="224" y="89" font-size="12.5" font-weight="bold" fill="#aeb8c8">PR 8 · photo flows (Step 9)</text>
 <rect x="210" y="312" width="788" height="124" rx="12" fill="#141922" stroke="#3a4356"/>
@@ -133,11 +133,11 @@
 <text x="236" y="681" font-size="11" fill="#aeb8c8">H4 #97 · H5 #96 · gate 30/30</text>
 <rect x="482" y="604" width="244" height="86" rx="8" fill="#1d232e" stroke="#d29922" stroke-width="1.6"/>
 <text x="494" y="628" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-D40</text>
-<rect x="669.4" y="613" width="49" height="19" rx="9.5" fill="#33270d" stroke="#d29922"/>
-<text x="694" y="626.5" font-size="10" font-weight="bold" fill="#d29922" text-anchor="middle">PR #98</text>
+<rect x="629.8" y="613" width="88" height="19" rx="9.5" fill="#33270d" stroke="#d29922"/>
+<text x="674" y="626.5" font-size="10" font-weight="bold" fill="#d29922" text-anchor="middle">DONE #98 · ½</text>
 <text x="494" y="648" font-size="12.5" fill="#e8ecf3">Decision 40</text>
-<text x="494" y="666" font-size="11" fill="#aeb8c8">singleton residue writer</text>
-<text x="494" y="681" font-size="11" fill="#aeb8c8">PR #98 open · in review</text>
+<text x="494" y="666" font-size="11" fill="#aeb8c8">unlinked half merged: #98</text>
+<text x="494" y="681" font-size="11" fill="#aeb8c8">ref-linked half: owner's nod</text>
 <rect x="740" y="604" width="244" height="86" rx="8" fill="#1d232e" stroke="#d29922" stroke-width="1.6" stroke-dasharray="6 4"/>
 <text x="752" y="628" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-N1</text>
 <rect x="907.6" y="613" width="68" height="19" rx="9.5" fill="#33270d" stroke="#d29922"/>

@@ -13,7 +13,7 @@
 - Status: PLANNING ONLY. No code, no pushes, no DB changes were made for this document. Building
   starts only on the owner's nod on this plan.
 - **Status update (2026-11-25): BUILDING — PRs 1–7 are merged** (#62/#74, #63, #67, #75, #78,
-  #79, #80), **and so is wave 1 of §16's work packages** (#81–#88, then #89–#91), **and waves 2–3** (H2 #93, H3 #94, H4 #97, H5 #96; branch head `23686ac`). What
+  #79, #80), **and so is wave 1 of §16's work packages** (#81–#88, then #89–#91), **and waves 2–3** (H2 #93, H3 #94, H4 #97, H5 #96, then #98; branch head `03617ec`). What
   remains of Act 1 — the rest of PR 8 and PR 9, the live apply, the open follow-ups and the owner
   inputs — is in **§16**, laid out as work packages that can be handed to several coding agents
   at once. The sections above §16 are the plan of record; dated annotations mark
@@ -907,7 +907,7 @@ Sequencing notes:
 ## 16. Status at 2026-11-25 and the remaining work, as agent work packages
 
 PRs 1–7 are merged, and so is wave 1 of the work packages below (#81–#88), plus the three
-follow-up PRs #89–#91, wave 2 (H3 #94, H2 #93) and wave 3 (H4 #97, H5 #96; branch head `23686ac`).
+follow-up PRs #89–#91, wave 2 (H3 #94, H2 #93) and wave 3 (H4 #97, H5 #96) and #98 (decision 40; branch head `03617ec`).
 This section is the working index for the rest of Act 1. It does four things: it records what is
 verified true today, it lists every input only the owner can supply, it splits PR 8 and PR 9 into
 **work packages (WPs)**, and it keeps the one list of open follow-ups (§16.6). Each WP is sized
@@ -952,7 +952,7 @@ GIF.
 
 | What | Finding | How checked |
 |---|---|---|
-| Merged PRs | PR 1 #62 + v3 #74 · PR 2 #63 · PR 3 #67 · PR 4 #75 · PR 5 #78 · PR 6 #79 · PR 7 #80 (head `4cbbc31`); then #81 (§16 + container tombstone, `e09cfac`) and wave 1 #82–#88 (head `5831397`); then #89 (re-embed token total, `ae4bff6`), #91 (dev route removed, `7d9c655`) and #90 (docs pass, `0b0b2c2`); #92 (wave-2 prep, `d7788b4`); wave 2: H3 #94 (`6ebb057`), H2 #93 (`3211f4a`); #95 (docs, `fe43353`); wave 3: H4 #97 (`0fd0ab4`), H5 #96 (`23686ac`). Head `23686ac`; npm 457/457 (35 files), 9A gate 30/30, worker typecheck clean, and CI (`ci.yml`) runs on this branch since #94 | `gh pr list`, `git log` |
+| Merged PRs | PR 1 #62 + v3 #74 · PR 2 #63 · PR 3 #67 · PR 4 #75 · PR 5 #78 · PR 6 #79 · PR 7 #80 (head `4cbbc31`); then #81 (§16 + container tombstone, `e09cfac`) and wave 1 #82–#88 (head `5831397`); then #89 (re-embed token total, `ae4bff6`), #91 (dev route removed, `7d9c655`) and #90 (docs pass, `0b0b2c2`); #92 (wave-2 prep, `d7788b4`); wave 2: H3 #94 (`6ebb057`), H2 #93 (`3211f4a`); #95 (docs, `fe43353`); wave 3: H4 #97 (`0fd0ab4`), H5 #96 (`23686ac`); decision 40 #98 (`03617ec`). Head `03617ec`; npm 460/460 (35 files), 9A gate 30/30, worker typecheck clean, and CI (`ci.yml`) runs on this branch since #94 | `gh pr list`, `git log` |
 | Live DB — applied | Base 3 migrations + `130000`–`130500` (reference tables, facets, identity store, works projection, AI platform, `review_aspects_queue` `security_invoker=true`). Reference slice loaded: `ref_works` 4,993 · `ref_editions` 20,000 · `ref_authors` 5,070 · `ref_author_aliases` 21,597 · `isbn_index` 13,940 · `works` 4,993 | Supabase table list + catalogue query. Note: `supabase_migrations` records only the 3 base files, because the P4 files went in through the SQL editor. The schema objects are the evidence, not the history table |
 | Live DB — **not** applied | `130600` (the `pathb_bands` / `pathb_title_band` functions + the `pathb-fs-round2` model row) · `130700` (F2: `books.embedding` is still `vector(384)`) · `130800` (no `creations` tables). L1's runbook (#88) applies all three, `130600` first | Same query |
 | Live DB — data | `stores`/`books`/`sales`/`reviews` 0 rows (no cloud accounts, no synthetic listings, no shelf store) · `ref_works.embedding` 0 vectors · `ref_authors.pinyin_key` 0 keys | Same query |
@@ -994,6 +994,8 @@ frontend, the AI service and the security scan. The Go backend and Docker jobs s
 `main`/`develop`, because the Go oracle does not implement the RPCs added since PR 5.
 **Wave 3 merged on 2026-11-27:** #95 (wave-2 docs, `fe43353`), then H4 #97 (`0fd0ab4`) and H5 #96
 (`23686ac`). Head `23686ac`. The 9A gate now also runs H3's routing and sweep checks (30/30).
+Then decision 40's unlinked half, #98 (`03617ec`, by the reviewer, on the owner's approval). Head `03617ec`;
+npm 460/460, 9A gate 30/30.
 Each package's build log is `docs/WP-<id>-BUILD-LOG.md`. What they left open is in §16.6, not
 repeated here.
 
@@ -1021,7 +1023,8 @@ reported back, not made. For a merged package, "Owns" records what it actually c
 | **H5** | Hygiene | **DONE #96** | §16.6 item 39: sweep step 1a ignores listing↔listing assertions (`right_kind <> 'listing'` in its row source and both newest-assertion subqueries), since `deriveListingInTx` acts on none of them; step 1c regroups them | `worker/src/db/sweep.ts`, `worker/src/db/sweep.test.ts` | H3 ✓ | **Met:** npm 457/457 (4 new; they fail against the old `sweep.ts`); worker typecheck clean; PR 5 gate 17/17; a scratch-PG old-vs-new check of 1a/1c 12/12 (not committed) |
 
 **Next.** Waves 2 and 3 (H2–H5) are merged, and no package is agent-ready without owner input.
-Decision 40's implementation is open as #98 (review pending). Owner-gated: **L2** as soon as the
+Decision 40's unlinked half merged as #98 (`03617ec`); its ref-linked half waits on the owner's
+nod. Owner-gated: **L2** as soon as the
 owner runs O8; **S1**'s run on O6; **8D** on O1 + O3 and the
 answers to 8A's questions; **9B** on O7. **8E** follows 8D. **9C runs last** and alone.
 
@@ -1094,7 +1097,7 @@ references to items 1–12 stay stable.)
 
 Paste this block, plus one WP row from §16.3, into each agent's brief. That is the whole brief.
 
-- **Base and branch:** branch from `feat/worker-native-route-b` at its current head (`23686ac` or
+- **Base and branch:** branch from `feat/worker-native-route-b` at its current head (`03617ec` or
   later); name it `feat/p4-wp-<id>` (for example `feat/p4-wp-8d`). Open the PR against
   `feat/worker-native-route-b`. Merging is the owner's word.
 - **Stay in your files.** Touch only the paths your WP owns. A needed change elsewhere is written up
@@ -1158,7 +1161,7 @@ Paste this block, plus one WP row from §16.3, into each agent's brief. That is 
   typecheck, root build with zero `localhost` strings, `test_pathb.py`, `test_benchmarks.py`,
   `test_reembed_books.py` (needs the VM's `dynamic_credentials`, or a local stub as H1 used), plus
   the PR 5/6/7 Postgres gates when SQL is touched, and the suites of any wave-1 package whose files
-  you import. Baseline at `23686ac`: npm 457/457 (35 files), `test_reembed_books.py` 23/23, `test_pathb.py` + `test_benchmarks.py` 36/36, 9A residue gate 30/30, `scripts/enzh` 24, `scripts/live-apply/tests` 38
+  you import. Baseline at `03617ec`: npm 460/460 (35 files), `test_reembed_books.py` 23/23, `test_pathb.py` + `test_benchmarks.py` 36/36, 9A residue gate 30/30, `scripts/enzh` 24, `scripts/live-apply/tests` 38
   (with scratch PG), `scripts/photo` 57.
   Unchanged since `4cbbc31`: PR 7 gate 11/11, PR 6 19/19, PR 5 17/17, catalogue selftest 27 PASS /
   1 WARN / 0 FAIL.
@@ -1212,7 +1215,7 @@ here. Other sections point here instead of repeating it.
 | 29 | H1: should the seeds adopt NFKC? It means deleting `nfkc=False` in two places, and changes 0 of the 17,479 slice ISBNs | a new PR, if adopted | #82 |
 | 30 | Flow (b) in assisted entry (§16.4 item 6): a UI change | — (new UI work) | 8C parked items |
 | 31 | Decision 6 revisit (§16.4 item 4), Path B round 3 (item 8), embedding ~1k completion works (item 9), a ZH refit under §11, and the VOLUME_RE / 分册 question | — | §16.4 |
-| 40 | H3: a `local_work` `same` from a listing **not** in the residue (unlinked ISBN-less, or ref-linked), or into a group a pre-H3 `local_work` assertion already pinned, still takes the direct, unchecked path. Proposal: mint a singleton residue local work for an unlinked listing at assertion time, then route it (the writer 9A parked); needs a link status, `automatic` or `confirmed`. **#98 is open** (by the reviewer): it implements the proposal as `automatic`, for unlinked listings only | a new PR on the owner's nod | #94 |
+| 40 | **Decided 2026-11-27; the unlinked half merged as #98 (`03617ec`).** A `local_work` `same` from a listing **not** in the residue took the direct, unchecked path. The owner approved `automatic`, unlinked-only: the listing mints a singleton residue local work at assertion time (`created_from = 'residue'`) and routes through the residue check, so §3.2 rule 5 can refuse the merge; a pinned target group keeps the direct path and the mint rolls back. **Still open:** a ref-linked listing's `local_work` `same` still takes the direct, unchecked path | a new PR on the owner's nod (ref-linked half) | #94 · #98 |
 
 **Carried from before wave 1** (owner unless noted): the P3 parity harness's real-Postgres
 concurrency check (DEPLOY.md "Parity with the Go backend → Still open"); the selftest's standing WARN

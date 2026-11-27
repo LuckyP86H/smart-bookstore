@@ -693,6 +693,10 @@ function residueFake(init: { links: [bigint, RLink][]; localWorks: [bigint, stri
       const l = state.links.get(values[0] as bigint);
       return rows(l ? [{ edition_ref_id: l.edition, work_ref_id: l.work, local_work_id: l.local, status: l.status }] : []);
     }
+    if (text.includes("FROM public.books WHERE id")) {
+      const id = values[0] as bigint;
+      return rows([{ title: `T${id}`, author: "X" }]);
+    }
     if (text.includes("INSERT INTO public.assertions")) {
       const id = state.nextId;
       state.nextId += 1n;
@@ -746,9 +750,9 @@ function residueFake(init: { links: [bigint, RLink][]; localWorks: [bigint, stri
         edition: values[1] as bigint | null,
         work: values[2] as bigint | null,
         local: values[3] as bigint | null,
-        status: "confirmed",
+        status: text.includes("'automatic'") ? "automatic" : "confirmed",
       });
-      return rows([]);
+      return rows([{ listing_id: values[0] }]);
     }
     if (text.includes("INSERT INTO public.identity_events")) {
       state.events.push(identityEventRecord(text, values));
@@ -902,6 +906,68 @@ describe("assertIdentity — residue 'same' on a local work goes through the gro
     expect(f.state.assertions).toHaveLength(1);
     expect(f.state.assertions[0]).toMatchObject({ rk: "local_work", ri: 11n });
     expect(f.state.links.get(A)?.local).toBe(11n);
+  });
+
+  it("decision 40: an unlinked listing is minted a singleton and routed through the group check", async () => {
+    const U = 4n;
+    const f = fresh();
+    await assertIdentity(f.deps, notSameListing(A, U));
+    await assertIdentity(f.deps, sameLocal(A, 11n));
+    const hostOfB = f.state.links.get(B)?.local as bigint;
+
+    const out = await assertIdentity(f.deps, sameLocal(U, hostOfB));
+    expect(out.routedVia).toEqual({ localWorkId: hostOfB, memberListingId: B });
+    expect(out.mintedLocalWorkId).toBe(500n);
+    expect(out.linkStatus).toBe("linked");
+    expect(out.residue?.refused).toHaveLength(1);
+    expect(out.residue?.refused[0].blocking[0].pair).toEqual([A, U]);
+    expect(out.residue?.skippedPinnedListings).not.toContain(U);
+    expect(groupOf(f.state, U)).toEqual([U]);
+    expect(f.state.links.get(U)).toMatchObject({ local: 500n, status: "automatic" });
+    expect(f.state.links.get(A)?.local).not.toBe(f.state.links.get(U)?.local);
+    expect(f.state.assertions.every((a) => a.rk === "listing")).toBe(true);
+    const mint = f.state.events.find((e) => e["event_type"] === "link");
+    expect(mint?.["local_work_id"]).toBe(500n);
+    expect(mint?.["manifest"]).toMatchObject({
+      decision: "40",
+      minted_local_work_id: "500",
+      routing_outcome: "refused",
+    });
+  });
+
+  it("decision 40 control: without a veto, the minted singleton merges into the named group", async () => {
+    const U = 4n;
+    const f = fresh();
+    const out = await assertIdentity(f.deps, sameLocal(U, 11n));
+    expect(out.routedVia).toEqual({ localWorkId: 11n, memberListingId: B });
+    expect(out.mintedLocalWorkId).toBe(500n);
+    expect(out.linkStatus).toBe("linked");
+    expect(out.localWorkId).toBe(11n);
+    expect(groupOf(f.state, U)).toEqual([B, U]);
+    expect(f.state.links.get(U)?.status).toBe("automatic");
+    expect(f.state.events.map((e) => e["event_type"])).toEqual(["group_merge", "link"]);
+    const mint = f.state.events.find((e) => e["event_type"] === "link");
+    expect(mint?.["manifest"]).toMatchObject({ routing_outcome: "applied" });
+  });
+
+  it("decision 40 falls back (mint rolled back) when the target group is pinned", async () => {
+    const U = 3n;
+    const f = residueFake({
+      links: [
+        [B, rlink(11n)],
+        [A, { edition: null, work: 21n, local: null, status: "confirmed" }],
+      ],
+      localWorks: [[11n, "residue"]],
+    });
+    // A's direct local_work assertion pins L11 (and A).
+    await assertIdentity(f.deps, sameLocal(A, 11n));
+    const out = await assertIdentity(f.deps, sameLocal(U, 11n));
+    expect(out.routedVia).toBeNull();
+    expect(out.mintedLocalWorkId).toBeNull();
+    expect([...f.state.localWorks.keys()]).toEqual([11n]);
+    expect(f.state.assertions).toHaveLength(2);
+    expect(f.state.assertions.every((a) => a.rk === "local_work" && a.ri === 11n)).toBe(true);
+    expect(f.state.links.get(U)?.local).toBe(11n);
   });
 
   it("a 'listing' candidate cannot name the listing itself", async () => {

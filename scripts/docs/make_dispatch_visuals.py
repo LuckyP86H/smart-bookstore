@@ -54,7 +54,7 @@ DONE = [
     ("PR 6", "#79", "work pages complete"),
     ("PR 7", "#80", "EN/ZH stratum"),
     ("Wave 1", "#81–#91", "H1 S1½ 8A 8C 9A 8B L1 + fixes"),
-    ("Waves 2–3", "#92–#97", "H2 H3 H4 H5 + docs"),
+    ("Waves 2–3", "#92–#98", "H2–H5 · decision 40 + docs"),
 ]
 
 LANES = [
@@ -105,8 +105,8 @@ WORK_PACKAGES = [
        ("H1 #82 · H2 #93 · H3 #94", "H4 #97 · H5 #96 · gate 30/30"),
        "done", "DONE", COLS[0], 604),
     WP("D40", "Decision 40",
-       ("singleton residue writer", "PR #98 open · in review"),
-       "part", "PR #98", COLS[1], 604),
+       ("unlinked half merged: #98", "ref-linked half: owner's nod"),
+       "part", "DONE #98 · ½", COLS[1], 604),
     WP("N1", "Owner-nod design",
        ("listing↔listing evidence (11)", "UI for listing candidates (38)"),
        "gated", "NEEDS NOD", COLS[2], 604),
@@ -136,9 +136,9 @@ DECISIONS_NOTE = ("8D waits on the 8A answers and L2 on the re-embed answer; the
 # GIF frames: (caption, highlighted ids). "DONE" = merged column,
 # "O:<ids>" = owner-input rows lit, "LANES" = everything.
 WAVES = [
-    ("Today: PRs 1–7 and waves 1–3 (#81–#97) are merged; head 23686ac.",
+    ("Today: PRs 1–7, waves 1–3 and #98 are merged; head 03617ec.",
      {"DONE", "8A", "8B", "8C", "9A", "L1", "H1", "S1"}),
-    ("Nothing agent-ready is left: #98 is in review; L2 waits on the owner running O8.",
+    ("Nothing agent-ready is left: 40's ref-linked half and 11 need a nod; L2 needs O8.",
      {"D40", "N1", "L2", "O:O8"}),
     ("Owner sends O1 + O3 and answers 8A's questions: 8D runs the benchmark.",
      {"8D", "O:O1", "O:O3"}),
@@ -192,7 +192,7 @@ def svg() -> str:
     add(f'<text x="16" y="38" font-size="21" font-weight="bold" fill="{TEXT}">'
         'P4 Act 1 — remaining work, dispatch board</text>')
     add(f'<text x="16" y="58" font-size="12.5" fill="{SUB}">Status {STATUS_DATE} · '
-        'branch feat/worker-native-route-b @ 23686ac · source of truth: '
+        'branch feat/worker-native-route-b @ 03617ec · source of truth: '
         'docs/P4-BOOKS-FINAL-PLAN.md §16</text>')
 
     # Done column
@@ -336,7 +336,7 @@ def _frame(step: int, caption: str, lit: set[str]):
                                        _font(12.5), _font(11), _font(10, True))
     d.text((16, 18), "P4 Act 1 — remaining work, dispatch sequence",
            font=f_title, fill=_rgb(TEXT))
-    d.text((16, 46), f"Status {STATUS_DATE} · head 23686ac · source of truth: "
+    d.text((16, 46), f"Status {STATUS_DATE} · head 03617ec · source of truth: "
            "docs/P4-BOOKS-FINAL-PLAN.md §16", font=f_s, fill=_rgb(SUB))
 
     done_lit = "DONE" in lit
