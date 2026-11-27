@@ -16,13 +16,35 @@
 
 import * as OpenCC from "opencc-js";
 
-const converter = OpenCC.Converter({ from: "t", to: "cn" });
+// Built on FIRST CALL, not at module load (plan §16.4 item 10, §16.6
+// item 10, risk 6). Building the converter walks the opencc-js
+// dictionaries into lookup tries, which is the expensive part. At
+// module scope that cost landed on every isolate start, including
+// requests that never compare a string (auth, cart, static assets).
+// The configuration is unchanged, so outputs are unchanged.
+type Convert = (text: string) => string;
+let converter: Convert | null = null;
+let builds = 0;
+
+function getConverter(): Convert {
+  if (converter === null) {
+    converter = OpenCC.Converter({ from: "t", to: "cn" });
+    builds += 1;
+  }
+  return converter;
+}
+
+/** How many times the converter has been built in this isolate: 0
+ * before the first conversion, 1 after. For the laziness test. */
+export function converterBuildCount(): number {
+  return builds;
+}
 
 /** Traditional→simplified conversion (no NFKC/case handling here —
  * callers compose it exactly as facets.normalize_text does:
  * NFKC first, then OpenCC, then case-folding). */
 export function toSimplified(text: string): string {
-  return converter(text);
+  return getConverter()(text);
 }
 
 /** NFKC + OpenCC, the shared first two steps of every comparison
