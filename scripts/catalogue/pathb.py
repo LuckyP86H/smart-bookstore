@@ -805,11 +805,15 @@ def embed_case_texts(data_dir: Path, cases: list) -> dict:
     pending = [c for c in cases if c["key"] not in done]
     if pending:
         try:
-            # The import lives inside the try: on a machine without
-            # the surrogate path embed_works cannot be imported at
-            # all, and that must degrade to {} exactly like a failed
-            # Workers AI call (the docstring's promise), not crash
-            # run_fitting.
+            # Since WP-H2 embed_works imports everywhere (credentials
+            # are attached per call, not at import). Off the VM with
+            # no $CLOUDFLARE_API_TOKEN, verify_token() raises before
+            # any request, which degrades to {} exactly like a failed
+            # Workers AI call (the docstring's promise), not a crash
+            # of run_fitting. Off the VM WITH $CLOUDFLARE_API_TOKEN
+            # set, this run does call Workers AI (verify, F7 probe,
+            # then the embed batches). The import stays inside the
+            # try so any import-time failure degrades the same way.
             import embed_works
 
             embed_works.verify_token()
