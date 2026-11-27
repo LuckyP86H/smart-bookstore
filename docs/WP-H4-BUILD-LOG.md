@@ -1,6 +1,6 @@
 # WP-H4 build log: wave-2 leftovers (hygiene lane)
 
-**Status: branch built, not pushed, no PR opened.** Branch `feat/p4-wp-h4`, cut from
+**Status: PR #97 open.** Branch `feat/p4-wp-h4`, cut from
 `feat/worker-native-route-b` @ `fe43353`. Built 2026-11-27. Nothing was written to a live
 database, nothing was deployed, no secret was used, and no network call was made to Cloudflare
 or Supabase. Wrangler was not run.
