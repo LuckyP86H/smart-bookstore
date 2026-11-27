@@ -28,6 +28,7 @@ import { normalizeForAgreement } from "../identity/agreement";
 import { normalizeScript } from "../identity/opencc";
 import { normalizeUbn } from "../identity/ubn";
 import type { Db, QueryRunner, TransactionRunner } from "./client";
+import { appendIdentityEvent } from "./receipts";
 
 export interface PathBDeps {
   run: QueryRunner;
@@ -1005,25 +1006,20 @@ export async function deriveListingInTx(
       [listingId, target.editionRefId, target.workRefId, target.localWorkId],
     );
   }
-  await tx(
-    `INSERT INTO public.identity_events
-       (listing_id, event_type, actor, from_state, to_state, evidence_ids, manifest, model_version_id)
-     VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7::jsonb, $8)`,
-    [
-      listingId,
-      target === null ? "unlink" : existing === null ? "link" : "relink",
-      actor,
-      linkStateJson(existing),
-      linkStateJson(target),
-      evidenceIds,
-      {
-        path: "b",
-        assertion_ids: assertions.map((a) => a.id.toString()),
-        suppressed_proposals: suppressed,
-      },
-      modelId,
-    ],
-  );
+  await appendIdentityEvent(tx, {
+    listingId,
+    eventType: target === null ? "unlink" : existing === null ? "link" : "relink",
+    actor,
+    fromState: linkStateJson(existing),
+    toState: linkStateJson(target),
+    evidenceIds,
+    manifest: {
+      path: "b",
+      assertion_ids: assertions.map((a) => a.id.toString()),
+      suppressed_proposals: suppressed,
+    },
+    modelVersionId: modelId,
+  });
   return {
     listingId,
     linkStatus: target === null ? "unlinked" : "linked",

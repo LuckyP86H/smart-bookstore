@@ -23,6 +23,7 @@ import {
   type Creation,
 } from "../gen/bookstore_pb";
 import type { QueryRunner, TransactionRunner } from "./client";
+import { appendIdentityEvent } from "./receipts";
 import { MEMBER_STATUS_SQL } from "./works";
 
 export interface CreationDeps {
@@ -181,18 +182,14 @@ export async function createCreation(
         ],
       );
     }
-    await tx(
-      `INSERT INTO public.identity_events
-         (creation_id, event_type, actor, from_state, to_state, manifest)
-       VALUES ($1, 'creation_create', $2, $3::jsonb, $4::jsonb, $5::jsonb)`,
-      [
-        creationId,
-        input.createdBy,
-        { members: [] },
-        { members: members.map((m) => m.listingId.toString()) },
-        { kind: input.kind, title: input.title },
-      ],
-    );
+    await appendIdentityEvent(tx, {
+      creationId,
+      eventType: "creation_create",
+      actor: input.createdBy,
+      fromState: { members: [] },
+      toState: { members: members.map((m) => m.listingId.toString()) },
+      manifest: { kind: input.kind, title: input.title },
+    });
   });
 
   const created = await getCreation(deps.run, creationId);
@@ -359,21 +356,17 @@ export async function updateCreationMembers(
       ),
       ...adds,
     ];
-    await tx(
-      `INSERT INTO public.identity_events
-         (creation_id, event_type, actor, from_state, to_state, manifest)
-       VALUES ($1, 'creation_edit', $2, $3::jsonb, $4::jsonb, $5::jsonb)`,
-      [
-        input.creationId,
-        input.actor,
-        { members: current.map((id) => id.toString()) },
-        { members: after.map((id) => id.toString()) },
-        {
-          added: adds.map((id) => id.toString()),
-          removed: removes.map((id) => id.toString()),
-        },
-      ],
-    );
+    await appendIdentityEvent(tx, {
+      creationId: input.creationId,
+      eventType: "creation_edit",
+      actor: input.actor,
+      fromState: { members: current.map((id) => id.toString()) },
+      toState: { members: after.map((id) => id.toString()) },
+      manifest: {
+        added: adds.map((id) => id.toString()),
+        removed: removes.map((id) => id.toString()),
+      },
+    });
     changed = true;
   });
   void changed;

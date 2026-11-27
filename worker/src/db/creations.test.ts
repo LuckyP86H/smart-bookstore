@@ -6,6 +6,7 @@ import {
   getCreation,
   updateCreationMembers,
 } from "./creations";
+import { identityEventRecord } from "./receipts";
 
 // Stub seam for the creations module: records every statement and
 // answers the reads from a tiny fixed world — listings 55/56 resolve
@@ -133,7 +134,14 @@ describe("createCreation (§3.8 born-identified)", () => {
       c.text.includes("INSERT INTO public.identity_events"),
     );
     expect(events).toHaveLength(1);
-    expect(events[0].text).toContain("'creation_create'");
+    expect(identityEventRecord(events[0].text, events[0].values)).toMatchObject({
+      creation_id: 41n,
+      event_type: "creation_create",
+    });
+    // Same columns as the pre-H3 inline INSERT.
+    expect(Object.keys(identityEventRecord(events[0].text, events[0].values))).toEqual([
+      "creation_id", "event_type", "actor", "from_state", "to_state", "manifest",
+    ]);
   });
 
   it("never enters Path B: no evidence, tasks or listing_links writes", async () => {
@@ -182,12 +190,13 @@ describe("updateCreationMembers (§3.8 explicit edit)", () => {
       { run: rec.run, begin: rec.begin },
       { creationId: 41n, addListingIds: [57n], removeListingIds: [55n], actor: "customer" },
     );
-    const events = rec.calls.filter((c) =>
-      c.text.includes("'creation_edit'"),
-    );
+    const events = rec.calls
+      .filter((c) => c.text.includes("INSERT INTO public.identity_events"))
+      .map((c) => identityEventRecord(c.text, c.values));
     expect(events).toHaveLength(1);
-    const fromState = events[0].values[2] as { members: string[] };
-    const toState = events[0].values[3] as { members: string[] };
+    expect(events[0]["event_type"]).toBe("creation_edit");
+    const fromState = events[0]["from_state"] as { members: string[] };
+    const toState = events[0]["to_state"] as { members: string[] };
     expect(fromState.members).toEqual(["55", "56"]);
     expect(toState.members).toEqual(["56", "57"]);
   });
