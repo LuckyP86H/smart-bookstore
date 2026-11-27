@@ -108,7 +108,7 @@ WORK_PACKAGES = [
        ("stale comments · strata tests", "H3 check folded into 9A gate"),
        "now", "READY", COLS[1], 604),
     WP("N1", "Owner-nod designs",
-       ("listing↔listing evidence (11)", "singleton residue writer (40)"),
+       ("listing↔listing evidence (11)", "residue writer (40) built in #98"),
        "gated", "NEEDS NOD", COLS[2], 604),
 ]
 
