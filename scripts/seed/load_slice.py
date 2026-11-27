@@ -120,6 +120,46 @@ def parse_year(value: str | None) -> int | None:
 
 
 # ---------------------------------------------------------------------------
+# Small importable helpers (WP-H2): the loader's own logic, exposed so
+# scripts/live-apply/ imports it instead of re-deriving it.
+# ---------------------------------------------------------------------------
+
+HARVEST_PATH = Path("out") / "enzh_author_aliases.parquet"
+
+
+def pinyin_by_author(data_dir: Path) -> dict[str, str]:
+    """{OL author key: pinyin_key} from the PR 7 wikidata alias harvest.
+
+    Pinyin keys (PR 7, §3.7): the wikidata alias harvest
+    (scripts/catalogue/harvest_wikidata_aliases.py) derives a pinyin
+    key per author from its Chinese name forms. The first non-empty key
+    per author wins. When the harvest file is absent the result is
+    empty, so ``ref_authors.pinyin_key`` stays NULL -- exactly the
+    pre-PR-7 behaviour. Keys are not filtered to the slice's named
+    authors; ``build_rows`` looks them up per inserted author.
+    """
+    out: dict[str, str] = {}
+    harvest_path = data_dir / HARVEST_PATH
+    if harvest_path.exists():
+        for row in pq.read_table(harvest_path).to_pylist():
+            if row.get("pinyin_key"):
+                out.setdefault(row["author_key"], row["pinyin_key"])
+    return out
+
+
+def snapshot_id_from_manifest(manifest: dict) -> str:
+    """The derived snapshot id (D3-1): ``ol-`` + the slice manifest's
+    ``generated_at`` date (its first ten characters, YYYY-MM-DD)."""
+    return "ol-" + manifest["generated_at"][:10]
+
+
+def database_url_from_env() -> str | None:
+    """The one connection contract: ``$DATABASE_URL`` as set, or None
+    when unset. The value is never printed."""
+    return os.environ.get("DATABASE_URL")
+
+
+# ---------------------------------------------------------------------------
 # Transform: slice Parquet -> row sets for the reference tables
 # ---------------------------------------------------------------------------
 
@@ -132,20 +172,11 @@ def build_rows(data_dir: Path) -> dict:
     wikidata = (pq.read_table(wikidata_path).to_pylist()
                 if wikidata_path.exists() else [])
 
-    # Pinyin keys (PR 7, §3.7): the wikidata alias harvest
-    # (scripts/catalogue/harvest_wikidata_aliases.py) derives a
-    # pinyin key per author from its Chinese name forms. When its
-    # output exists in the data dir, ref_authors.pinyin_key is
-    # filled from it; when it does not, the column stays NULL —
+    # Pinyin keys (PR 7, §3.7): filled from the harvest when it exists
+    # in the data dir; when it does not, the column stays NULL —
     # exactly the pre-PR-7 behaviour, so counts and gates are
-    # unaffected either way.
-    pinyin_by_author: dict[str, str] = {}
-    harvest_path = data_dir / "out" / "enzh_author_aliases.parquet"
-    if harvest_path.exists():
-        for row in pq.read_table(harvest_path).to_pylist():
-            if row.get("pinyin_key"):
-                pinyin_by_author.setdefault(
-                    row["author_key"], row["pinyin_key"])
+    # unaffected either way (see pinyin_by_author).
+    pinyin_keys = pinyin_by_author(data_dir)
 
     author_rows = []
     author_name_by_key: dict[str, str] = {}
@@ -158,7 +189,7 @@ def build_rows(data_dir: Path) -> dict:
             "source_key": a["key"],
             "name": name,
             "name_key": norm_key(name),
-            "pinyin_key": pinyin_by_author.get(a["key"]),
+            "pinyin_key": pinyin_keys.get(a["key"]),
             "birth_year": parse_year(a["birth_date"]),
             "death_year": parse_year(a["death_date"]),
         })
@@ -448,7 +479,7 @@ def main(argv: list[str] | None = None) -> int:
         help="DATA_DIR holding parquet/ and out/ (default: $DATA_DIR)")
     parser.add_argument(
         "--database-url",
-        default=os.environ.get("DATABASE_URL"),
+        default=database_url_from_env(),
         help="Postgres connection string (default: $DATABASE_URL)")
     parser.add_argument(
         "--snapshot-id",
@@ -465,8 +496,7 @@ def main(argv: list[str] | None = None) -> int:
     data_dir = Path(args.data_dir)
     manifest = json.loads(
         (data_dir / "out" / "slice_manifest.json").read_text())
-    snapshot = args.snapshot_id or (
-        "ol-" + manifest["generated_at"][:10])
+    snapshot = args.snapshot_id or snapshot_id_from_manifest(manifest)
 
     print(f"snapshot_id: {snapshot}")
     print(f"manifest: works={manifest['total_works']} "

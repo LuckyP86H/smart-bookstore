@@ -69,16 +69,25 @@ def test_contract_read_from_embed_works():
 
 
 def test_no_http_client_imported():
+    """Importing the script AND resolving its contract and connection
+    string (WP-H2: embed_works and load_slice are now imported, not
+    parsed) loads no HTTP client and no credential helper."""
+    import os
     import sys
     import subprocess
     code = ("import sys; sys.path.insert(0, %r); import write_ref_vectors; "
+            "import _common; _common.embed_works_contract(); "
+            "_common.database_url(); "
             "bad = [m for m in ('urllib.request', 'http.client', "
-            "'dynamic_credentials', 'requests', 'embed_works') "
-            "if m in sys.modules]; print(bad)" % str(_common.REPO /
-                                                     "scripts/live-apply"))
+            "'dynamic_credentials', 'requests') "
+            "if m in sys.modules]; "
+            "print(bad, 'embed_works' in sys.modules, "
+            "'load_slice' in sys.modules)" % str(_common.REPO /
+                                                 "scripts/live-apply"))
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     out = subprocess.run([sys.executable, "-c", code], capture_output=True,
-                         text=True, check=True).stdout.strip()
-    assert out == "[]"
+                         text=True, check=True, env=env).stdout.strip()
+    assert out == "[] True True"
 
 
 def test_dry_run_writes_nothing(db, tmp_path):
@@ -221,6 +230,26 @@ def test_contract_parse_failure_exits_2(tmp_path):
         _common.embed_works_contract(fake)
     assert exc.value.code == 2
     assert "EXPECTED_DIM" in exc.value.message
+
+
+def test_contract_import_failure_exits_2(tmp_path):
+    fake = tmp_path / "embed_works.py"
+    fake.write_text('raise RuntimeError("boom")\n')
+    with pytest.raises(_common.BadInput) as exc:
+        _common.embed_works_contract(fake)
+    assert exc.value.code == 2
+    assert "could not import" in exc.value.message
+
+
+def test_contract_non_schema_exits_2(tmp_path):
+    fake = tmp_path / "embed_works.py"
+    fake.write_text(
+        'EMBEDDING_MODEL = "@cf/baai/bge-m3"\nEXPECTED_DIM = 1024\n'
+        'RECIPE_ID = "r1"\nEMBED_SCHEMA = "x"\n')
+    with pytest.raises(_common.BadInput) as exc:
+        _common.embed_works_contract(fake)
+    assert exc.value.code == 2
+    assert "EMBED_SCHEMA_COLUMNS" in exc.value.message
 
 
 def test_cli_refusal_exits_2(tmp_path, monkeypatch, capsys):

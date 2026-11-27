@@ -513,6 +513,11 @@ class Catalogue:
             "languages": list(case.get("languages") or []),
             "identifiers": case_ids,
             "stratum": case.get("stratum"),
+            # True = the book has an ISBN (withheld from the case),
+            # False = it genuinely has none, None = not recorded.
+            # Carried for per-stratum reporting (B-shelf's no-ISBN
+            # stratum, WP-H2); no comparison or blocking reads it.
+            "isbn_masked": case.get("isbn_masked"),
         }
 
 

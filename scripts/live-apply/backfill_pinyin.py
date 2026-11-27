@@ -6,10 +6,13 @@ on the already-loaded live database cannot fill PR 7's pinyin keys
 (plan §16.1, §16.4 item 3). This script fills them in place.
 
 Same derivation as the loader, by import: the target value per author
-is what ``load_slice.build_rows`` puts in ``pinyin_key`` (the first
+is ``load_slice.pinyin_by_author`` (WP-H2), the helper
+``load_slice.build_rows`` itself uses for ``pinyin_key`` (the first
 harvest pinyin key per OL author key, from
 ``$DATA_DIR/out/enzh_author_aliases.parquet``). Nothing is re-derived
-here.
+here, and the slice transform is no longer run just to read the
+harvest. A harvest key whose author is not a loaded ``ref_authors``
+row is never written; it is counted in ``harvest_keys_not_in_db``.
 
 Contract:
 * default is a DRY RUN: a read-only transaction that prints counts
@@ -39,7 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _common  # noqa: E402
 
-HARVEST = Path("out") / "enzh_author_aliases.parquet"
+HARVEST = _common.import_load_slice().HARVEST_PATH
 
 COUNTS_SQL = """
 SELECT
@@ -86,10 +89,7 @@ def harvest_targets(data_dir: Path) -> dict[str, str]:
             f"{data_dir / HARVEST} not found. Run "
             "scripts/catalogue/harvest_wikidata_aliases.py first (the "
             "loader would silently leave pinyin_key NULL without it).")
-    load_slice = _common.import_load_slice()
-    rows = load_slice.build_rows(data_dir)
-    return {r["source_key"]: r["pinyin_key"]
-            for r in rows["authors"] if r["pinyin_key"]}
+    return _common.import_load_slice().pinyin_by_author(data_dir)
 
 
 def _counts(cur, params) -> dict[str, int]:

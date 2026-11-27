@@ -13,26 +13,34 @@ recipe text is stored per row, so a later run re-embeds only rows
 whose recipe text changed or whose model differs — re-embed-on-write
 honesty, as a batch job.
 
-F7 (model-identity assertion, carried from PR 4): at job start the
-configured model is probed with a fixed text; the returned dimension
-must be exactly 1024 or the job aborts before spending anything.
+F7 (model-identity assertion, carried from PR 4): under --apply, the
+configured model is probed with a fixed text before the database is
+opened; the returned dimension must be exactly 1024 or the job aborts
+before any write or batch spend.
 
 OWNER GATE: this job writes to whatever DATABASE_URL names. Running
 it against the LIVE database is a parked, owner-run step (after the
 owner applies the F2 migration in the dashboard). Without --apply
 the job is a dry run: it counts the rows it would embed and exits.
+The dry run is network-free (WP-H2): it makes no Workers AI call (the
+F7 probe runs only under --apply), needs no Cloudflare credential or
+account id, and only reads the database.
 
-Access: Cloudflare Workers AI REST through the registered
-custom.cloudflare connection's surrogate helper, via the shared client
-in scripts/catalogue/embed_works.py (WP-H1); the account id comes from
-CLOUDFLARE_ACCOUNT_ID. Cost is measured from each response's
-result.meta (as normalised by embed_works: input tokens from
-cost_metric_value_1, plus neurons) and totalled into the run's
-ai_runs row.
+Access: Cloudflare Workers AI REST via the shared client in
+scripts/catalogue/embed_works.py (WP-H1), which picks the credential
+per call (WP-H2): on the VM, the registered custom.cloudflare
+connection's surrogate helper; off the VM, an owner-supplied
+CLOUDFLARE_API_TOKEN (sent only to api.cloudflare.com, never printed).
+The account id comes from CLOUDFLARE_ACCOUNT_ID. Cost is measured
+from each response's result.meta (as normalised by embed_works: input
+tokens from cost_metric_value_1, plus neurons) and totalled into the
+run's ai_runs row.
 
 Usage:
+    DATABASE_URL=... python reembed_books.py [--limit N]      # dry run
     DATABASE_URL=... CLOUDFLARE_ACCOUNT_ID=... \
-      python reembed_books.py [--apply] [--limit N] [--batch-size N]
+      [CLOUDFLARE_API_TOKEN=...  # off the VM only] \
+      python reembed_books.py --apply [--limit N] [--batch-size N]
 """
 
 from __future__ import annotations
@@ -46,9 +54,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 # The one offline Workers AI REST client (WP-H1) lives in
-# scripts/catalogue/embed_works.py; it carries the same
-# custom.cloudflare surrogate credential path (dynamic_credentials,
-# allowed host api.cloudflare.com) this script used before.
+# scripts/catalogue/embed_works.py; it carries the custom.cloudflare
+# surrogate credential path (dynamic_credentials, allowed host
+# api.cloudflare.com) this script used before, plus the off-VM
+# CLOUDFLARE_API_TOKEN path (WP-H2). It imports neither the credential
+# helper nor an HTTP client at load, so this module imports anywhere.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "catalogue"))
 import embed_works  # noqa: E402
 
@@ -79,36 +89,54 @@ def embed_batch(account_id: str, texts: list[str]) -> tuple[list[list[float]], d
     return vectors, usage
 
 
-def main() -> int:
+def f7_probe(account_id: str) -> bool:
+    """F7: embed the fixed probe text; True when the dimension is
+    exactly EXPECTED_DIM. One Workers AI call, so --apply only."""
+    probe_vectors, _ = embed_batch(account_id, [PROBE_TEXT])
+    dim = len(probe_vectors[0])
+    if dim != EXPECTED_DIM:
+        print(f"F7 ABORT: probe returned dim {dim}, expected {EXPECTED_DIM} "
+              f"for {EMBEDDING_MODEL}")
+        return False
+    print(f"F7 probe OK: {EMBEDDING_MODEL} returned dim {dim}")
+    return True
+
+
+def connect(database_url: str):
+    """psycopg connection with dict rows (imported here, not at load)."""
+    import psycopg
+    from psycopg.rows import dict_row
+
+    return psycopg.connect(database_url, row_factory=dict_row)
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true",
                         help="actually write (default: dry-run count only)")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--batch-size", type=int, default=32)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     database_url = os.environ.get("DATABASE_URL")
     account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
     if not database_url:
         print("DATABASE_URL is required (owner-supplied, never committed)")
         return 2
-    if not account_id:
-        print("CLOUDFLARE_ACCOUNT_ID is required")
+    if args.apply and not account_id:
+        print("CLOUDFLARE_ACCOUNT_ID is required with --apply")
         return 2
 
-    # F7 probe first — before any database write or batch spend.
-    probe_vectors, _ = embed_batch(account_id, [PROBE_TEXT])
-    dim = len(probe_vectors[0])
-    if dim != EXPECTED_DIM:
-        print(f"F7 ABORT: probe returned dim {dim}, expected {EXPECTED_DIM} "
-              f"for {EMBEDDING_MODEL}")
-        return 1
-    print(f"F7 probe OK: {EMBEDDING_MODEL} returned dim {dim}")
+    if args.apply:
+        # F7 probe first: before the database is opened, so before any
+        # write or batch spend.
+        if not f7_probe(account_id):
+            return 1
+    else:
+        print("F7 probe: not run (dry run, network-free; "
+              "it runs first under --apply)")
 
-    import psycopg
-    from psycopg.rows import dict_row
-
-    with psycopg.connect(database_url, row_factory=dict_row) as conn:
+    with connect(database_url) as conn:
         rows = conn.execute(
             """
             SELECT id, title, author, genre, categories, description,
