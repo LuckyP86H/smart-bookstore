@@ -127,7 +127,7 @@ def edge(d, label=None, lx=0, ly=0, kind="call", anchor="middle", rot=False):
 
 def build() -> str:
     add(svg_open(W, H, "P4 Act 1 architecture — UML component view",
-                 f"As built after PRs 1-7 and waves 1 and 2, #81-#94 ({STATUS_DATE}): React SPA calls the "
+                 f"As built after PRs 1-7 and waves 1-3, #81-#97 ({STATUS_DATE}): React SPA calls the "
                  "Cloudflare Worker over Connect RPC; the Worker resolves identity "
                  "(Path A join, Path B propose-only) over Supabase Postgres through "
                  "Hyperdrive; an offline VM pipeline builds the reference slice, "
@@ -138,7 +138,7 @@ def build() -> str:
         + "</defs>")
     add(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
     t(20, 34, "P4 Act 1 — architecture (UML component view)", 21, TEXT, "bold")
-    t(20, 55, f"As built after PRs 1–7 + waves 1–2 (#81–#94), {STATUS_DATE} · boxes name repo paths · "
+    t(20, 55, f"As built after PRs 1–7 + waves 1–3 (#81–#97), {STATUS_DATE} · boxes name repo paths · "
       "dashed = planned work package (plan §16.3) · red chip = built, not live · "
       "①–⑥ = risk constraints, keyed bottom-left", 12, SUB)
 
