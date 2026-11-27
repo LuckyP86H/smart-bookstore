@@ -35,8 +35,12 @@ the committed residue gate fold remains H4 item 36.
 1. **`automatic`, not `confirmed`.** The singleton is system-minted scaffolding so the routed check
    can run. The human judgement is already stored as the assertion itself; labelling the minted link
    `confirmed` would overstate what the human confirmed.
-2. **Unlinked means no link target.** A missing `listing_links` row, or a row with edition, work and
-   local-work ids all NULL, is minted. A ref-linked listing or one already on a local work is not.
+2. **Unlinked means no link target.** A missing `listing_links` row is minted. A ref-linked listing
+   or one already on a local work is not. A stored row with edition, work and local-work ids all NULL
+   cannot exist: the `listing_links_one_target_shape` CHECK (migration `20261111130200`) requires
+   exactly one target shape, so `isUnlinked`'s all-NULL branch is unreachable dead defense, kept
+   harmless. (Corrected on review, 2026-11-27; this rationale previously described that branch as a
+   real mintable state.)
 3. **Fallback keeps one pin rule.** If `deriveResidueGroups` reports the translated pair as
    `endpoint_not_residue` (for example because the target group is pinned), the routed transaction
    rolls back, mint included, and the existing direct path runs. No second pin rule is copied into

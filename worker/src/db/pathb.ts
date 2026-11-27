@@ -1147,6 +1147,9 @@ async function residueMemberOf(
 function isUnlinked(link: LinkState | null): boolean {
   return (
     link === null ||
+    // A stored row with all three target ids NULL cannot exist:
+    // listing_links_one_target_shape (migration 20261111130200)
+    // requires exactly one target shape. Dead defense, kept harmless.
     (link.editionRefId === null &&
       link.workRefId === null &&
       link.localWorkId === null)
