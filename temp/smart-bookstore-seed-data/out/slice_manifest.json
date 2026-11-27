@@ -1,0 +1,39 @@
+{
+  "generated_at": "2026-11-13T05:39:32Z",
+  "target_works": 5000,
+  "target_editions": 20000,
+  "trim_trigger": 5500,
+  "trim_rule": "If the strata union exceeds 5,500 works, keep all shelf works, then works in more strata, then higher edition counts, then work key ascending, down to 5,000 works.",
+  "edition_cap_rule": "All editions of slice works unless the total exceeds 20,000; then per-work quotas proportional to edition count (minimum 1) with evenly-spaced picks over editions sorted by (publish_year, key). ISBN-bearing-first ordering is not used.",
+  "strata_counts_pre_trim": {
+    "many_editions": 1500,
+    "collisions": 6883,
+    "en_zh": 1200,
+    "reprint_chains": 600,
+    "null_isbn_pre1987_zh": 800,
+    "canon": 600,
+    "shelf": 0
+  },
+  "union_works_pre_trim": 10435,
+  "strata_counts": {
+    "many_editions": 1500,
+    "collisions": 1448,
+    "en_zh": 1200,
+    "reprint_chains": 600,
+    "null_isbn_pre1987_zh": 800,
+    "canon": 600,
+    "shelf": 0
+  },
+  "total_works": 4993,
+  "total_editions": 20000,
+  "total_authors": 5070,
+  "parquet_bytes": {
+    "slice_works.parquet": 920561,
+    "slice_editions.parquet": 1143732,
+    "slice_authors.parquet": 401980
+  },
+  "isbn_index": {
+    "isbn_map_rows": 37168957,
+    "distinct_isbn13": 34612211
+  }
+}
