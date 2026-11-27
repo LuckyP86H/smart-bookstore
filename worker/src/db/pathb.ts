@@ -1099,9 +1099,12 @@ export async function rederiveListing(
 export type AssertionResult = DerivationSummary & {
   assertionId: bigint;
   residue: ResidueSummary | null;
-  /** Set when a residue listing's 'same' on a local work was written as
-   * a listing↔listing assertion against a member of that local work. */
+  /** Set when a 'same' on a local work was written as a
+   * listing↔listing assertion against a member of that local work. */
   routedVia: { localWorkId: bigint; memberListingId: bigint } | null;
+  /** Set when decision 40 minted a singleton residue local work for an
+   * unlinked asserting listing before the routed derivation ran. */
+  mintedLocalWorkId: bigint | null;
 };
 
 /** Thrown inside the routed transaction to roll it back when the
@@ -1136,6 +1139,70 @@ async function residueMemberOf(
     [localWorkId, exceptListingId],
   );
   return toBigIntOrNull(rows[0]?.["listing_id"]);
+}
+
+/** Decision 40's scope: only a listing with no link target at all is
+ * minted into the residue. A ref-linked listing, or one already on a
+ * local work, keeps the direct path. */
+function isUnlinked(link: LinkState | null): boolean {
+  return (
+    link === null ||
+    (link.editionRefId === null &&
+      link.workRefId === null &&
+      link.localWorkId === null)
+  );
+}
+
+/** Mints the singleton residue local work decision 40 routes an
+ * unlinked listing through. The link is 'automatic': the singleton is
+ * system scaffolding, while the human judgement remains the assertion
+ * itself. The works projection mirrors residue.ts's new-host write. */
+async function mintResidueSingleton(
+  tx: QueryRunner,
+  listingId: bigint,
+): Promise<bigint> {
+  const bookRows = await tx(
+    `SELECT title, author FROM public.books WHERE id = $1`,
+    [listingId],
+  );
+  if (bookRows.length === 0) {
+    throw new Error(`assertIdentity: listing ${listingId} does not exist`);
+  }
+  const title = toTextOrNull(bookRows[0]["title"]);
+  const author = toTextOrNull(bookRows[0]["author"]);
+  const rows = await tx(
+    `INSERT INTO public.local_works (title, created_from)
+     VALUES ($1, 'residue') RETURNING id`,
+    [title],
+  );
+  const localWorkId = toBigIntOrNull(rows[0]?.["id"]);
+  if (localWorkId === null) {
+    throw new Error("assertIdentity: local_works insert returned no id");
+  }
+  await tx(
+    `INSERT INTO public.works (work_ref_id, local_work_id, title, author_display)
+     VALUES (NULL, $1, $2, $3)
+     ON CONFLICT (local_work_id) DO NOTHING`,
+    [localWorkId, title ?? "", author],
+  );
+  const linkRows = await tx(
+    `INSERT INTO public.listing_links
+       (listing_id, edition_ref_id, work_ref_id, local_work_id, status)
+     VALUES ($1, $2, $3, $4, 'automatic')
+     ON CONFLICT (listing_id) DO UPDATE SET
+       edition_ref_id = EXCLUDED.edition_ref_id,
+       work_ref_id = EXCLUDED.work_ref_id,
+       local_work_id = EXCLUDED.local_work_id,
+       status = 'automatic',
+       updated_at = now()
+     WHERE public.listing_links.edition_ref_id IS NULL
+       AND public.listing_links.work_ref_id IS NULL
+       AND public.listing_links.local_work_id IS NULL
+     RETURNING listing_id`,
+    [listingId, null, null, localWorkId],
+  );
+  if (linkRows.length !== 1) throw new NotResidueRoutable();
+  return localWorkId;
 }
 
 /** The one INSERT INTO assertions (left side is always the listing). */
@@ -1193,11 +1260,15 @@ function residueSummaryFor(
  * listing↔listing 'same' against L's lowest-id other residue member (a
  * stable id, chosen at write time), then deriveResidueGroups runs in
  * the same transaction, so the listing moves only if no cannot-link
- * pair spans the two groups. Returns null when it cannot be routed: L
+ * pair spans the two groups. Decision 40 extends the same route to an
+ * unlinked asserting listing: it is first minted a singleton residue
+ * local work ('automatic'), so it is in the derivation's population
+ * before the pair is judged. Returns null when it cannot be routed: L
  * has no other residue member, or the derivation would ignore the pair
  * because an endpoint is not residue or is pinned. In that case the
- * routed transaction has rolled back and the caller takes the direct
- * path, which is where pinned and non-residue links already live.
+ * routed transaction has rolled back (mint included) and the caller
+ * takes the direct path, which is where pinned and non-residue links
+ * already live.
  */
 async function assertLocalWorkViaResidue(
   deps: PathBDeps,
@@ -1208,6 +1279,9 @@ async function assertLocalWorkViaResidue(
       const member = await residueMemberOf(tx, input.candidateId, input.listingId);
       if (member === null) return null;
       const before = await getLink(tx, input.listingId);
+      const mintedLocalWorkId = isUnlinked(before)
+        ? await mintResidueSingleton(tx, input.listingId)
+        : null;
       const note = `[local_work ${input.candidateId} via listing ${member}]`;
       const given = input.reason ?? "";
       const assertionId = await insertAssertion(tx, input, {
@@ -1223,12 +1297,40 @@ async function assertLocalWorkViaResidue(
       ) {
         throw new NotResidueRoutable();
       }
+      if (mintedLocalWorkId !== null) {
+        const refused = residue.refused.some((r) =>
+          r.assertionIds.includes(assertionId),
+        );
+        await appendIdentityEvent(tx, {
+          listingId: input.listingId,
+          localWorkId: mintedLocalWorkId,
+          eventType: "link",
+          actor: input.assertedBy,
+          fromState: linkStateJson(before),
+          toState: {
+            edition_ref_id: null,
+            work_ref_id: null,
+            local_work_id: mintedLocalWorkId.toString(),
+            status: "automatic",
+          },
+          manifest: {
+            path: "c",
+            decision: "40",
+            minted_local_work_id: mintedLocalWorkId.toString(),
+            target_local_work_id: input.candidateId.toString(),
+            member_listing_id: member.toString(),
+            assertion_id: assertionId.toString(),
+            routing_outcome: refused ? "refused" : "applied",
+          },
+        });
+      }
       const after = await getLink(tx, input.listingId);
       return {
         ...residueSummaryFor(input.listingId, before, after),
         assertionId,
         residue,
         routedVia: { localWorkId: input.candidateId, memberListingId: member },
+        mintedLocalWorkId,
       };
     });
   } catch (err) {
@@ -1250,7 +1352,8 @@ async function assertLocalWorkViaResidue(
  * assertion and re-derives the residue groups in the same transaction.
  * A residue listing's 'same' on a local work is routed the same way
  * (assertLocalWorkViaResidue), so it passes the group check instead of
- * moving the listing pairwise.
+ * moving the listing pairwise. Decision 40 routes an unlinked listing
+ * the same way after minting it a singleton residue local work.
  */
 export async function assertIdentity(
   deps: PathBDeps,
@@ -1274,6 +1377,7 @@ export async function assertIdentity(
         assertionId,
         residue,
         routedVia: null,
+        mintedLocalWorkId: null,
       };
     });
   }
@@ -1322,6 +1426,7 @@ export async function assertIdentity(
     assertionId,
     residue: null,
     routedVia: null,
+    mintedLocalWorkId: null,
   };
 }
 
