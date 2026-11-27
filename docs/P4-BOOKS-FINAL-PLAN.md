@@ -13,7 +13,7 @@
 - Status: PLANNING ONLY. No code, no pushes, no DB changes were made for this document. Building
   starts only on the owner's nod on this plan.
 - **Status update (2026-11-25): BUILDING — PRs 1–7 are merged** (#62/#74, #63, #67, #75, #78,
-  #79, #80), **and so is wave 1 of §16's work packages** (#81–#88, then #89–#91; branch head `0b0b2c2`). What
+  #79, #80), **and so is wave 1 of §16's work packages** (#81–#88, then #89–#91), **and wave 2** (H2 #93, H3 #94; branch head `3211f4a`). What
   remains of Act 1 — the rest of PR 8 and PR 9, the live apply, the open follow-ups and the owner
   inputs — is in **§16**, laid out as work packages that can be handed to several coding agents
   at once. The sections above §16 are the plan of record; dated annotations mark
@@ -907,7 +907,7 @@ Sequencing notes:
 ## 16. Status at 2026-11-25 and the remaining work, as agent work packages
 
 PRs 1–7 are merged, and so is wave 1 of the work packages below (#81–#88), plus the three
-follow-up PRs #89–#91 (branch head `0b0b2c2`).
+follow-up PRs #89–#91 and wave 2 (H3 #94, H2 #93; branch head `3211f4a`).
 This section is the working index for the rest of Act 1. It does four things: it records what is
 verified true today, it lists every input only the owner can supply, it splits PR 8 and PR 9 into
 **work packages (WPs)**, and it keeps the one list of open follow-ups (§16.6). Each WP is sized
@@ -930,7 +930,7 @@ its repo path, so an agent can go straight from a box to the code. Edges are rea
 they were checked against the Worker's import graph and RPC wiring on 2026-11-25. One
 relationship is stated in text instead of drawn: every `db/*` module and `ai/runs.ts` query
 through `db/client.ts`, which would otherwise mean a dozen parallel arrows. Dashed boxes are what
-the remaining packages build (8E, H3). Red chips mark what is built but not live. Numbered
+the remaining packages build (8E). Red chips mark what is built but not live. Numbered
 markers ①–⑥ put each binding constraint on the component it binds:
 - ① Workers Free: 10 ms CPU, 50 subrequests, 1 s startup.
 - ② The ISBN never keys identity, and the upsert key stays frozen.
@@ -941,8 +941,9 @@ markers ①–⑥ put each binding constraint on the component it binds:
 
 Before changing a component, read its marker. Facts the figure makes visible that the logs do
 not: `ai/embeddings.ts` has no caller yet, so serving uses no vectors; the In-DB comparison is not
-live (`130600`); and the wave-1 Worker modules (`ai/jev.ts`, `ai/vision.ts`,
-`identity/shortlist.ts`, `db/residue.ts`) have no caller either. `/api/photos` is mounted but
+live (`130600`); and the wave-1 Worker modules `ai/jev.ts`, `ai/vision.ts` and
+`identity/shortlist.ts` have no caller either. `db/residue.ts` does since H3 (#94): `assertIdentity`
+and the sweep's `residue_regroup` step run it. `/api/photos` is mounted but
 answers 503 until a photo store is bound (O5). Source: `scripts/docs/make_architecture_svg.py`,
 which shares one palette and status date (`scripts/docs/visual_style.py`) with the board and the
 GIF.
@@ -951,12 +952,12 @@ GIF.
 
 | What | Finding | How checked |
 |---|---|---|
-| Merged PRs | PR 1 #62 + v3 #74 · PR 2 #63 · PR 3 #67 · PR 4 #75 · PR 5 #78 · PR 6 #79 · PR 7 #80 (head `4cbbc31`); then #81 (§16 + container tombstone, `e09cfac`) and wave 1 #82–#88 (head `5831397`); then #89 (re-embed token total, `ae4bff6`), #91 (dev route removed, `7d9c655`) and #90 (docs pass, `0b0b2c2`). Head `0b0b2c2`; npm 430/430 (33 files), worker typecheck clean on the merged base | `gh pr list`, `git log` |
+| Merged PRs | PR 1 #62 + v3 #74 · PR 2 #63 · PR 3 #67 · PR 4 #75 · PR 5 #78 · PR 6 #79 · PR 7 #80 (head `4cbbc31`); then #81 (§16 + container tombstone, `e09cfac`) and wave 1 #82–#88 (head `5831397`); then #89 (re-embed token total, `ae4bff6`), #91 (dev route removed, `7d9c655`) and #90 (docs pass, `0b0b2c2`); #92 (wave-2 prep, `d7788b4`); wave 2: H3 #94 (`6ebb057`), H2 #93 (`3211f4a`). Head `3211f4a`; npm 453/453 (35 files), worker typecheck clean, and CI (`ci.yml`) runs on this branch since #94 | `gh pr list`, `git log` | `gh pr list`, `git log` |
 | Live DB — applied | Base 3 migrations + `130000`–`130500` (reference tables, facets, identity store, works projection, AI platform, `review_aspects_queue` `security_invoker=true`). Reference slice loaded: `ref_works` 4,993 · `ref_editions` 20,000 · `ref_authors` 5,070 · `ref_author_aliases` 21,597 · `isbn_index` 13,940 · `works` 4,993 | Supabase table list + catalogue query. Note: `supabase_migrations` records only the 3 base files, because the P4 files went in through the SQL editor. The schema objects are the evidence, not the history table |
 | Live DB — **not** applied | `130600` (the `pathb_bands` / `pathb_title_band` functions + the `pathb-fs-round2` model row) · `130700` (F2: `books.embedding` is still `vector(384)`) · `130800` (no `creations` tables). L1's runbook (#88) applies all three, `130600` first | Same query |
 | Live DB — data | `stores`/`books`/`sales`/`reviews` 0 rows (no cloud accounts, no synthetic listings, no shelf store) · `ref_works.embedding` 0 vectors · `ref_authors.pinyin_key` 0 keys | Same query |
-| Staging Worker | `smart-bookstore.paulxu155.workers.dev` runs `0b0b2c2`: every production deploy from #81 to #90 succeeded, and #81's deleted the `BackendContainer` / `AiServiceContainer` DO namespaces. `GET /` 200; a Connect `GetAvailableBooks` POST answers 401 `unauthenticated`, so requests reach the app and the container-era 500 is gone; `POST /api/photos` answers 503 (no photo store, O5); `/api/dev/hyperdrive-proof` answers 501 since #91 | `curl`, after the `0b0b2c2` deploy (2026-11-26) |
-| Worker bundle at `5831397` (after wave 1) | **2,863.82 KiB uncompressed / 697.89 KiB gzip** (was 2,850 / 694 at `4cbbc31`). Cloudflare removed the compressed-size cap on 2026-09-04; the limit is now 64 MiB uncompressed on Free. PR 7 deviation 5 (opencc-js weight) is therefore not a deploy blocker. The 1 s global-scope **startup** limit is the one to watch (opencc dictionaries). | `wrangler deploy --dry-run`; Cloudflare Workers limits page + changelog 2026-09-04 |
+| Staging Worker | `smart-bookstore.paulxu155.workers.dev` runs `3211f4a`: every production deploy from #81 to #93 succeeded, and #81's deleted the `BackendContainer` / `AiServiceContainer` DO namespaces. `GET /` 200; a Connect `GetAvailableBooks` POST answers 401 `unauthenticated`, so requests reach the app and the container-era 500 is gone; `POST /api/photos` answers 503 (no photo store, O5); `/api/dev/hyperdrive-proof` answers 501 since #91 | `curl`, after the `3211f4a` deploy (2026-11-27) |
+| Worker bundle at `3211f4a` (after wave 2) | **2,885.88 KiB uncompressed / 703.45 KiB gzip** (2,863.82 / 697.89 at `5831397`; 2,850 / 694 at `4cbbc31`). Cloudflare removed the compressed-size cap on 2026-09-04; the limit is now 64 MiB uncompressed on Free. PR 7 deviation 5 (opencc-js weight) is therefore not a deploy blocker. The 1 s global-scope **startup** limit is the one to watch (opencc dictionaries). | `wrangler deploy --dry-run`; Cloudflare Workers limits page + changelog 2026-09-04 |
 | Seed loader | Insert-if-absent (`ON CONFLICT … DO NOTHING`). Re-running it on the already-loaded live DB will **not** fill PR 7's `ref_authors.pinyin_key`; L1's `backfill_pinyin.py` is the fill | `scripts/seed/load_slice.py` |
 
 The four live-DB rows were queried before wave 1. No wave-1 package writes live and L2 has not
@@ -978,7 +979,7 @@ each with the package it blocks. Each input below unblocks named packages. No ag
 | **O5** | Photo storage: a private bucket (R2 or Supabase Storage) bound to the Worker | WP-8E *live* | **Not in §10 before.** §7.5 assumes a store for originals, but nothing provisions one. Until it is bound, `POST /api/photos` answers 503. The bucket also needs a lifecycle rule as the backstop for `delete_after_extract` |
 | **O6** | B-shelf data: ~150 hand-checked books (§10 item 6) | WP-S1 run | Carried from PR 7: Step 8's gate is met for B-enzh only |
 | **O7** | A newer OL monthly dump + a VM window for the refresh drill | WP-9B | The live rows carry `snapshot_id` `ol-2026-11-13` (manifest regenerated 2026-11-13; PR 3 log D3-1); the 9B drill keys on that id |
-| **O8** | Run the live-apply kit, `scripts/live-apply/RUNBOOK.md` (#88): migrations `130600` → `130700` → `130800`, backfills, store-side seed, flags, staging gate runs | WP-L2 | The Worker already runs `0b0b2c2`, so the runbook's redeploy step is needed only for the flags. Two owner answers come first (§16.6): the **re-embed timing** (before `130700`) and the 4,993-row parquet check (before S5) |
+| **O8** | Run the live-apply kit, `scripts/live-apply/RUNBOOK.md` (#88): migrations `130600` → `130700` → `130800`, backfills, store-side seed, flags, staging gate runs | WP-L2 | The Worker already runs `3211f4a`, so the runbook's redeploy step is needed only for the flags. Two owner answers come first (§16.6): the **re-embed timing** (before `130700`) and the 4,993-row parquet check (before S5) |
 
 ### 16.3 Work packages
 
@@ -987,6 +988,10 @@ plus the container tombstone, `e09cfac`), H1 #82 (`a66ac8b`), S1 first half #83 
 #84, 8C #85, 9A #86, 8B #87, L1 #88. Final head `5831397`, npm 429/429, production deploy green.
 Three follow-ups merged on 2026-11-26: #89 (§16.6's old item 1, the re-embed token total), #91
 (the dev-route removal) and #90 (the docs pass). Head `0b0b2c2`.
+**Wave 2 merged on 2026-11-27:** #92 (its prep, `d7788b4`), then H3 #94 (`6ebb057`) and H2 #93
+(`3211f4a`). Head `3211f4a`. From #94 on, `ci.yml` runs on this branch: the Worker job, the
+frontend, the AI service and the security scan. The Go backend and Docker jobs stay on
+`main`/`develop`, because the Go oracle does not implement the RPCs added since PR 5.
 Each package's build log is `docs/WP-<id>-BUILD-LOG.md`. What they left open is in §16.6, not
 repeated here.
 
@@ -1001,20 +1006,20 @@ reported back, not made. For a merged package, "Owns" records what it actually c
 | **8C** | PR 8 | **DONE #85** | Jev client (pinned ≥1.14, the image opt-in header, UUID asset keys, each image in the state once, `ai_runs` logging with token counts — §7.3) and a Workers AI vision client (`@cf/meta/llama-3.2-11b-vision-instruct`), both over a mock transport. Shortlist cap + per-candidate-set batching under the 50-subrequest limit. Flow (b): the discriminating-question generator, a pure function over candidate editions | `worker/src/ai/jev.ts`, `worker/src/ai/vision.ts`, `worker/src/identity/shortlist.ts` (+ `*.test.ts`), the fixture `worker/src/identity/__fixtures__/shortlist-editions.json` | — · **reuse:** `ai/runs.ts`, the `AI` binding, `second_opinion.py`'s request shape and pin | **Met:** npm 343/343 at its head; no asset key appears in any question; worst case 8 of 30 budgeted subrequests at the defaults; flow (b) picks the splitting field on 4 slice groups. Choice and Noul only, no Score (§16.6) |
 | **8D** | PR 8 | NEEDS O1 O3 + 8A answers | Run the pre-registered benchmark: Jev vs Workers AI vision on the identical B-photo set, first attempt only; apply the §7.4 rule per flow; measure candidate counts (§7.3 "week 1"); confirm 8C's API assumptions against real responses | `research/b-photo/RESULTS.md`, `scripts/photo/run_benchmark.py` | 8A ✓, 8C ✓ · the owner's answers to 8A's questions, landed before the first photo · **reuse:** `score.py`; `second_opinion.jev_ask`; `embed_works.cf_call` (the one Workers AI REST client) | Per-flow keep/replace verdict recorded with intervals; total Jev spend read from the run log |
 | **8E** | PR 8 | AFTER 8D | Wire **only the kept flows** into the SPA behind `PHOTO_FLOWS_ENABLED` (default off), merchant confirms every listing. Flow (a) writes the facets the photo yields, including `listing_facets.unified_book_number` and the printing line (reusing 8A's printing-line key): this is the missing UBN writer (PR 7 deviation 3). Fallback path (typed + assisted entry) ships a listing end to end with Jev disabled | `frontend/src/components/AddBookForm.tsx` (photo entry only), `worker/src/services/*photo*`, `photoStoreFromEnv` in `worker/src/photo/store.ts`, the Jev/photo vars in `worker/src/env.ts`, the bucket binding in `wrangler.jsonc`, additive fields in `backend/proto/bookstore.proto` plus the regenerated `worker/src/gen/` and `frontend/src/gen/`; optionally a `basicAuthHeader` export in `frontend/src/api/client.ts` | 8B ✓, 8C ✓, 8D | §9 Step 9 gate, with the iOS Safari orientation check passed before `PhotoCapture` is mounted. Live use additionally needs O2, O4, O5 |
-| **9A** | PR 9 | **DONE #86** | Path C: group the residue under explicit group-level constraint checks (§3.2 rule 5: two groups holding a vetoed pair never merge), offline + SQL, on fixtures | `scripts/residue/**`, `worker/src/db/residue.ts` (+ test) | — | **Met:** scratch-PG gate 18/18 over all 12 real migrations; npm 314/314 at its head. `deriveResidueGroups` has no caller yet (H3 wires it) |
+| **9A** | PR 9 | **DONE #86** | Path C: group the residue under explicit group-level constraint checks (§3.2 rule 5: two groups holding a vetoed pair never merge), offline + SQL, on fixtures | `scripts/residue/**`, `worker/src/db/residue.ts` (+ test) | — | **Met:** scratch-PG gate 18/18 over all 12 real migrations; npm 314/314 at its head. H3 (#94) wired `deriveResidueGroups` into `assertIdentity` and the sweep |
 | **9B** | PR 9 | NEEDS O7 | Snapshot-refresh drill: new dump → new snapshot id → re-derive every link on scratch Postgres, then `deriveResidueGroups` (its `path-c-residue@1` receipts are the diff source for local works) | `scripts/refresh/**` | 9A ✓ | **Zero assertions lost**, every link re-derived, diff report written (§9 Step 10) |
 | **9C** | PR 9 | LAST | DEPLOY.md Act 1 section (migration order, owner steps, measured neurons / Jev spend / sweep activity from `ai_runs`, final benchmark table); README Route B section with the UML + demo GIF (docs standard) | `DEPLOY.md`, `README.md`, `docs/PR8-*`, `docs/PR9-*` | all others | Docs-vs-code pass: every command executed or marked owner-dashboard |
 | **L1** | Live kit | **DONE #88** | Scripts the owner runs: `backfill_pinyin.py` (UPDATE `ref_authors.pinyin_key` WHERE NULL, from the PR 7 harvest); `write_ref_vectors.py` (the 4,993 bge-m3 vectors PR 4 already computed → `ref_works.embedding`, no new neurons); one ordered runbook with a read-only verification query after each step | `scripts/live-apply/**` | — · **reuse:** `load_slice.build_rows` (imported), the harvest and embedding parquet in the data dir | **Met** on scratch PG with a labelled pgvector replica: 28 tests; backfill 1,109 rows, then 0 on re-run; vectors 4,993, then 0 (synthetic parquet); `verify_live.sql` V01–V25 walked S0→S6r. pgvector parsing / HNSW and S6's Node seed steps were rehearsed only in part |
 | **L2** | Live kit | NEEDS O8 | The owner runs L1's `RUNBOOK.md` S0–S8 on live and staging | — (owner) | L1 ✓ · the re-embed timing answer and the parquet check (§16.6). The token fix it waited on merged as #89 | The runbook's gate: `verify_live.sql` V01–V14 read `expect_done` (V08 after S6r); staging POSTs with credentials return 200; Step 4/6/7 click-throughs pass on staging |
 | **S1** | B-shelf | **FIRST HALF DONE #83** · run NEEDS O6 | Now: the absent-answer accounting that `scripts/enzh/README.md` recorded as owed (null-true-work cases scored B-open-style), plus a capture template (CSV) that serves B-shelf **and** B-photo in one pass. Later: the run | `scripts/catalogue/enzh_eval.py` (`account_variant` and the B-shelf branch's `register_listing_authors`), `scripts/enzh/**` | — / O6 · **reuse:** `enzh_eval`'s own variants and `wilson` | Now: **met** (21 tests; suites without absent cases score identically to the old path). Later: B-shelf reported separately with intervals (§9 Step 8) |
 | **H1** | Hygiene | **DONE #82** | Collapse the duplicates found on 2026-11-25: the Python ISBN-13 check digit and canonicalisation (three copies), the Workers AI REST client (two), and the dead `@cloudflare/containers` dependency. The TS `canonicalISBN13` stays: it is the sanctioned serving mirror, held equal by parity tests | `scripts/catalogue/isbn.py` (new: the one ISBN module) and the re-exports in `build_isbn_map.py`; the ISBN helpers in `scripts/seed/load_slice.py` and `generate_synthetic.py`; the client in `scripts/pathb-online/reembed_books.py` and `embed_works.embed_batch`'s optional arguments; `package.json`, `package-lock.json` | — | **Met** by direct old-vs-new comparison: 627,861 ISBN calls, 0 mismatches; `build_rows` identical on the slice; client 5/5 identical (mocked); `test_reembed_books.py` 9/9 (stub); npm 293/293 without the dependency. The seed gate and the data-dependent selftest were not run. The seeds keep their pre-NFKC behaviour through `nfkc=False` (owner decision, §16.6) |
-| **H2** | Hygiene | **READY** (proposed) | Offline follow-ups from wave 1 (§16.6 items 2–5; item 1, the token total, merged as #89): a network-free dry run and an off-VM token path for `reembed_books.py`; `embed_works.py`'s credential import moved into the call path; three small helpers exposed by `load_slice.py` and used by L1's kit; `isbn_masked` carried through `pathb.Catalogue.case_record` so B-shelf reports per stratum. Seed NFKC only if the owner adopts it | `scripts/pathb-online/reembed_books.py` (+ test), `scripts/catalogue/embed_works.py`, `scripts/seed/load_slice.py`, `scripts/live-apply/**`, `scripts/catalogue/pathb.py` (`case_record` only), `scripts/catalogue/enzh_eval.py` (B-shelf strata only); `scripts/seed/generate_synthetic.py` only for NFKC | — | `test_reembed_books.py` 11/11 plus new cases for the network-free dry run; `test_pathb.py` 28/28, `test_benchmarks.py` 8/8, `scripts/enzh`, `scripts/live-apply/tests` and `scripts/photo` green; B-enzh output unchanged |
-| **H3** | Hygiene | **READY** (proposed) | Worker follow-ups from wave 1 (§16.6 items 6–10, 21b–21c): filter `deriveListingInTx`'s `same` list to the three ref/local kinds; accept `candidate_kind = 'listing'`; route a residue listing's `local_work` `same` through a listing↔listing assertion and `deriveResidueGroups` in the same transaction; a `residue_regroup` sweep step; one `appendIdentityEvent` helper; export `CandidateRow` for 8C's shortlist; build the OpenCC converter on first call; run the Worker tests in CI (§16.6 item 21b) | `worker/src/db/pathb.ts`, `worker/src/db/sweep.ts`, `worker/src/db/receipts.ts` (new), the `identity_events` INSERTs in `worker/src/db/{identity,demo,creations,residue}.ts`, the `candidate_kind` check in `worker/src/services/merchant.ts`, `worker/src/identity/opencc.ts` (+ tests); the test/typecheck steps in `.github/workflows/ci.yml` | 9A ✓ · 9A's owner questions answered, or its built defaults kept | Tests: A same L(B), C same L(B), A⊥C never puts A and C in one group; a later `listing`-kind `same` no longer shadows a ref-work `same`; npm, worker typecheck, the PR 5/6/7 gates and 9A's residue gate green; cold start measured on the next staging deploy |
+| **H2** | Hygiene | **DONE #93** | Offline follow-ups from wave 1 (§16.6 items 2–5; item 1, the token total, merged as #89): a network-free dry run and an off-VM token path (`CLOUDFLARE_API_TOKEN`, sent only to `api.cloudflare.com`) for `reembed_books.py`; `embed_works.py`'s credential import moved into the call path; three helpers exposed by `load_slice.py` and imported by L1's kit; `isbn_masked` carried through `pathb.Catalogue.case_record`, so B-shelf reports per stratum. Seed NFKC not adopted, so not done | `scripts/pathb-online/reembed_books.py` (+ test), `scripts/catalogue/embed_works.py`, `scripts/seed/load_slice.py`, `scripts/live-apply/**`, `scripts/catalogue/pathb.py` (`case_record` only), `scripts/catalogue/enzh_eval.py` (B-shelf strata only) | — | **Met:** `test_reembed_books.py` 23 (11 → 23, also without the credential stub); `test_pathb.py` + `test_benchmarks.py` 36; `scripts/live-apply/tests` 38 against scratch PG, `scripts/enzh` 21, `scripts/photo` 57. B-enzh output byte-identical before and after on a synthetic data dir; **not run** on the VM data |
+| **H3** | Hygiene | **DONE #94** | Worker follow-ups from wave 1 (§16.6 items 6–10, the CI half of 21b, the residue half of 21c): `same` filtered to the three ref/local kinds; `candidate_kind = 'listing'` accepted; a residue listing's `local_work` `same` routed through a listing↔listing assertion and `deriveResidueGroups` in the same transaction; a `residue_regroup` sweep step; one `appendIdentityEvent` (8 call sites in five modules); `CandidateRow` exported and `RankedCandidate` carrying the shortlist fields; the OpenCC converter built on first call; a Worker job in `ci.yml`. Two existing gaps surfaced by CI were fixed in the same PR: two SPA lint errors, and the Go job held to `main`/`develop` | `worker/src/db/pathb.ts`, `worker/src/db/sweep.ts`, `worker/src/db/receipts.ts` (new), the `identity_events` INSERTs in `worker/src/db/{identity,demo,creations,residue}.ts`, the `candidate_kind` check in `worker/src/services/merchant.ts`, `worker/src/identity/opencc.ts` (+ tests), `.github/workflows/ci.yml`; outside its row, the lint fixes in `frontend/src/components/{CreationPage,ReviewBand}.tsx` (no WP owns them) | 9A ✓ · 9A's built defaults kept (item 26 unanswered) | **Met:** npm 453/453 (35 files); worker typecheck clean; PR 5/6/7 gates 17/19/11; 9A residue gate 18/18; H3's scratch real-PG check 13/13; A same L(B), C same L(B), A⊥C never co-groups A and C, in both orders; GitHub CI green. Cold start **not run** (next staging deploy) |
+| **H4** | Hygiene | **READY** (proposed) | Wave-2 leftovers (§16.6 items 32–36): drop the stale comment in `shortlist.ts` (and type `ShortlistEdition` from `RankedCandidate`); refresh the stale `embed_case_texts` comment in `pathb.py`; note the network-free dry run and the token path in `scripts/pathb-online/README.md`; commit H2's three B-shelf strata checks under `scripts/enzh/`; fold H3's routing and sweep checks into 9A's `gate.py` and correct the "not wired" text in `scripts/residue/README.md` | `worker/src/identity/shortlist.ts` (comment and type only), `scripts/catalogue/pathb.py` (`embed_case_texts` comment only), `scripts/pathb-online/README.md`, `scripts/enzh/test_*.py`, `scripts/residue/gate.py`, `scripts/residue/README.md` | H2 ✓, H3 ✓ | npm and worker typecheck green; `scripts/enzh` 21 + 3; 9A gate 18/18 plus the folded checks |
 
-**Wave 2.** Agent-ready now, with no owner input: **H2** and **H3**. The docs pass proposed them
-from wave 1's leftovers; they are dispatched on the owner's nod. Their file sets are disjoint
-from each other and from every gated package. Owner-gated: **L2** as soon as the owner runs O8
-(no longer waiting on H2: the token fix merged as #89); **S1**'s run on O6; **8D** on O1 + O3 and the
+**Next.** Wave 2 (H2, H3) is merged. Agent-ready with no owner input: **H4**, the small leftovers
+of wave 2 (§16.6 items 32–36), proposed above and dispatched on the owner's nod. Owner-gated: **L2**
+as soon as the owner runs O8; **S1**'s run on O6; **8D** on O1 + O3 and the
 answers to 8A's questions; **9B** on O7. **8E** follows 8D. **9C runs last** and alone.
 
 ### 16.4 Overlooked items, investigation leads, and innovations
@@ -1064,12 +1069,12 @@ references to items 1–12 stay stable.)
    day's Free allocation, at no monetary cost. The "cost decision" in the PR 7 log is small enough
    to approve on sight.
 10. **Watch the Worker's startup time, not its size.** With the size cap gone (16.1), opencc-js's
-    risk moves to the 1 s global-scope startup limit. **As built, construction is not lazy:**
-    `OpenCC.Converter` runs at module scope (`worker/src/identity/opencc.ts:19`) and reaches startup
+    risk moves to the 1 s global-scope startup limit. **Before H3, construction was not lazy:**
+    `OpenCC.Converter` ran at module scope (`worker/src/identity/opencc.ts:19`) and reached startup
     via `index.ts → connect-app.ts → services/merchant.ts → db/pathb.ts → identity/opencc.ts`, so the
-    dictionaries load in global scope today. The `7546df5` preview upload and the `5831397`
-    production deploy passed Cloudflare's startup check, so it fits now. H3 makes it lazy (build the
-    converter on first call); measure cold start on the next staging deploy.
+    dictionaries loaded in global scope until H3. The `7546df5` preview upload and the `5831397`
+    production deploy passed Cloudflare's startup check with it eager. H3 (#94) builds the
+    converter on first call; cold start is still to be measured on the next staging deploy.
 11. **Before any production deploy (Act 2 entry):** demo and creation RPCs have no ownership checks
     (PR 6 finding 5, accepted at owner scale), and `works.author_display` stays NULL for
     online-derived rows until the reference schema carries a work→author link (a
@@ -1086,7 +1091,7 @@ references to items 1–12 stay stable.)
 
 Paste this block, plus one WP row from §16.3, into each agent's brief. That is the whole brief.
 
-- **Base and branch:** branch from `feat/worker-native-route-b` at its current head (`0b0b2c2` or
+- **Base and branch:** branch from `feat/worker-native-route-b` at its current head (`3211f4a` or
   later); name it `feat/p4-wp-<id>` (for example `feat/p4-wp-8d`). Open the PR against
   `feat/worker-native-route-b`. Merging is the owner's word.
 - **Stay in your files.** Touch only the paths your WP owns. A needed change elsewhere is written up
@@ -1150,7 +1155,7 @@ Paste this block, plus one WP row from §16.3, into each agent's brief. That is 
   typecheck, root build with zero `localhost` strings, `test_pathb.py`, `test_benchmarks.py`,
   `test_reembed_books.py` (needs the VM's `dynamic_credentials`, or a local stub as H1 used), plus
   the PR 5/6/7 Postgres gates when SQL is touched, and the suites of any wave-1 package whose files
-  you import. Baseline at `0b0b2c2`: npm 430/430 (33 files), `test_reembed_books.py` 11/11, `test_pathb.py` + `test_benchmarks.py` 36/36. Wave-1 suites at their merge heads:
+  you import. Baseline at `3211f4a`: npm 453/453 (35 files), `test_reembed_books.py` 23/23, `test_pathb.py` + `test_benchmarks.py` 36/36. Wave-1 suites at their merge heads:
   9A residue gate 18/18, `scripts/live-apply/tests` 28, `scripts/photo` 57, `scripts/enzh` 21.
   Unchanged since `4cbbc31`: PR 7 gate 11/11, PR 6 19/19, PR 5 17/17, catalogue selftest 27 PASS /
   1 WARN / 0 FAIL.
@@ -1174,15 +1179,6 @@ here. Other sections point here instead of repeating it.
 
 | # | Follow-up | Owner | From |
 |---|---|---|---|
-| 2 | `reembed_books.py`'s dry run is not network-free (it runs the F7 probe) and it runs only on the VM. Probe only under `--apply`; add an off-VM token path | H2 | L1 deviation 4, Needs 3 |
-| 3 | `embed_works.py` imports `dynamic_credentials` at module load, so its constants cannot be imported off the VM (L1 parses them with `ast`). Move the import into the call path | H2 | L1 Needs 2 |
-| 4 | `load_slice.py` has no importable helpers for L1: expose `pinyin_by_author`, `snapshot_id_from_manifest` and `database_url_from_env`, then import them in `scripts/live-apply/` | H2 | L1 Needs 1 |
-| 5 | Carry `isbn_masked` through `pathb.Catalogue.case_record`, so B-shelf reports per stratum (no-ISBN, pre-1987 ZH) without a parallel record path | H2 | S1 deviation 4 |
-| 6 | `deriveListingInTx`: `chosen = same[same.length - 1]` can pick a `listing`-kind assertion, which matches no branch and shadows an earlier ref-work `same`. Filter `same` to the three ref/local kinds | H3 | 9A Needs 2; #86 review |
-| 7 | A `same` naming a `local_work` moves the listing with no group check, so A same L(B) and C same L(B) put A and C together even if A⊥C: the unchecked pairwise merge §3.2 rule 5 forbids. `residue.ts` skips such groups as pinned until this lands. Also accept `candidate_kind = 'listing'` (today only SQL can write listing↔listing assertions) and add a `residue_regroup` sweep step | H3 | 9A Needs 1, 2, 5 |
-| 8 | Five modules inline their own `INSERT INTO identity_events`: extract `appendIdentityEvent` into `worker/src/db/receipts.ts` | H3 | 9A Needs 4 |
-| 9 | `CandidateRow` is not exported and `RankedCandidate` lacks publisher / year / pages / language, so ranked candidates cannot feed `capShortlist` / `pickDiscriminatingQuestion` directly | H3 | 8C deviation 2, Needs |
-| 10 | The OpenCC converter is built at module scope: make it lazy (§16.4 item 10) | H3 | §16.4 item 10 |
 | 11 | Nothing writes listing↔listing evidence (`candidate_listing_id`), so only `not_same` assertions constrain residue groups. Proposal: in `resolveListingPathB`, score the top-k other residue listings through `pathb_bands` and write that evidence | own PR after H3 (owner's nod on the design) | 9A Needs 3 |
 | 12 | 8D's runner contract: JSONL answers with explicit `null` for "not printed"; a truthful `attempt`; the three PR-9 measurement rows per invocation; flow (b) triggered from the pre-model shortlist; system names `jev` / `workers_ai_vision`. Confirm 8C's assumptions A2, A5, A7 and A9 against real responses | 8D | 8A Needs; 8C Needs |
 | 13 | iOS Safari (and Firefox) orientation-6 check of `canvas.ts`, repeated from the Chrome check in 8B's log, **before** `PhotoCapture` is mounted. A browser that ignored orientation would store sideways pixels the server cannot detect. This is an 8E gate precondition | 8E | 8B browser check |
@@ -1192,10 +1188,18 @@ here. Other sections point here instead of repeating it.
 | 17 | `ref_editions` has no OL `edition_name`, so flow (b)'s edition-statement question splits only when titles carry the statement. Needs a reference-schema migration | owner (migration nod) | 8C deviation 3 |
 | 18 | Once a deploy reports the `wrangler.jsonc` `exports` tombstones as stale, remove that block | owner checks the deploy log; the next PR that edits `wrangler.jsonc` (8E) removes it | #81 body |
 | 20 | Commit the 2026-11-10 live-test evidence, `research/jev-test-2026-11-10/` (`run.mjs`, `run2.mjs`, `results.json`). It exists only in the owner's clone, in the unpushed local stash commit `ec3f8c2` ("index on feat/supabase-and-cloudflare: 51fe92e"). 8C's API assumptions A1–A3 rest on it, and reviewers cannot fetch it | owner | 8C API assumptions |
-| 21b | The Worker tests do not run in CI: `ci.yml` triggers only on `main`/`develop` and has no root `npm test` or worker typecheck step; `deploy.yml` is a container-era Docker push. Add the branch and the root test/typecheck steps; the owner decides whether `deploy.yml` goes | H3 (CI steps); owner (`deploy.yml`) | README/DEPLOY docs pass |
-| 21c | No live code path uses the Workers AI binding yet: `embedTexts`, the Jev client and the vision client have no caller, and `db/residue.ts` is wired into neither the sweep nor any RPC. Residue wiring is item 7; the Jev/vision callers are 8E; an `embedTexts` caller has no package yet | H3 (residue) · 8E (Jev/vision) · owner (`embedTexts` caller) | README/DEPLOY docs pass |
+| 21b | `deploy.yml` is a container-era Docker push. The owner decides whether it goes. (The CI half closed with H3 #94: `ci.yml` runs the Worker tests and typecheck on this branch.) | owner | README/DEPLOY docs pass |
+| 21c | No live code path uses the Workers AI binding yet: `embedTexts`, the Jev client and the vision client have no caller. H3 (#94) wired the residue; the Jev/vision callers are 8E; an `embedTexts` caller has no package yet | 8E (Jev/vision) · owner (`embedTexts` caller) | README/DEPLOY docs pass |
 | 21d | `wrangler.jsonc` still carries the unused vars `DB_*`, `DB_INIT_SCHEMA`, `LLM_MODEL` and `LLM_API_BASE` (container-era; the Worker reads none of them). Remove them, and the matching dead fields in `worker/src/env.ts`, with the tombstone block (item 18) | the next PR that edits `wrangler.jsonc` (8E), after the owner confirms nothing outside the Worker reads them | README/DEPLOY docs pass |
 | 21e | 8C built Choice and Noul only, no Score (A6). 8A's pre-registration must say whether any §7.4 decision needs Score answers; if so, amend it before the first photo and add Score to 8C's clients in 8D | owner, then 8D | #85 review |
+| 32 | `worker/src/identity/shortlist.ts:76-80` still says `pathb.ts` does not export `CandidateRow` or carry the shortlist fields; both are true since H3. Drop the comment; optionally type `ShortlistEdition` from `RankedCandidate` | H4 | H3 Needs 1 |
+| 33 | `scripts/catalogue/pathb.py` `embed_case_texts` (~lines 804–806) says `embed_works` "cannot be imported at all" off the VM. Since H2 it imports everywhere and degrades through `verify_token()`. Also new since H2: with `CLOUDFLARE_API_TOKEN` set, an off-VM run would call Workers AI | H4 | H2 deviation 3, Needs 2 |
+| 34 | `scripts/pathb-online/README.md` does not mention the network-free dry run or the `CLOUDFLARE_API_TOKEN` path | H4 | H2 Needs 3 |
+| 35 | H2's three B-shelf strata checks live only in the build session's scratchpad; commit them under `scripts/enzh/` (they reuse `test_absent_answer.py`'s helpers; the text is in #93's body) | H4 | H2 deviation 1, Needs 1 |
+| 36 | H3's real-Postgres routing and sweep check (13 steps) is not in the repo; fold it into `scripts/residue/gate.py`, and correct the "not wired to any caller" lines in `scripts/residue/README.md` | H4 | H3 deviation, Needs 3 |
+| 37 | `backend/proto/bookstore.proto:484`'s `candidate_kind` comment omits `"listing"` (comment only; no gen change) | 8E (it edits the proto) | H3 Needs 2 |
+| 38 | No UI sends `candidate_kind = 'listing'` yet, so listing↔listing assertions come only from the API | item 11's PR or 8E | H3 Needs 4 |
+| 39 | Sweep step 1a still enqueues one no-op `rederive` for the left listing of each listing↔listing assertion; skip those | own small PR (touches PR 5 behaviour) | H3 deviation |
 
 **Owner decisions, by the package they block**
 
@@ -1205,12 +1209,13 @@ here. Other sections point here instead of repeating it.
 | 23 | 8C: is a reserve of 20 of the 50 subrequests right for non-model work? Should a failed Jev flow fall back to vision automatically (the built default, which doubles the worst case)? | 8E | #85 |
 | 24 | Llama 3.2 vision licence acceptance (`{prompt: "agree"}`, once per account), if the requirement is confirmed: an owner action the client never sends | 8D (vision half) | 8C A10 |
 | 25 | HEIC on Chrome/Firefox: approve an LGPL/HEVC decoder, or keep the "convert to JPEG first" message (O4 and O5 are in §16.2) | 8E | #87 |
-| 26 | 9A: should a direct human `same` lift a hard work veto (built: no)? Is "latest assertion per pair wins" right, rather than "any `not_same` dominates"? Should emptied residue local works be garbage-collected (built: kept)? | H3, only if a built default changes | #86 |
+| 26 | 9A: should a direct human `same` lift a hard work veto (built: no)? Is "latest assertion per pair wins" right, rather than "any `not_same` dominates"? Should emptied residue local works be garbage-collected (built: kept)? H3 kept all three defaults | a new PR, only if a built default changes | #86 |
 | 27 | L1: apply `130700` at S2 and re-run `reembed_books.py --apply` after the synthetic listings are seeded (S6r)? Before S5, confirm that `out/ref_work_embeddings.parquet` holds 4,993 rows | L2 | #88 |
 | 28 | S1: keep printed ISBNs with a bad check digit as truth (with a note flag), or reject them? Count orphan OL editions (no work) as "no reference work", or reject them? | S1 run | #83 |
-| 29 | H1: should the seeds adopt NFKC? It means deleting `nfkc=False` in two places, and changes 0 of the 17,479 slice ISBNs | H2 | #82 |
+| 29 | H1: should the seeds adopt NFKC? It means deleting `nfkc=False` in two places, and changes 0 of the 17,479 slice ISBNs | a new PR, if adopted | #82 |
 | 30 | Flow (b) in assisted entry (§16.4 item 6): a UI change | — (new UI work) | 8C parked items |
 | 31 | Decision 6 revisit (§16.4 item 4), Path B round 3 (item 8), embedding ~1k completion works (item 9), a ZH refit under §11, and the VOLUME_RE / 分册 question | — | §16.4 |
+| 40 | H3: a `local_work` `same` from a listing **not** in the residue (unlinked ISBN-less, or ref-linked), or into a group a pre-H3 `local_work` assertion already pinned, still takes the direct, unchecked path. Proposal: mint a singleton residue local work for an unlinked listing at assertion time, then route it (the writer 9A parked); needs a link status, `automatic` or `confirmed` | a new PR on the owner's nod | #94 |
 
 **Carried from before wave 1** (owner unless noted): the P3 parity harness's real-Postgres
 concurrency check (DEPLOY.md "Parity with the Go backend → Still open"); the selftest's standing WARN

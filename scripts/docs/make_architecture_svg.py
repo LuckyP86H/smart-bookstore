@@ -127,7 +127,7 @@ def edge(d, label=None, lx=0, ly=0, kind="call", anchor="middle", rot=False):
 
 def build() -> str:
     add(svg_open(W, H, "P4 Act 1 architecture — UML component view",
-                 f"As built after PRs 1-7 and wave 1 and its fixes, #81-#91 ({STATUS_DATE}): React SPA calls the "
+                 f"As built after PRs 1-7 and waves 1 and 2, #81-#94 ({STATUS_DATE}): React SPA calls the "
                  "Cloudflare Worker over Connect RPC; the Worker resolves identity "
                  "(Path A join, Path B propose-only) over Supabase Postgres through "
                  "Hyperdrive; an offline VM pipeline builds the reference slice, "
@@ -138,7 +138,7 @@ def build() -> str:
         + "</defs>")
     add(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
     t(20, 34, "P4 Act 1 — architecture (UML component view)", 21, TEXT, "bold")
-    t(20, 55, f"As built after PRs 1–7 + wave 1 + fixes (#81–#91), {STATUS_DATE} · boxes name repo paths · "
+    t(20, 55, f"As built after PRs 1–7 + waves 1–2 (#81–#94), {STATUS_DATE} · boxes name repo paths · "
       "dashed = planned work package (plan §16.3) · red chip = built, not live · "
       "①–⑥ = risk constraints, keyed bottom-left", 12, SUB)
 
@@ -216,13 +216,13 @@ def build() -> str:
               L_WORKER)
     component(LX, 614, 330, 70, "Wave 1, built (#85 #86 #87)",
               ("ai/jev.ts · ai/vision.ts · identity/shortlist.ts",
-               "db/residue.ts — Path C groups",
+               "db/residue.ts — wired by H3 (#94)",
                "photo/ route · store · retention"),
               L_WORKER, chip="no caller / no store")
     component(LX + 342, 614, 198, 70, "Remaining",
-              ("services/*photo* (8E)", "pathb.ts → residue (H3)",
+              ("services/*photo* (8E)", "Jev / vision callers (8E)",
                "PhotoStore binding (O5)"),
-              planned="8E · H3", icon=False)
+              planned="8E", icon=False)
 
     # Worker-internal edges (real imports only)
     edge(f"M{LX + CW} 140 H{RX}", "fetch", (LX + CW + RX) / 2, 105)
@@ -354,7 +354,7 @@ def build() -> str:
         ("Propose-only: no auto-link path;", "Worker throws if upper ≠ NULL"),
         ("One comparison SQL for fit and", "serve — never fork it"),
         ("500 MB: halfvec, ai_runs retention,", "embed works not editions"),
-        ("opencc dictionaries: keep lazy", "(startup, not bundle size)"),
+        ("opencc: lazy since H3; measure", "cold start (startup, not size)"),
     ]
     for i, (a, b) in enumerate(risks):
         y = 768 + i * 31
