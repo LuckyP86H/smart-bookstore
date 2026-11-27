@@ -53,7 +53,7 @@ DONE = [
     ("PR 5", "#78", "Path B online + band"),
     ("PR 6", "#79", "work pages complete"),
     ("PR 7", "#80", "EN/ZH stratum"),
-    ("Wave 1", "#81–#88", "H1 S1½ 8A 8C 9A 8B L1"),
+    ("Wave 1", "#81–#91", "H1 S1½ 8A 8C 9A 8B L1 + fixes"),
 ]
 
 LANES = [
@@ -104,7 +104,7 @@ WORK_PACKAGES = [
        ("ISBN ×3 → 1 · AI REST ×2 → 1", "@cloudflare/containers dropped"),
        "done", "DONE #82", COLS[0], 604),
     WP("H2", "Offline follow-ups",
-       ("reembed token total (before L2)", "load_slice helpers · isbn_masked"),
+       ("network-free reembed dry run", "load_slice helpers · isbn_masked"),
        "now", "READY", COLS[1], 604),
     WP("H3", "Worker follow-ups",
        ("pathb.ts filter · residue wiring", "receipts · OpenCC · CI steps"),
@@ -135,7 +135,7 @@ DECISIONS_NOTE = ("8D waits on the 8A answers and L2 on the re-embed answer; the
 # GIF frames: (caption, highlighted ids). "DONE" = merged column,
 # "O:<ids>" = owner-input rows lit, "LANES" = everything.
 WAVES = [
-    ("Today: PRs 1–7 and wave 1 (#81–#88) are merged; head 5831397.",
+    ("Today: PRs 1–7, wave 1 and its fixes (#81–#91) are merged; head 0b0b2c2.",
      {"DONE", "8A", "8B", "8C", "9A", "L1", "H1", "S1"}),
     ("Agent-ready now: H2 + H3 follow-ups. L2 waits only on the owner running O8.",
      {"H2", "H3", "L2", "O:O8"}),
@@ -182,7 +182,7 @@ def svg() -> str:
     out: list[str] = []
     add = out.append
     add(svg_open(W, H, "P4 Act 1 dispatch board",
-                 f"Status {STATUS_DATE}: PRs 1-7 and wave 1 (#81-#88) merged; remaining "
+                 f"Status {STATUS_DATE}: PRs 1-7, wave 1 and its fixes (#81-#91) merged; remaining "
                  "work packages for PR 8 (photo flows), PR 9 (closeout), the live "
                  "apply and the wave-1 follow-ups, with the owner inputs each one "
                  "waits on. Source: plan section 16."))
@@ -191,7 +191,7 @@ def svg() -> str:
     add(f'<text x="16" y="38" font-size="21" font-weight="bold" fill="{TEXT}">'
         'P4 Act 1 — remaining work, dispatch board</text>')
     add(f'<text x="16" y="58" font-size="12.5" fill="{SUB}">Status {STATUS_DATE} · '
-        'branch feat/worker-native-route-b @ 5831397 · source of truth: '
+        'branch feat/worker-native-route-b @ 0b0b2c2 · source of truth: '
         'docs/P4-BOOKS-FINAL-PLAN.md §16</text>')
 
     # Done column
@@ -335,7 +335,7 @@ def _frame(step: int, caption: str, lit: set[str]):
                                        _font(12.5), _font(11), _font(10, True))
     d.text((16, 18), "P4 Act 1 — remaining work, dispatch sequence",
            font=f_title, fill=_rgb(TEXT))
-    d.text((16, 46), f"Status {STATUS_DATE} · head 5831397 · source of truth: "
+    d.text((16, 46), f"Status {STATUS_DATE} · head 0b0b2c2 · source of truth: "
            "docs/P4-BOOKS-FINAL-PLAN.md §16", font=f_s, fill=_rgb(SUB))
 
     done_lit = "DONE" in lit

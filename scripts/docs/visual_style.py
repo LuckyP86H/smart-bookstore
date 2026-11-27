@@ -1,10 +1,14 @@
-"""Shared style for the plan visuals in docs/ — ONE palette, ONE status date.
+"""Shared style for the plan visuals in docs/ — ONE palette, and every
+date the visuals print lives here too.
 
 Imported by make_dispatch_visuals.py (board SVG + sequence GIF) and
 make_architecture_svg.py (UML component view). The colours match the
 dark-card style already used by scripts/pathb-online/gifs/*.svg, so a
-reader sees one visual language across the repo. Change a colour or
-the status date here, never in a generator.
+reader sees one visual language across the repo. Change a colour or a
+date here, never in a generator. There are two dates on purpose:
+STATUS_DATE (the branch state the visuals are rendered against) and
+LIVE_DB_VERIFIED_DATE (when plan §16.1's live-database rows were last
+queried) — re-rendering moves the first, never the second.
 """
 
 from __future__ import annotations
@@ -12,7 +16,7 @@ from __future__ import annotations
 from xml.sax.saxutils import escape
 
 __all__ = [
-    "STATUS_DATE", "FONT_FAMILY", "escape", "svg_open", "marker",
+    "STATUS_DATE", "LIVE_DB_VERIFIED_DATE", "FONT_FAMILY", "escape", "svg_open", "marker",
     "BG", "PANEL", "EDGE", "BOX", "TEXT", "SUB", "DIM", "DIM_BOX",
     "GREEN", "GREEN_BG", "BLUE", "TEAL", "AMBER", "AMBER_BG", "RED",
     "RED_BG", "VIOLET", "GREY", "ARROW",
@@ -20,7 +24,12 @@ __all__ = [
 
 # Bump this (and plan §16) together whenever the visuals are re-rendered
 # against a new state of the branch.
-STATUS_DATE = "2026-11-25"
+STATUS_DATE = "2026-11-26"
+
+# Date the live-database rows in plan §16.1 were last queried. Kept apart
+# from STATUS_DATE: re-rendering against a new branch head does not
+# re-verify the live database. Bump only with a fresh §16.1 query.
+LIVE_DB_VERIFIED_DATE = "2026-11-25"
 
 FONT_FAMILY = ("Segoe UI, Helvetica, Arial, 'PingFang SC', "
                "'Noto Sans CJK SC', sans-serif")

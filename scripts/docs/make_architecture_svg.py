@@ -30,8 +30,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from visual_style import (AMBER, AMBER_BG, BG, BLUE, BOX, DIM, EDGE, GREEN,  # noqa: E402
-                          PANEL, RED, RED_BG, STATUS_DATE, SUB, TEAL, TEXT,
-                          VIOLET, escape, marker, svg_open)
+                          LIVE_DB_VERIFIED_DATE, PANEL, RED, RED_BG,
+                          STATUS_DATE, SUB, TEAL, TEXT, VIOLET, escape,
+                          marker, svg_open)
 
 W, H = 1500, 1000
 PKG, PKG_EDGE = PANEL, EDGE
@@ -126,7 +127,7 @@ def edge(d, label=None, lx=0, ly=0, kind="call", anchor="middle", rot=False):
 
 def build() -> str:
     add(svg_open(W, H, "P4 Act 1 architecture — UML component view",
-                 f"As built after PRs 1-7 and wave 1, #81-#88 ({STATUS_DATE}): React SPA calls the "
+                 f"As built after PRs 1-7 and wave 1 and its fixes, #81-#91 ({STATUS_DATE}): React SPA calls the "
                  "Cloudflare Worker over Connect RPC; the Worker resolves identity "
                  "(Path A join, Path B propose-only) over Supabase Postgres through "
                  "Hyperdrive; an offline VM pipeline builds the reference slice, "
@@ -137,7 +138,7 @@ def build() -> str:
         + "</defs>")
     add(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
     t(20, 34, "P4 Act 1 — architecture (UML component view)", 21, TEXT, "bold")
-    t(20, 55, f"As built after PRs 1–7 + wave 1 (#81–#88), {STATUS_DATE} · boxes name repo paths · "
+    t(20, 55, f"As built after PRs 1–7 + wave 1 + fixes (#81–#91), {STATUS_DATE} · boxes name repo paths · "
       "dashed = planned work package (plan §16.3) · red chip = built, not live · "
       "①–⑥ = risk constraints, keyed bottom-left", 12, SUB)
 
@@ -277,7 +278,7 @@ def build() -> str:
     # live status
     add(f'<rect x="{PL}" y="518" width="{PR_ + PW - PL}" height="166" rx="5" fill="{BOX}" '
         f'stroke="{RED}" stroke-opacity="0.7"/>')
-    t(PL + 10, 538, f"Live database, verified {STATUS_DATE} (read-only)", 12, TEXT, "bold")
+    t(PL + 10, 538, f"Live database, verified {LIVE_DB_VERIFIED_DATE} (read-only)", 12, TEXT, "bold")
     for i, line in enumerate((
         "Applied: base 3 + P4 130000–130500; reference slice loaded",
         "  (4,993 works · 20,000 editions · 5,070 authors · 13,940 ISBNs)",
