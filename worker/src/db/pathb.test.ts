@@ -968,6 +968,19 @@ describe("assertIdentity — residue 'same' on a local work goes through the gro
     expect(f.state.assertions).toHaveLength(2);
     expect(f.state.assertions.every((a) => a.rk === "local_work" && a.ri === 11n)).toBe(true);
     expect(f.state.links.get(U)?.local).toBe(11n);
+    // No decision-40 receipt survives the fallback: the routed
+    // transaction rolled back before its `link` receipt could be
+    // appended, and neither direct-path receipt carries one.
+    expect(
+      f.state.events.filter(
+        (e) => (e["manifest"] as { decision?: string } | undefined)?.decision === "40",
+      ),
+    ).toHaveLength(0);
+    expect(
+      f.state.events.filter(
+        (e) => e["event_type"] === "group_merge" || e["event_type"] === "group_split",
+      ),
+    ).toHaveLength(0);
   });
 
   it("a 'listing' candidate cannot name the listing itself", async () => {

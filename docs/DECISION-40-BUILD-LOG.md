@@ -59,6 +59,6 @@ the committed residue gate fold remains H4 item 36.
 
 ## Needs after merge
 
-- A docs pass should mark §16.6 decision 40 done and refresh the dispatch board.
+- The docs pass landed in this PR (`9e3e62ba`): §16.6 decision 40 was narrowed to its ref-linked remainder, not marked done, and the dispatch board is refreshed — no post-merge docs pass is owed for the board. Item 40 closes only when the ref-linked half lands.
 - H4 item 36 (fold H3's real-Postgres routing/sweep check into `scripts/residue/gate.py`) remains
   separate; decision 40's pinned fallback is covered in vitest here.
