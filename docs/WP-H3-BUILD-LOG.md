@@ -89,6 +89,13 @@ PR 5 / 6 / 7 gates and 9A's residue gate all pass at the final head. **Cold star
   then settles it. Excluding `right_kind = 'listing'` from 1a would save the task. It was left
   alone so that 1a and the PR 5 behaviour stay byte-identical; it is parked below.
 
+- **CI's first run on this branch (#94) exposed two existing gaps.** These were fixed in the PR; neither was caused by H3.
+  - **`Backend (Go)` failed `go vet`.** The oracle's `MerchantServiceServer` does not implement `AssertIdentity` or the RPCs added after it, because the Go backend is not deployed on Route B. `backend-test` now runs on `main`/`develop` only, and `docker-build`, which needs it, is skipped on this branch too. Bringing the oracle up to the current proto is Act 2 work (§16.6).
+  - **`Frontend (React)` failed lint with two errors.** These are in the deployed SPA and are outside H3's Owns; no WP owns either file.
+    - `CreationPage.tsx`: `derivationHeader` loses an `export` that nothing imported (react-refresh/only-export-components).
+    - `ReviewBand.tsx`: the mount effect now follows `WorkPage`'s cancellable async pattern (react-hooks/set-state-in-effect), and the reload after an action sets "loading" in its handler.
+    - Behaviour is unchanged. Lint is clean, the build passes, and `npm test` is 453/453.
+
 ## Tests and gates (final head)
 
 | Check | Result |

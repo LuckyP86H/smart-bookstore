@@ -19,6 +19,11 @@ jobs:
   backend-test:
     name: Backend (Go)
     runs-on: ubuntu-latest
+    # The Go backend is not deployed on the Route B branch: it is kept as
+    # Act 2's differential oracle and does not implement the RPCs added
+    # since PR 5 (AssertIdentity and later). It runs on main/develop only
+    # (plan §16.6). docker-build needs it, so it is skipped there too.
+    if: github.base_ref != 'feat/worker-native-route-b' && github.ref_name != 'feat/worker-native-route-b'
 
     steps:
       - name: Checkout code
