@@ -7,15 +7,12 @@ baselines every later number is judged against). Later PRs added the
 Path B offline fit and the EN/ZH evaluation here. Scripts and research
 outputs only: no Worker code, no migrations.
 
-Where things sit in the repo: see the "Repository layout" tree in the
-[root README](../../README.md).
-
 ## The one data rule
 
 **Dumps and Parquet never enter the repo.** All data lives outside it,
 under `DATA_DIR` (default
-`~/workspace/review-scratch/smart-bookstore-p4-data/`; its layout is
-in the root README next to the repo tree). Every script reads
+`~/workspace/review-scratch/smart-bookstore-p4-data/`, with `dumps/`,
+`parquet/`, `out/`, `stages/`, `venv/` and `progress.log`). Every script reads
 `DATA_DIR` from the environment and appends timestamped progress lines
 to `$DATA_DIR/progress.log`. Nothing in this directory writes inside
 the repo except `baselines.py`, which rewrites `BASELINES.md` in place,
@@ -91,19 +88,6 @@ $PY scripts/catalogue/baselines.py
 Optional: put the owner's shelf work keys (one per line) at
 `$DATA_DIR/out/shelf_work_keys.txt` before stage 2 to include the
 `shelf` stratum (B-shelf's source); the file's absence is fine.
-
-## Later additions in this directory
-
-| Script | Added in | What it does |
-|---|---|---|
-| `isbn.py` | WP-H1 | The one Python ISBN module (cleaning, check digits, ISBN-13 canonical form). `build_isbn_map.py` re-exports it; the seed scripts import it directly. |
-| `selftest.py` | PR 1 | Self-tests that re-derive pipeline numbers through independent code paths. |
-| `facets.py` | PR 4 | Facet parsing and normalisation (NFKC, then OpenCC traditional to simplified) for Path B. |
-| `embed_works.py` | PR 4 | bge-m3 embeddings for the slice's reference works, written to `$DATA_DIR/out/ref_work_embeddings.parquet` (loaded to live by `scripts/live-apply/write_ref_vectors.py`). |
-| `pathb.py`, `pathb_compare.sql`, `test_pathb.py` | PR 4 | Path B offline fit: blocking, the one SQL band implementation, EM weights, thresholds, gates. Report: `PATHB.md`. |
-| `second_opinion.py` | PR 4 | Measures Jev and a Workers AI judge on review-band pairs. A measurement for the owner, not shipped behaviour. |
-| `harvest_wikidata_aliases.py` | PR 7 | Author-name aliases across scripts from the Wikidata dump, including the pinyin keys. |
-| `enzh_eval.py` | PR 7 | Runs B-enzh (and B-shelf when present) against the frozen PR 4 model. |
 
 ## Outputs and where the verdict lives
 

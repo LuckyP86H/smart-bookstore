@@ -72,14 +72,5 @@ and a stub `rls_auto_enable()`.
 If the bootstrap start fails with "postmaster became multithreaded during startup", set
 `LC_ALL=en_US.UTF-8` (any valid locale) before running.
 
-Checks 1–18 are WP-9A's grouping checks. Checks 19–30 are WP-H3's routing and sweep checks,
-folded in by WP-H4 on a third fresh database (`sb_wp9a_gate_c`). Checks 31–37 are decision
-40's: both halves (unlinked, #98; ref-linked, #102) on a fourth fresh database
-(`sb_wp9a_gate_d`). Checks 38–46 are items 11 and 38's on a fifth (`sb_wp9a_gate_e`): the
-resolve pass (sweep with Path B on) writes the listing↔listing evidence, its work veto refuses a
-merge, and the review band's `listing` assertions mint and suppress. Checks 47–50 are the
-latest-wins phase's, on the same database: a corrected author plus a full re-score lifts a stale
-veto (47), a stale-recipe row drives sweep step 1d once (48), the review band shows only a pair's
-newest row (49), and a ref `same` then `not_same` on the same work unlinks (50, item 41).
-
-Expected result: `WP-9A gate: 50/50 PASS`.
+Each check prints its number and a one-line name. The build log of the PR that added a check
+explains it, and the plan's §16.5 baseline records the current count. Every check must PASS.

@@ -1,168 +1,45 @@
 # 📚 Smart Bookstore
 
-A bookstore where merchants list books and customers browse, buy and review them, with a book-identity engine that works out which listings are the same work (English and Chinese editions included).
+A bookstore where merchants list books and customers browse, buy and review them. A book-identity engine works out which listings are the same work, Chinese and English editions included.
 
-The live app is one **Cloudflare Worker** (TypeScript) that serves the **React** frontend and the **ConnectRPC** API, backed by **Supabase Postgres + pgvector**. The earlier **Go** backend and **Python** AI service, the reference implementation for Act 2, live on the `legacy/go-oracle` branch (tag `go-oracle-final`), not on `main`.
-
-The current build plan is [`docs/P4-BOOKS-FINAL-PLAN.md`](docs/P4-BOOKS-FINAL-PLAN.md), and [`docs/README.md`](docs/README.md) indexes the build logs. Deployment and live-database steps are in [`DEPLOY.md`](DEPLOY.md).
-
----
-
-## 🏗️ Architecture
-
-What is deployed (Route B, no containers):
+It runs as one **Cloudflare Worker** (TypeScript). The Worker serves the **React** frontend and a **ConnectRPC** API, and stores data in **Supabase Postgres + pgvector** through Hyperdrive.
 
 ```
-   Browser
-      │  HTTPS, one hostname
-      ▼
-   Cloudflare Worker  (worker/src/index.ts, wrangler.jsonc)
-      ├── static assets      React build (frontend/dist)
-      ├── /bookstore.v1.*    ConnectRPC services, served by the Worker
-      ├── /api/photos        photo upload (answers 503 until a photo store is bound)
-      ├── /api/*             501 until Act 2 (the old AI routes)
-      └── cron */15 * * * *  task-table sweep (worker/src/db/sweep.ts)
-      │
-      ├──▶ Hyperdrive ──▶ Supabase Postgres + pgvector (schema: supabase/migrations/)
-      ├──▶ Workers AI     binding for @cf/baai/bge-m3 embeddings (1024-d)
-      └──▶ Open Library / Google Books   ISBN lookup and prefill
+Browser ──▶ Cloudflare Worker ──▶ Hyperdrive ──▶ Supabase Postgres + pgvector
+             ├ React build (static assets)
+             ├ /bookstore.v1.*  ConnectRPC API
+             ├ /api/photos      photo upload
+             └ cron             task sweep
+            Workers AI (embeddings) · Open Library / Google Books (ISBN lookup)
 ```
 
-- The site and the API share one hostname, so there is no CORS setup. The frontend is built with `VITE_API_URL=same-origin`.
-- Logins use HTTP Basic auth, checked by the Worker against PBKDF2 password records with a pepper secret. A rate limiter (60 attempts per minute per IP) guards every login-bearing route.
-- Embeddings are bge-m3, 1024 dimensions. The Worker has the Workers AI client (`worker/src/ai/embeddings.ts`), but no request path calls it yet; book and reference vectors are written by owner-run scripts (`scripts/pathb-online/reembed_books.py`, `scripts/live-apply/write_ref_vectors.py`).
-- Path B (proposing identity links for a person to confirm) and the work-page reversibility demo are switched off by default with Worker vars. See [`DEPLOY.md`](DEPLOY.md).
-- A diagram of the P4 system is in [`docs/p4-architecture.svg`](docs/p4-architecture.svg).
+## Where to look
 
-**The Go oracle (Act 2's differential oracle) is on another branch.** The Go backend (Go + ConnectRPC), the Python AI service (FastAPI + LiteLLM) and their Docker Compose stack were retired from `main` on 2026-11-28 and live on `legacy/go-oracle` (tag `go-oracle-final`): the last Go-deployed commit plus `main`'s dependency fixes. The Worker matches the Go backend's behaviour for the original RPCs (frozen at the P3 surface), and `scripts/parity-harness.mjs` compares the two. The RPCs added in P4 exist only in the Worker. Comments such as "Port of `backend/services/customer_service.go`" refer to files on that branch. The API contract is `proto/bookstore.proto`: the Worker and the frontend both generate their types from it.
+| For | Read |
+|---|---|
+| What is being built, and what is left | [`docs/P4-BOOKS-FINAL-PLAN.md`](docs/P4-BOOKS-FINAL-PLAN.md) (§16 is the live status) |
+| Deploying, secrets, feature switches | [`DEPLOY.md`](DEPLOY.md) |
+| The API contract | [`proto/bookstore.proto`](proto/bookstore.proto) |
+| How each PR was built and checked | [`docs/`](docs/README.md) |
+| An offline script or gate | that folder's README under `scripts/` |
 
-### Technology stack
+The earlier Go backend and Python AI service are not on `main`. They live on the `legacy/go-oracle` branch (tag `go-oracle-final`), kept as the reference to compare the Worker against. Source comments such as "Port of `backend/…`" point there.
 
-| Layer | Technology |
-|-------|-----------|
-| **Edge / API** | Cloudflare Workers, TypeScript, ConnectRPC (`@connectrpc/connect`), protobuf-es |
-| **Frontend** | React, TypeScript, Vite, ConnectRPC web client |
-| **Database** | Supabase Postgres with pgvector and pg_trgm, reached through Hyperdrive (postgres.js) |
-| **AI** | Workers AI (bge-m3 embeddings); Jev and vision clients built but not wired yet |
-| **Offline data work** | Python, DuckDB, Parquet (Open Library catalogue, benchmarks, gates) |
-| **Preserved oracle** | Go, Python/FastAPI/LiteLLM, Docker Compose, on the `legacy/go-oracle` branch only |
-
----
-
-## 🗂️ Repository layout
-
-This is the one file tree for the repo; the other READMEs point here.
-
-```
-.
-├── README.md, DEPLOY.md, LICENSE
-├── proto/bookstore.proto    The API contract (Worker and frontend codegen)
-├── package.json             Worker build, codegen, tests, deploy scripts
-├── wrangler.jsonc           Worker config: Hyperdrive, Workers AI, rate limiter, assets, cron, vars
-├── worker/src/              The deployed Worker
-│   ├── index.ts             Entry: routing, /api/* 501, cron handler
-│   ├── env.ts               Bindings, vars and secrets the Worker reads
-│   ├── connect-app.ts       ConnectRPC router and auth interceptor
-│   ├── services/            CustomerService and MerchantService handlers
-│   ├── db/                  SQL layer: queries, works, identity, Path B, tasks, sweep, residue, receipts, creations, demo
-│   ├── identity/            ISBN-13 and unified book number parsing, agreement guard, OpenCC, photo shortlist
-│   ├── auth/                Basic auth, PBKDF2 password records, rate limiting
-│   ├── ai/                  Workers AI embeddings, ai_runs ledger, prompts, Jev and vision clients
-│   ├── photo/               POST /api/photos: JPEG checks, EXIF strip, retention, store seam
-│   ├── external/            Open Library and Google Books clients, ISBN helpers
-│   └── gen/                 Generated protobuf types (from proto/)
-├── frontend/                React + TypeScript + Vite app
-│   └── src/
-│       ├── api/             ConnectRPC transport and API base URL
-│       ├── assets/          Static assets (React logo)
-│       ├── components/      Catalog, cart, add-book form, review band, work and creation pages, chat
-│       │   └── photo/       Photo capture: in-browser resize and JPEG re-encode, upload
-│       ├── types/           Shared view models
-│       └── gen/             Generated client (gitignored)
-├── supabase/migrations/     Postgres schema (3 base + 9 P4 migrations)
-├── scripts/
-│   ├── catalogue/           Open Library slice, benchmark suites, baselines, Path B offline fit
-│   ├── schema/              Gate: rehearses the migrations on scratch Postgres
-│   ├── seed/                Reference slice loader, synthetic listings, Path A gate
-│   ├── pathb-online/        Gate for Path B online, books re-embed script
-│   ├── work-pages/          Gate for work pages and creations
-│   ├── enzh/                Gate for the EN/ZH stratum, B-shelf capture template and converter
-│   ├── photo/               B-photo scorer
-│   ├── residue/             Gate for Path C residue grouping
-│   ├── live-apply/          Owner runbook and scripts for applying P4 to the live database
-│   ├── docs/                Generators for the diagrams in docs/
-│   ├── parity-harness.mjs   Worker vs Go backend comparison (Go side from legacy/go-oracle)
-│   ├── seed-cloud-accounts.ts  Creates the three cloud login accounts (npm run seed:cloud)
-│   ├── seed-cloud-accounts.test.ts  Unit tests for the seeder (env contract, refusal, upsert shape)
-│   ├── check-iteration-literals.mjs  PBKDF2 literal guard (part of npm test)
-│   └── seed-data.sh         Seeds sample books through AddBook on any Connect endpoint
-├── research/b-photo/        B-photo pre-registration
-├── docs/                    P4 plan, build logs, diagrams
-└── .github/workflows/       ci.yml: Worker tests + typecheck, frontend lint + build, Trivy.
-                             Deploys are Cloudflare Workers Builds, not a workflow (see DEPLOY.md)
-```
-
-Data for the offline scripts never enters the repo. It lives under `DATA_DIR` (default `~/workspace/review-scratch/smart-bookstore-p4-data/`):
-
-```
-DATA_DIR/
-├── dumps/        Raw Open Library dump .txt.gz files, one *.manifest.json and .done marker each
-├── parquet/      Full-catalogue Parquet, slice_*.parquet, benchmarks/
-├── out/          Manifests, results JSON, embeddings parquet, excluded-key lists
-├── stages/       Stage done-markers for scripts/catalogue/run_pipeline.py
-├── venv/         Python venv (pinned deps: scripts/catalogue/requirements.txt)
-└── progress.log  Timestamped progress lines from every script
-```
-
----
-
-## 🚧 P4 work in progress
-
-Wave-1 pieces that are merged but not yet live or not yet wired. Each has more detail where linked.
-
-| Piece | Where | State |
-|-------|-------|-------|
-| Photo upload (WP-8B) | `frontend/src/components/photo/` (browser: orientation, resize, JPEG re-encode), `worker/src/photo/` (`POST /api/photos`: JPEG checks, server-side metadata strip, `PHOTO_RETENTION`) | Built and tested. The route answers 503 until a photo store (R2 or Supabase Storage) is bound; `PhotoCapture` is not mounted yet. WP-8E wires both. See [`frontend/README.md`](frontend/README.md). |
-| Jev and vision clients (WP-8C) | `worker/src/ai/jev.ts`, `worker/src/ai/vision.ts`, `worker/src/identity/shortlist.ts` | Clients, shortlist cap and question picker built. No request path calls them; the `TYPESAFE_API_KEY` secret is WP-8E's. |
-| B-photo benchmark (WP-8A) | [`research/b-photo/PREREGISTRATION.md`](research/b-photo/PREREGISTRATION.md), [`scripts/photo/`](scripts/photo/README.md) | Rules and scorer done. Needs the owner's capture data and the WP-8D runner. |
-| B-shelf capture (WP-S1) | [`scripts/enzh/`](scripts/enzh/README.md) | Template and converter done. Waiting on the owner's shelf data. |
-| Path C residue grouping (WP-9A) | `worker/src/db/residue.ts`, [`scripts/residue/`](scripts/residue/README.md) | Built and gated on scratch Postgres. Since WP-H3 (#94), `assertIdentity` and the sweep's `residue_regroup` step run it. |
-| Live apply (WP-L1) | [`scripts/live-apply/RUNBOOK.md`](scripts/live-apply/RUNBOOK.md) | Kit done. The owner runs the steps; nothing in it has touched the live database. |
-
----
-
-## 🛠️ Development
-
-### Worker
+## Development
 
 ```bash
 npm ci
-npm run generate     # protobuf types for the frontend and worker/src/gen (needs protoc; fetched if missing)
-npm test             # PBKDF2 literal guard + vitest
-npm run typecheck    # tsc for the Worker
-npm run build        # frontend build with VITE_API_URL=same-origin
+npm run generate     # protobuf types for the Worker and the frontend (fetches protoc if missing)
+npm test             # vitest, with stubbed databases
+npm run typecheck    # the Worker
+npm run build        # the frontend, as the Worker serves it
 ```
 
-The vitest suite uses stubbed databases. The SQL itself is proven by the gates under `scripts/*/run_gate.sh`, which run against a scratch Postgres and never a live database.
+For the frontend dev server, see [`frontend/README.md`](frontend/README.md). The SQL is proven by the gates in `scripts/*/run_gate.sh`. They run against a scratch Postgres, never a live database. The offline Python scripts keep their data outside the repo, under `DATA_DIR`.
 
-### Frontend
+## Using the API
 
-See [`frontend/README.md`](frontend/README.md).
-
-### The Go oracle (legacy branch)
-
-The original Go + Python stack runs from the `legacy/go-oracle` branch (tag `go-oracle-final`) with Docker Compose; its README has the steps and the local seed accounts. Use it for parity runs (`scripts/parity-harness.mjs` diff mode), not as a picture of production. That branch is frozen: its own CI runs the Go, Python and Docker jobs on pushes to it.
-
----
-
-## 📚 API
-
-All RPCs are defined in `proto/bookstore.proto` and served under `/bookstore.v1.*`. Every RPC needs Basic auth except `LookupBookByISBN`.
-
-- **CustomerService**: `GetAvailableBooks`, `GetBookDetails`, `PurchaseBook`, `CheckoutCart`, `AddReview`, `GetBookReviews`, `GetPurchaseHistory`; Worker only: `GetWork`, `CreateCreation`, `GetCreation`, `ListCreations`, `UpdateCreationMembers`, `DemoSplitWork`, `DemoRejoinWork`
-- **MerchantService**: `AddBook`, `RemoveBook`, `UpdateStock`, `GetMerchantBooks`, `GetSoldBooks`, `GetLowStockBooks`, `LookupBookByISBN`; Worker only: `SuggestIdentityCandidates`, `ListReviewBand`, `AssertIdentity`
-
-ConnectRPC methods are plain HTTP POSTs:
+Every ConnectRPC method is a plain HTTP POST. All of them need Basic auth except `LookupBookByISBN`.
 
 ```bash
 curl -X POST https://<worker-host>/bookstore.v1.CustomerService/GetAvailableBooks \
@@ -170,16 +47,8 @@ curl -X POST https://<worker-host>/bookstore.v1.CustomerService/GetAvailableBook
   -d '{"page": 1, "pageSize": 10}'
 ```
 
----
+This is a demo. Before real use, replace Basic auth with tokens and change the seeded passwords.
 
-## 🔐 Security notes
-
-- Passwords are stored as PBKDF2 records with a pepper held as a Worker secret.
-- Database credentials live in the Hyperdrive config, not in the repo or the Worker vars.
-- This is a demo. Before real use, replace Basic auth with tokens and change the seeded account passwords.
-
----
-
-## 📝 License
+## License
 
 MIT. See [LICENSE](LICENSE).

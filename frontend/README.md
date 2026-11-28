@@ -1,6 +1,6 @@
 # Frontend
 
-React + TypeScript + Vite client for the bookstore. In production the Cloudflare Worker serves the build from `frontend/dist`. The directory layout is in the "Repository layout" tree in the [root README](../README.md).
+React + TypeScript + Vite client for the bookstore. In production the Cloudflare Worker serves the build from `frontend/dist`.
 
 ## Commands
 
@@ -23,11 +23,9 @@ For the deployed build, run `npm run build` from the repo root instead. It also 
 `VITE_API_URL` (read at build time, see `src/api/baseUrl.ts`):
 
 - `same-origin`: call the origin that served the page. The root build uses this for the Worker.
-- a full URL: call that URL. `.env.development` and `.env.production` set `http://localhost:8082`, the local Go backend.
-- unset: `http://localhost:8082`.
+- a full URL: call that URL, for example a deployed Worker while running `npm run dev`.
+- unset: `http://localhost:8082` (the old local Go backend's port; `.env.development` and `.env.production` still set it).
 
 ## Photo capture
 
-`src/components/photo/` is the browser half of photo upload (WP-8B). `pipeline.ts` decodes the photo with its orientation applied, resizes it to a 1,200 px longest edge, re-encodes it as JPEG (which drops EXIF and GPS data) and checks it against the Worker's size cap. `canvas.ts` holds the browser adapters so the pipeline stays DOM-free, `upload.ts` posts to `POST /api/photos` with Basic auth, and `PhotoCapture.tsx` is the component. HEIC is decoded where the browser supports it; elsewhere the user is asked to convert to JPEG first.
-
-The frontend has no test runner: the pipeline and upload tests live in the root vitest suite (`worker/src/photo/client-pipeline.test.ts`). For the component's status and the server side, see "P4 work in progress" in the [root README](../README.md).
+`src/components/photo/` is the browser half of photo upload: it orients, resizes and re-encodes a photo as JPEG (dropping EXIF and GPS) before posting it to `POST /api/photos`. Its tests live in the root vitest suite, because the frontend has no test runner.

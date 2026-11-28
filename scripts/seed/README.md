@@ -1,37 +1,9 @@
 # scripts/seed — P4 Step 3 seed load + Step 4 Path A gate
 
-What lives here:
-
-| File | What it does |
-| --- | --- |
-| `load_slice.py` | Loads the PR 1 Open Library slice into PR 2's reference schema: `ref_authors`, `ref_author_aliases`, `ref_works`, `ref_editions`, the slice-scoped `isbn_index`, and the `works` display projection. |
-| `generate_synthetic.py` | Creates the synthetic demo stores/listings on top of the loaded slice (every row `is_synthetic = true`). |
-| `link_seed.ts` | Runs the Worker's own Path A linker over the seed listings (they were inserted directly, bypassing `AddBook`). Safe to re-run: listings that already have evidence for their ISBN are skipped (see below). |
-| `run_gate.sh` | The full local gate: fresh scratch DB → all migrations → loader ×2 → generator → linker → assertions → spot joins → the real `GetWork` RPC → the real-DB F3 rollback check. |
-| `assertions.sql` | SQL gate assertions (counts, link lineage, lying-ISBN demotion, archetypes, `ai_runs` jsonb-object checks, the F1 security-invoker probe). |
-| `spot_joins.py` | Independent recomputation from PR 1's artifacts (B-mask spot joins, isbn_index total, synthetic ISBN resolution, rejected-ISBN count). |
-| `verify_workpage.ts` | Drives the production `GetWork` RPC against the seeded DB and checks the merged shape. |
-| `verify_f3_rollback.ts` | Proves F3 option C against the real DB: a forced link failure inside the shipped linker leaves exactly one finished `error` ai_run and zero links. |
-| `make_gifs.py` + `gifs/` | Terminal-replay GIFs 01–04 rendered from the real gate logs (footer-labelled as replays, not live captures). `05-workpage-demo.gif` is NOT produced by `make_gifs.py` — it is a real Playwright capture (see below). |
-
-Gate replays (rendered from the real run logs — not live captures):
-
-- [01 — loader counts, run 1 + the inserted=0 re-run](gifs/01-loader-counts.gif)
-- [02 — synthetic seed + Path A linking outcomes](gifs/02-seed-and-link.gif)
-- [03 — assertions, spot joins, GetWork RPC, gate verdict](gifs/03-gate-verdicts.gif)
-- [04 — the vitest suite](gifs/04-test-suite.gif)
-
-And one real screen capture (NOT a terminal replay):
-
-- [05 — WorkPage demo](gifs/05-workpage-demo.gif) — frames captured
-  by Playwright/Chromium from a real local run (production frontend
-  build + production Connect router + the seeded gate DB, fixture
-  credential double for login): grid → click a linked title → work
-  page with demo badges. Only linked titles render as buttons
-  (6 of the 8 seed listings); cover images are blank in the capture
-  because the sandbox proxy blocks `covers.openlibrary.org` from
-  Chromium — the flow, badges and edition attribution are the
-  evidence. (PR #67 fix round item 10, 2026-11-16.)
+`load_slice.py` loads the PR 1 Open Library slice into the reference schema,
+`generate_synthetic.py` adds synthetic demo listings (every row `is_synthetic = true`),
+`link_seed.ts` runs the Worker's Path A linker over them, and `run_gate.sh` is the full
+local gate on a scratch database. Build log: `docs/PR3-BUILD-LOG.md`.
 
 ## Live status and the owner's steps
 
@@ -109,35 +81,3 @@ DATABASE_URL=<same> node scripts/seed/.link_seed.bundle.mjs
   `listing_links`/`evidence` reference editions and works with
   NO ACTION deletes, so a replace would fail; snapshot rows are
   immutable reference data anyway.
-
-## Path A, the prefill, and GetWork (Step 4, in the Worker)
-
-- `AddBook` links each new listing after its P3-parity upsert:
-  canonical ISBN-13 → `isbn_index` → edition → work, gated by the
-  lying-ISBN agreement guard (title/author must agree with the edition
-  the ISBN names; disagreement records rejected evidence and never
-  auto-links; several agreeing candidates are proposed, never linked).
-  A local-index miss falls back to **one** Open Library lookup
-  (identified User-Agent, ≤3 req/s, memoised per isolate). Google Books
-  is never an identity source.
-- `LookupBookByISBN` (§4.6) answers in the order local index → Open
-  Library → Google Books, and returns `source` + `attribution` +
-  `description_transient` / `cover_transient`. Google-sourced
-  description and cover are display-only and must never be stored.
-- `GetWork` is a Worker-only RPC (Go parity is frozen at P3). It reads
-  the `works` projection, `listing_links` and the ref tables; the work
-  page shows the work, its editions and its offers across stores, with
-  synthetic listings badged as demo data.
-
-## Gate results
-
-`scripts/seed/run_gate.sh` applies every file in `supabase/migrations/`
-to a fresh scratch database, then runs the loader twice, the generator,
-the linker, `assertions.sql`, the spot joins, the real `GetWork` RPC and
-the real-DB F3 check. Last recorded run (2026-11-16, PostgreSQL 16.15 +
-pgvector 0.8.0, pushed commit `82155f9`): **11 passed, 0 failed** —
-loader counts equal the manifest, the re-run inserted 0, links 6 /
-demotion 1 / no-ISBN skip 1 over the 8 archetype listings, assertions
-9/9, spot joins 12/12, `verify_workpage` and `verify_f3_rollback` PASS.
-That run applied the 9 migrations that existed then. The full record,
-including the fix rounds, is in `docs/PR3-BUILD-LOG.md`.

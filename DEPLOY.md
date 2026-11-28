@@ -1,6 +1,6 @@
 # Deploying to Supabase + Cloudflare
 
-The deployment is one Cloudflare Worker plus a Supabase Postgres database. There are no containers. The architecture overview and the repo tree are in the [root README](README.md).
+The deployment is one Cloudflare Worker plus a Supabase Postgres database. There are no containers. The architecture overview is in the [root README](README.md).
 
 | Piece | Where it runs |
 |-------|---------------|

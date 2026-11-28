@@ -13,20 +13,6 @@ non-null upper threshold.
 
 ![How a proposal becomes a link — and how it cannot](gifs/pathb-online-flow.svg)
 
-## Pieces
-
-| Piece | Where | Plan |
-|---|---|---|
-| Shared comparison, in-DB | `public.pathb_title_band` / `public.pathb_bands` (migration `20261111130600`), bodies copied from `scripts/catalogue/pathb_compare.sql` | §3.5 — ONE implementation, fitting and serving |
-| Fitted model, propose-only | `model_versions` row `pathb-fs-round2` (upper `null`, lower −27.7587…) | §3.4 verdict |
-| Task claim loop | `worker/src/db/tasks.ts` — `FOR UPDATE SKIP LOCKED`, priority order; **F5** finish/fail only-if-still-mine (the `ai_runs.finishRun` guard shape); **F6** `idx_tasks_status_priority`, measured in `gate.py` | §5, §7 F5/F6 |
-| Cron sweep reconciler | `worker/src/db/sweep.ts`, driven by the `scheduled` handler (`*/15 * * * *`); no Cloudflare Queue (decision D2) | §5 |
-| Serving (dark by default) | `worker/src/db/pathb.ts` — `rankCandidates`, `resolveListingPathB`; evidence with negative lineage; `PATHB_ONLINE_ENABLED` must be `"true"` to serve | §3.5/§3.6 |
-| Assertions write path (ONE) | `assertIdentity` in `pathb.ts`; used by assisted entry AND the review screen; re-derivation writes `identity_events` receipts | §3.6 |
-| RPCs | `SuggestIdentityCandidates`, `ListReviewBand`, `AssertIdentity` (MerchantService) | §6 |
-| Frontend | `AddBookForm.tsx` (assisted entry), `ReviewBand.tsx` (evidence screen) | §6 |
-| F2 embedding switch | migration `20261111130700` (384→1024 + provenance) + `reembed_books.py` (owner-gated `--apply`) | §7 F2 |
-
 ## Running `reembed_books.py` (F2)
 
 - **Dry run (default, no `--apply`): network-free.** It makes no
