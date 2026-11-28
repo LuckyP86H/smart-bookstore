@@ -7,7 +7,38 @@ version: 2
 #
 # The Go module, the AI service's pip packages and the three Docker base
 # images left with their code for legacy/go-oracle (main-merge phase).
+# The Worker (repo root) and the offline Python tooling are watched below.
 updates:
+  # ── Worker (npm, repo root) ───────────────────────────────────────────
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    labels: ["dependencies", "worker"]
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      # protobuf-es and connect-es are version-locked to each other, and
+      # protoc-gen-es must match the runtime that reads its output
+      connectrpc:
+        patterns:
+          - "@connectrpc/*"
+          - "@bufbuild/*"
+      # wrangler and the workers types track the same runtime releases
+      cloudflare:
+        patterns:
+          - "wrangler"
+          - "@cloudflare/*"
+      testing:
+        patterns:
+          - "vitest"
+      typescript:
+        patterns:
+          - "typescript"
+
   # ── Frontend (npm) ────────────────────────────────────────────────────
   - package-ecosystem: "npm"
     directory: "/frontend"
@@ -57,6 +88,22 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "react-dom"
         update-types: ["version-update:semver-major"]
+
+  # ── Offline Python tooling (pip) ──────────────────────────────────────
+  # The catalogue pipeline and the schema gate's GIF renderer. Not deployed,
+  # but Trivy scans them, so they get monthly grouped bumps.
+  - package-ecosystem: "pip"
+    directories: ["/scripts/catalogue", "/scripts/schema"]
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 2
+    labels: ["dependencies", "scripts"]
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      scripts-python:
+        patterns: ["*"]
 
   # ── CI (GitHub Actions) ───────────────────────────────────────────────
   - package-ecosystem: "github-actions"
