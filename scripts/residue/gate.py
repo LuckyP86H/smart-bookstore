@@ -49,7 +49,7 @@ cluster has no pgvector and is not Supabase:
 Connection: RESIDUE_GATE_ADMIN env or the default
 host=127.0.0.1 port=55431 user=postgres dbname=postgres (a scratch
 cluster; see README.md). The gate DROPS and recreates the
-sb_wp9a_gate, sb_wp9a_gate_b and sb_wp9a_gate_c databases, and refuses
+sb_wp9a_gate, sb_wp9a_gate_b, sb_wp9a_gate_c and sb_wp9a_gate_d databases, and refuses
 a non-local host.
 """
 
@@ -73,6 +73,7 @@ DRIVER = os.environ.get("RESIDUE_GATE_DRIVER", "")
 DB_A = "sb_wp9a_gate"
 DB_B = "sb_wp9a_gate_b"
 DB_C = "sb_wp9a_gate_c"
+DB_D = "sb_wp9a_gate_d"
 ENGINE = "path-c-residue@1"
 
 RESULTS: list[tuple[bool, str, str]] = []
@@ -378,6 +379,121 @@ def routing_and_sweep() -> None:
         check("sweep: quiet again", s4["enqueuedRegroup"] == 0 and s4["claimed"] == 0, json.dumps(s4))
 
 
+def decision_40() -> None:
+    """Decision 40 on real Postgres, fourth fresh database: a local_work
+    'same' from an unlinked listing (#98) or a ref-linked one (the
+    ref-linked half) mints a singleton residue local work and is routed
+    through the group check. A refused ref-linked listing keeps its
+    reference link. B is inserted first, so it is the member that
+    stands in for L(B,M)."""
+    fresh_db(DB_D)
+    with psycopg.connect(dsn_for(DB_D), autocommit=True) as c:
+        store = c.execute(
+            "insert into public.stores (username, password) values ('wp9a-d40', 'x') returning id"
+        ).fetchone()[0]
+        ids: dict[str, int] = {}
+        for letter in "BMUVRQ":
+            ids[letter] = c.execute(
+                "insert into public.books (store_id, title, author, genre, price, is_synthetic) "
+                "values (%s, %s, 'Anon', 'fiction', 10, true) returning id",
+                (store, f"D40 {letter}"),
+            ).fetchone()[0]
+        lb = c.execute(
+            "insert into public.local_works (title, created_from) values ('D40 L', 'residue') returning id"
+        ).fetchone()[0]
+        c.execute("insert into public.works (work_ref_id, local_work_id, title) values (NULL, %s, 'D40 L')", (lb,))
+        for letter in "BM":
+            c.execute(
+                "insert into public.listing_links (listing_id, local_work_id, status) values (%s, %s, 'automatic')",
+                (ids[letter], lb),
+            )
+        # Groups come from 'same' assertions only, so M same B holds {B,M}.
+        c.execute(
+            "insert into public.assertions (left_kind, left_id, right_kind, right_id, relation, level, asserted_by) "
+            "values ('listing', %s, 'listing', %s, 'same', 'work', 'sql')", (ids["M"], ids["B"]))
+        derive(DB_D)
+        rw = c.execute(
+            "insert into public.ref_works (source_key, snapshot_id, title) "
+            "values ('wp9a/d40-w', 'gate', 'Ref') returning id"
+        ).fetchone()[0]
+
+        def link(letter: str) -> tuple:
+            return c.execute(
+                "select work_ref_id, local_work_id, status from public.listing_links where listing_id = %s",
+                (ids[letter],),
+            ).fetchone()
+
+        def receipts(letter: str) -> list[tuple]:
+            return c.execute(
+                "select event_type, manifest->>'scope', manifest->>'routing_outcome', "
+                "from_state->>'work_ref_id' from public.identity_events "
+                "where listing_id = %s and manifest->>'decision' = '40' order by id",
+                (ids[letter],),
+            ).fetchall()
+
+        def n_local() -> int:
+            return c.execute("select count(*) from public.local_works").fetchone()[0]
+
+        def assert_op(letter: str, kind: str, cand: int, relation: str = "same") -> dict:
+            return derive(DB_D, {"op": "assert", "listingId": ids[letter], "kind": kind,
+                                 "candidateId": cand, "relation": relation})
+
+        # Unlinked half (#98): applied, then refused (stays on its singleton).
+        r = assert_op("U", "local_work", lb)
+        check("decision 40, unlinked: U is minted a singleton, routed via B and joins L",
+              r["mintedLocalWorkId"] is not None and link("U")[1] == lb
+              and receipts("U") == [("link", "unlinked", "applied", None)],
+              f"link={link('U')} receipts={receipts('U')}")
+        assert_op("V", "listing", ids["M"], "not_same")
+        r = assert_op("V", "local_work", lb)
+        check("decision 40, unlinked: with V⊥M the merge is refused at group level; V rests on its singleton",
+              link("V")[1] not in (None, lb) and len(r["residue"]["refused"]) == 1
+              and receipts("V") == [("link", "unlinked", "refused", None)],
+              f"link={link('V')} receipts={receipts('V')}")
+
+        # Ref-linked half: R's reference link comes from a human ref 'same'.
+        assert_op("R", "ref_work", rw)
+        before = n_local()
+        r = assert_op("R", "local_work", lb)
+        check("decision 40, ref-linked: R leaves its reference link and joins L, with a relink receipt",
+              link("R") == (None, lb, "automatic") and r["mintedLocalWorkId"] is not None
+              and n_local() == before + 1
+              and receipts("R") == [("relink", "ref_linked", "applied", str(rw))],
+              f"link={link('R')} receipts={receipts('R')}")
+        c.execute("insert into public.tasks (kind, listing_id) values ('rederive', %s)", (ids["R"],))
+        derive(DB_D, {"op": "sweep"})
+        check("decision 40, ref-linked: a re-derive does not pull R back to its older ref 'same'",
+              link("R") == (None, lb, "automatic"), f"link={link('R')}")
+
+        # Ref-linked and refused: Q⊥M, then Q same L -> Q keeps its reference link.
+        assert_op("Q", "ref_work", rw)
+        assert_op("Q", "listing", ids["M"], "not_same")
+        q_events = c.execute(
+            "select count(*) from public.identity_events where listing_id = %s", (ids["Q"],)).fetchone()[0]
+        before = n_local()
+        r = assert_op("Q", "local_work", lb)
+        persisted = c.execute(
+            "select right_kind, right_id from public.assertions where id = %s", (int(r["assertionId"]),)
+        ).fetchone()
+        q_events_after = c.execute(
+            "select count(*) from public.identity_events where listing_id = %s", (ids["Q"],)).fetchone()[0]
+        check("decision 40, ref-linked: a refused merge rolls back; Q keeps its reference link, no mint, no receipt",
+              link("Q") == (rw, None, "confirmed") and n_local() == before
+              and r["linkStatus"] == "unchanged" and r["mintedLocalWorkId"] is None
+              and r["refLinkKept"] is not None and q_events_after == q_events,
+              f"link={link('Q')} refLinkKept={json.dumps(r['refLinkKept'])[:120]}")
+        check("decision 40, ref-linked: the refused judgement is kept as a listing↔listing same (Q→B)",
+              persisted == ("listing", ids["B"])
+              and str(r["assertionId"]) in r["refLinkKept"]["assertionIds"],
+              f"persisted={persisted}")
+        s1 = derive(DB_D, {"op": "sweep"})
+        s2 = derive(DB_D, {"op": "sweep"})
+        check("decision 40: sweep 1c regroups once without moving Q, then is quiet",
+              s1["enqueuedRegroup"] == 1 and link("Q") == (rw, None, "confirmed")
+              and s2["enqueuedRegroup"] == 0 and s2["claimed"] == 0,
+              f"s1={json.dumps(s1)} s2={json.dumps(s2)}")
+
+
 def main() -> None:
     if not DRIVER or not Path(DRIVER).exists():
         sys.exit("gate: RESIDUE_GATE_DRIVER not built (use run_gate.sh)")
@@ -500,6 +616,7 @@ def main() -> None:
               f"{partition(conn, ids_b)} vs {final_a}")
 
     routing_and_sweep()
+    decision_40()
 
     failed = [name for ok, name, _ in RESULTS if not ok]
     print(f"\nWP-9A gate: {len(RESULTS) - len(failed)}/{len(RESULTS)} PASS")
