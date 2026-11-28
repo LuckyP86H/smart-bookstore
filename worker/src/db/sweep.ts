@@ -36,22 +36,37 @@
 //      assertions written any other way (SQL, a rolled-back derive).
 //      The completed task is the settle marker, as in 1a: a derivation
 //      that changes nothing writes no receipt.
+//   1d. RESIDUE RESCORE (§16.6 item 42) — Path B on only. When the
+//      NEWEST row of any listing↔listing pair carries a band recipe
+//      other than pathb.ts LISTING_BANDS_RECIPE (the comparison
+//      changed since it was written) and no 'residue_rescore' task is
+//      open, one is enqueued (listing_id NULL). It re-scores up to
+//      RESCORE_BATCH stale pairs; each gets a newer row stamped with
+//      the current recipe, so the step settles once none is stale, and
+//      1c then regroups over the new rows (only the newest row binds).
 //   2. CLAIM + RUN — claim tasks through db/tasks.ts (SKIP LOCKED,
 //      priority order, F5-guarded finish/fail) and execute them:
 //      'pathb_resolve' scores the listing (evidence only, propose-
 //      only), 'rederive' re-derives its link from assertions,
-//      'residue_regroup' runs residue.ts deriveResidueGroups.
+//      'residue_regroup' runs residue.ts deriveResidueGroups, and
+//      'residue_rescore' runs pathb.ts rescoreResiduePairs.
 // A deliberately orphaned task (claimed, lock expired, never
 // finished) is reclaimed by the claim loop's locked_until check and
 // re-derived here — that is the exit-gate behaviour, not an accident.
 
 import type { QueryRunner, TransactionRunner } from "./client";
 import {
+  LISTING_BANDS_RECIPE,
+  loadListingForPathB,
   rederiveListing,
+  rescoreResiduePairs,
   resolveListingPathB,
-  type ListingForPathB,
 } from "./pathb";
-import { deriveResidueGroups, RESIDUE_ENGINE } from "./residue";
+import {
+  deriveResidueGroups,
+  NEWEST_LISTING_PAIR_SQL,
+  RESIDUE_ENGINE,
+} from "./residue";
 import { claimTasks, enqueueTask, failTask, finishTask } from "./tasks";
 
 export interface SweepDeps {
@@ -66,6 +81,7 @@ export interface SweepResult {
   enqueuedResolve: number;
   enqueuedRederive: number;
   enqueuedRegroup: number;
+  enqueuedRescore: number;
   claimed: number;
   done: number;
   retried: number;
@@ -79,58 +95,12 @@ function toBigIntOrNull(value: unknown): bigint | null {
   return BigInt(String(value));
 }
 
-async function loadListing(
-  run: QueryRunner,
-  listingId: bigint,
-): Promise<ListingForPathB | null> {
-  const rows = await run(
-    `SELECT b.id AS id, b.title AS title, b.author AS author,
-            b.publisher AS publisher, b.publication_year AS publication_year,
-            b.page_count AS page_count, b.language AS language,
-            f.isbn13 AS isbn13, f.unified_book_number AS unified_book_number
-     FROM public.books b
-     LEFT JOIN public.listing_facets f ON f.listing_id = b.id
-     WHERE b.id = $1`,
-    [listingId],
-  );
-  if (rows.length === 0) return null;
-  const row = rows[0];
-  const num = (v: unknown): number | null => {
-    if (v === null || v === undefined) return null;
-    const n = typeof v === "number" ? v : Number(String(v));
-    return Number.isFinite(n) ? Math.trunc(n) : null;
-  };
-  return {
-    id: listingId,
-    title: String(row["title"] ?? ""),
-    author: String(row["author"] ?? ""),
-    publisher:
-      row["publisher"] === null || row["publisher"] === undefined
-        ? null
-        : String(row["publisher"]),
-    publicationYear: num(row["publication_year"]),
-    pageCount: num(row["page_count"]),
-    language:
-      row["language"] === null || row["language"] === undefined
-        ? null
-        : String(row["language"]),
-    isbn13:
-      row["isbn13"] === null || row["isbn13"] === undefined
-        ? null
-        : String(row["isbn13"]),
-    unifiedBookNumber:
-      row["unified_book_number"] === null ||
-      row["unified_book_number"] === undefined
-        ? null
-        : String(row["unified_book_number"]),
-  };
-}
-
 export async function runSweep(deps: SweepDeps): Promise<SweepResult> {
   const result: SweepResult = {
     enqueuedResolve: 0,
     enqueuedRederive: 0,
     enqueuedRegroup: 0,
+    enqueuedRescore: 0,
     claimed: 0,
     done: 0,
     retried: 0,
@@ -248,10 +218,31 @@ export async function runSweep(deps: SweepDeps): Promise<SweepResult> {
     result.enqueuedRegroup += 1;
   }
 
+  // 1d. Residue re-score: listing↔listing pairs whose newest row was
+  // scored by an older comparison recipe (item 42).
+  if (deps.pathbEnabled) {
+    const stale = await deps.run(
+      `SELECT 1 AS due
+       WHERE NOT EXISTS (
+           SELECT 1 FROM public.tasks t
+           WHERE t.kind = 'residue_rescore' AND t.status IN ('pending', 'claimed')
+         )
+         AND EXISTS (
+           SELECT 1 FROM (${NEWEST_LISTING_PAIR_SQL}) n
+           WHERE coalesce(n.bands->>'bands_recipe', '') <> $1
+         )`,
+      [LISTING_BANDS_RECIPE],
+    );
+    if (stale.length > 0) {
+      await enqueueTask(deps.run, { kind: "residue_rescore", priority: 6 });
+      result.enqueuedRescore += 1;
+    }
+  }
+
   // 2. Claim + run.
   const tasks = await claimTasks(deps.run, {
     workerId: deps.workerId,
-    kinds: ["pathb_resolve", "rederive", "residue_regroup"],
+    kinds: ["pathb_resolve", "rederive", "residue_regroup", "residue_rescore"],
     limit: deps.batchSize ?? 10,
   });
   result.claimed = tasks.length;
@@ -260,10 +251,13 @@ export async function runSweep(deps: SweepDeps): Promise<SweepResult> {
       if (task.kind === "residue_regroup") {
         // Whole-residue work: no listing_id by design.
         await deriveResidueGroups({ run: deps.run, begin: deps.begin });
+      } else if (task.kind === "residue_rescore") {
+        // Whole-residue work too; batched by RESCORE_BATCH.
+        await rescoreResiduePairs(pathb);
       } else if (task.listingId === null) {
         throw new Error(`task ${task.id} has no listing_id`);
       } else if (task.kind === "pathb_resolve") {
-        const listing = await loadListing(deps.run, task.listingId);
+        const listing = await loadListingForPathB(deps.run, task.listingId);
         if (listing === null) throw new Error(`listing ${task.listingId} gone`);
         await resolveListingPathB(pathb, listing);
       } else {

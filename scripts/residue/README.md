@@ -9,11 +9,11 @@ Code: `worker/src/db/residue.ts` (+ `residue.test.ts`). Build log: `docs/WP-9A-B
 |---|---|---|
 | Residue population | `readInputs` | `listing_links` of the "local alone" shape, membership status from `works.ts` `MEMBER_STATUS_SQL`, on local works `created_from = 'residue'` |
 | Must-link | `groupResidue` | a listing↔listing `same` assertion (work level, or edition level, since same edition implies same work) |
-| Cannot-link | `groupResidue` | a listing↔listing work-level `not_same`, or a **work** veto in listing↔listing evidence. Edition vetoes and edition-level `not_same` do not bind works (two veto sets) and are reported |
+| Cannot-link | `groupResidue` | a listing↔listing work-level `not_same`, or a **work** veto in the **newest** listing↔listing evidence row of the pair (§16.6 item 42; older rows are history). Edition vetoes and edition-level `not_same` do not bind works (two veto sets) and are reported |
 | Group-level check | `groupResidue` | constraint-checked union-find: a merge is refused if any cannot-link pair spans the two groups, and the refusal is reported with the blocking pair and its source |
 | Order | `groupResidue` | edges in the order people made them (first `same` of the pair's current run). Latest assertion per pair wins. Row order never matters |
 | Small change | `planResidueChanges` | each local work hosts at most one group (most overlap wins, greedy: rare ties can mint an extra local work where a maximum-weight matching would not); unmatched groups get a new local work + `works` projection row; emptied local works are kept |
-| Receipts | `deriveResidueGroups` | one `identity_events` row per changed group, `group_merge` or `group_split`, `listing_id` NULL, `local_work_id` = host, `actor` = `path-c-residue@1`, manifest = assertion ids, cannot-links (a work-veto row's edition vetoes too, as `edition_vetoes`), refused merges, prior groups |
+| Receipts | `deriveResidueGroups` | one `identity_events` row per changed group, `group_merge` or `group_split`, `listing_id` NULL, `local_work_id` = host, `actor` = `path-c-residue@2` (@1 unioned the vetoes of every stored row), manifest = assertion ids, cannot-links (a work-veto row's edition vetoes too, as `edition_vetoes`), refused merges, prior groups |
 | Idempotence | `deriveResidueGroups` | no change means no writes, not even an `ai_runs` row |
 | Fences | `readInputs` | never writes assertions or evidence; never reads ref links for writing; skips `demo_split` local works and any group pinned by a `local_work`-kind assertion |
 
@@ -38,8 +38,12 @@ Both callers are exercised on real Postgres by the gate's routing and sweep chec
 task, and the resolve RPC) scores a listing with no reference link against up to
 `RESIDUE_BLOCK_K` (10) other non-reference listings, through the same `pathb_bands` call as
 the edition evidence, and writes `candidate_listing_id` evidence. A work veto in those bands
-is a cannot-link here; proposed pairs appear in the review band, which asserts them with
-`candidate_kind = 'listing'`.
+is a cannot-link here while it sits in the pair's newest row; a proposed newest row appears in the
+review band, which asserts it with `candidate_kind = 'listing'`. The bands carry
+`bands_recipe` (`pathb.ts` `LISTING_BANDS_RECIPE`): when the comparison changes, the recipe is
+bumped and sweep step 1d re-scores every pair whose newest row carries another one
+(`rescoreResiduePairs`), so a veto the new comparison no longer produces stops binding. 9B calls
+`rescoreResiduePairs({ all: true })` after a reference refresh, which can change alias data.
 
 ## Running the gate
 
@@ -73,6 +77,9 @@ folded in by WP-H4 on a third fresh database (`sb_wp9a_gate_c`). Checks 31–37 
 40's: both halves (unlinked, #98; ref-linked, #102) on a fourth fresh database
 (`sb_wp9a_gate_d`). Checks 38–46 are items 11 and 38's on a fifth (`sb_wp9a_gate_e`): the
 resolve pass (sweep with Path B on) writes the listing↔listing evidence, its work veto refuses a
-merge, and the review band's `listing` assertions mint and suppress.
+merge, and the review band's `listing` assertions mint and suppress. Checks 47–50 are the
+latest-wins phase's, on the same database: a corrected author plus a full re-score lifts a stale
+veto (47), a stale-recipe row drives sweep step 1d once (48), the review band shows only a pair's
+newest row (49), and a ref `same` then `not_same` on the same work unlinks (50, item 41).
 
-Expected result: `WP-9A gate: 46/46 PASS`.
+Expected result: `WP-9A gate: 50/50 PASS`.

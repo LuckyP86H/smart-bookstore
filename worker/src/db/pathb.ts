@@ -31,6 +31,7 @@ import type { Db, QueryRunner, TransactionRunner } from "./client";
 import { appendIdentityEvent } from "./receipts";
 import {
   deriveResidueGroups,
+  NEWEST_LISTING_PAIR_SQL,
   type RefusedMerge,
   type ResidueSummary,
 } from "./residue";
@@ -68,6 +69,10 @@ export type Bands = {
   pages_band: string;
   work_veto: string[];
   edition_veto: string[];
+  /** Listing↔listing rows only (§16.6 item 42): the comparison recipe
+   * that produced these bands (LISTING_BANDS_RECIPE). The sweep
+   * re-scores a pair whose newest row carries another recipe. */
+  bands_recipe?: string;
 };
 
 export interface RankedCandidate {
@@ -620,14 +625,24 @@ async function assertionsForListing(
   if (listingId === 0n) return [];
   const rows = await run(
     `SELECT right_kind, right_id, relation FROM public.assertions
-     WHERE left_kind = 'listing' AND left_id = $1`,
+     WHERE left_kind = 'listing' AND left_id = $1
+     ORDER BY id ASC`,
     [listingId],
   );
-  return rows.map((row) => ({
-    rightKind: String(row["right_kind"] ?? ""),
-    rightId: toBigIntOrNull(row["right_id"]) ?? 0n,
-    relation: String(row["relation"] ?? ""),
-  }));
+  // Latest assertion per pair wins (§16.6 item 41), as in
+  // deriveListingInTx: a 'same' after a 'not_same' on one target lifts
+  // the suppression of that target's proposals.
+  const latest = new Map<string, AssertionRef>();
+  for (const row of rows) {
+    const ref = {
+      rightKind: String(row["right_kind"] ?? ""),
+      rightId: toBigIntOrNull(row["right_id"]) ?? 0n,
+      relation: String(row["relation"] ?? ""),
+    };
+    latest.delete(`${ref.rightKind}|${ref.rightId}`);
+    latest.set(`${ref.rightKind}|${ref.rightId}`, ref);
+  }
+  return [...latest.values()];
 }
 
 function isSuppressed(
@@ -642,6 +657,9 @@ function isSuppressed(
   );
 }
 
+// Stored bands are read back from jsonb and may lack keys (rows
+// written by SQL); missing veto arrays count as empty, as in
+// residue.ts's toTextList, so one such row cannot break a re-score.
 function bandsKey(bands: Bands): string {
   return [
     bands.identifier_band,
@@ -651,8 +669,9 @@ function bandsKey(bands: Bands): string {
     bands.publisher_band,
     bands.language_band,
     bands.pages_band,
-    [...bands.work_veto].sort().join("+"),
-    [...bands.edition_veto].sort().join("+"),
+    [...(bands.work_veto ?? [])].sort().join("+"),
+    [...(bands.edition_veto ?? [])].sort().join("+"),
+    bands.bands_recipe ?? "",
   ].join("|");
 }
 
@@ -725,6 +744,17 @@ export async function rankCandidates(
 /** How many other non-reference listings one resolve scores against. */
 export const RESIDUE_BLOCK_K = 10;
 
+/** Bump whenever the listing↔listing comparison changes (bandsFor,
+ * the symmetric author verdict, the candidate mapping). The sweep then
+ * re-scores every pair whose newest row carries an older recipe, so a
+ * veto the old comparison produced stops binding if the new one does
+ * not reproduce it (§16.6 item 42). Rows written before the stamp
+ * existed carry none and count as stale. */
+export const LISTING_BANDS_RECIPE = "listing-bands@1";
+
+/** Pairs one sweep re-score task handles; the next tick takes the rest. */
+export const RESCORE_BATCH = 200;
+
 /** A listing takes part in the residue blocking when it has no
  * reference link: unlinked, or a member of a residue local work (the
  * population residue.ts groups, plus the listings decision 40 mints
@@ -759,24 +789,103 @@ async function residueBlockingEligible(
   return rows.length > 0;
 }
 
+/** The columns Path B reads for a listing, on either side of a
+ * comparison. Aliases: b = books, f = listing_facets. */
+const LISTING_PATHB_COLUMNS = `b.id AS listing_id, b.title AS title, b.author AS author,
+            b.publisher AS publisher, b.publication_year AS publication_year,
+            b.page_count AS page_count, b.language AS language,
+            f.isbn13 AS isbn13, f.unified_book_number AS unified_book_number`;
+
+function listingFromRow(row: Record<string, unknown>, id: bigint): ListingForPathB {
+  const int = (v: unknown): number | null => {
+    const n = toNumberOrNull(v);
+    return n === null ? null : Math.trunc(n);
+  };
+  return {
+    id,
+    title: String(row["title"] ?? ""),
+    author: String(row["author"] ?? ""),
+    publisher: toTextOrNull(row["publisher"]),
+    publicationYear: int(row["publication_year"]),
+    pageCount: int(row["page_count"]),
+    language: toTextOrNull(row["language"]),
+    isbn13: toTextOrNull(row["isbn13"]),
+    unifiedBookNumber: toTextOrNull(row["unified_book_number"]),
+  };
+}
+
+/** One persisted listing as Path B compares it (the sweep's resolve
+ * input, and either side of a listing↔listing re-score). */
+export async function loadListingForPathB(
+  run: QueryRunner,
+  listingId: bigint,
+): Promise<ListingForPathB | null> {
+  const rows = await run(
+    `SELECT ${LISTING_PATHB_COLUMNS}
+     FROM public.books b
+     LEFT JOIN public.listing_facets f ON f.listing_id = b.id
+     WHERE b.id = $1`,
+    [listingId],
+  );
+  return rows.length === 0 ? null : listingFromRow(rows[0], listingId);
+}
+
+interface ListingCandidate {
+  listingId: bigint;
+  title: string;
+  author: string;
+  row: CandidateRow;
+}
+
+/** Other listings mapped onto CandidateRow, so bandsFor compares two
+ * listings exactly as it compares a listing with an edition. The
+ * band's trigram is computed on both fully normalised keys. */
+async function asListingCandidates(
+  run: QueryRunner,
+  listing: ListingForPathB,
+  others: ListingForPathB[],
+): Promise<ListingCandidate[]> {
+  if (others.length === 0) return [];
+  const sims = await run(
+    `SELECT extensions.similarity($1, t.k) AS s
+     FROM unnest($2::text[]) WITH ORDINALITY AS t(k, i)
+     ORDER BY t.i`,
+    [normalizeForAgreement(listing.title), others.map((o) => normalizeForAgreement(o.title))],
+  );
+  return others.map((o, i) => ({
+    listingId: o.id,
+    title: o.title,
+    author: o.author,
+    row: {
+      editionId: 0n,
+      workId: 0n,
+      editionTitle: o.title,
+      workTitle: null,
+      authorDisplay: o.author === "" ? null : o.author,
+      isbn13: o.isbn13 ?? null,
+      publisher: o.publisher ?? null,
+      publishYear: o.publicationYear ?? null,
+      language: o.language ?? null,
+      pageCount: o.pageCount ?? null,
+      titleTrgm: toNumberOrNull(sims[i]?.["s"]),
+      unifiedBookNumber: o.unifiedBookNumber ?? null,
+    },
+  }));
+}
+
 /** The top-k other non-reference listings by title trigram (or an
- * identical canonical ISBN, ranked first), mapped onto CandidateRow so
- * bandsFor compares them exactly as it compares a reference edition.
- * Residue listings rarely carry a facet row (only Path A writes
- * title_key), so the coarse filter takes the better of two trigrams:
- * the normalised key against the facet key (or the lowered title), and
- * the lowered raw title against the lowered title. The band's trigram
- * is then computed on both fully normalised keys. */
+ * identical canonical ISBN, ranked first). Residue listings rarely
+ * carry a facet row (only Path A writes title_key), so the coarse
+ * filter takes the better of two trigrams: the normalised key against
+ * the facet key (or the lowered title), and the lowered raw title
+ * against the lowered title. */
 async function residueCandidateRows(
   run: QueryRunner,
   listing: ListingForPathB,
-): Promise<{ listingId: bigint; title: string; author: string; row: CandidateRow }[]> {
+): Promise<ListingCandidate[]> {
   const titleKey = normalizeForAgreement(listing.title);
   const rows = await run(
-    `SELECT b.id AS listing_id, b.title AS title, b.author AS author,
-            b.publisher AS publisher, b.publication_year AS publication_year,
-            b.page_count AS page_count, b.language AS language,
-            f.isbn13 AS isbn13, f.unified_book_number AS unified_book_number
+    `SELECT ${LISTING_PATHB_COLUMNS}
      FROM public.books b
      LEFT JOIN public.listing_facets f ON f.listing_id = b.id
      LEFT JOIN public.listing_links ll ON ll.listing_id = b.id
@@ -793,41 +902,10 @@ async function residueCandidateRows(
      LIMIT $4`,
     [titleKey, listing.id, listing.isbn13 ?? null, RESIDUE_BLOCK_K, listing.title.toLowerCase()],
   );
-  if (rows.length === 0) return [];
-  const keys = rows.map((row) => normalizeForAgreement(String(row["title"] ?? "")));
-  const sims = await run(
-    `SELECT extensions.similarity($1, t.k) AS s
-     FROM unnest($2::text[]) WITH ORDINALITY AS t(k, i)
-     ORDER BY t.i`,
-    [titleKey, keys],
+  const others = rows.map((row) =>
+    listingFromRow(row, toBigIntOrNull(row["listing_id"]) ?? 0n),
   );
-  const int = (v: unknown): number | null => {
-    const n = toNumberOrNull(v);
-    return n === null ? null : Math.trunc(n);
-  };
-  return rows.map((row, i) => {
-    const title = String(row["title"] ?? "");
-    const author = String(row["author"] ?? "");
-    return {
-      listingId: toBigIntOrNull(row["listing_id"]) ?? 0n,
-      title,
-      author,
-      row: {
-        editionId: 0n,
-        workId: 0n,
-        editionTitle: title,
-        workTitle: null,
-        authorDisplay: author === "" ? null : author,
-        isbn13: toTextOrNull(row["isbn13"]),
-        publisher: toTextOrNull(row["publisher"]),
-        publishYear: int(row["publication_year"]),
-        language: toTextOrNull(row["language"]),
-        pageCount: int(row["page_count"]),
-        titleTrgm: toNumberOrNull(sims[i]?.["s"]),
-        unifiedBookNumber: toTextOrNull(row["unified_book_number"]),
-      },
-    };
-  });
+  return asListingCandidates(run, listing, others);
 }
 
 /** Stronger first: a listing↔listing verdict keeps the better of its
@@ -868,28 +946,26 @@ async function symmetricAuthorVerdict(
 }
 
 /**
- * Scores the resolving listing against its residue blocking
- * candidates, WITHOUT writing. Outcomes follow rankCandidates: a work
- * veto, a 'not_same' assertion on the pair (either direction) or a
- * score below the lower threshold rejects; otherwise the pair is
- * proposed for the review band. A pair that already carries a stored
- * work veto (from either side, any earlier resolve) is rejected too,
- * since residue.ts would refuse it anyway. The fitted weights are the
+ * Scores one listing against other listings, WITHOUT writing. Outcomes
+ * follow rankCandidates: a work veto, a 'not_same' assertion on the
+ * pair (either direction) or a score below the lower threshold
+ * rejects; otherwise the pair is proposed for the review band. The
+ * bands carry LISTING_BANDS_RECIPE. The fitted weights are the
  * listing↔edition ones (no listing↔listing fit exists), so the score
  * only orders and gates the band; the binding part for the residue is
- * the work veto, which is model-free.
+ * the work veto, which is model-free. Only a pair's NEWEST row binds
+ * (item 42), so these fresh bands, once written, are the pair's
+ * standing ones: an older stored veto no longer rejects here.
  */
-export async function rankResidueCandidates(
-  deps: PathBDeps,
+async function scoreListingPairs(
+  run: QueryRunner,
   listing: ListingForPathB,
+  candidates: ListingCandidate[],
   model: PathBModel,
 ): Promise<RankedListingCandidate[]> {
-  if (!deps.enabled) return [];
-  if (!(await residueBlockingEligible(deps.run, listing.id))) return [];
-  const candidates = await residueCandidateRows(deps.run, listing);
   if (candidates.length === 0) return [];
-  const aliases = await aliasAuthorNames(deps.run, listing.author);
-  const pairRows = await deps.run(
+  const aliases = await aliasAuthorNames(run, listing.author);
+  const pairRows = await run(
     `SELECT left_id, right_id FROM public.assertions
      WHERE left_kind = 'listing' AND right_kind = 'listing'
        AND relation = 'not_same'
@@ -903,33 +979,19 @@ export async function rankResidueCandidates(
     if (l === null || r === null) continue;
     vetoedByAssertion.add((l === listing.id ? r : l).toString());
   }
-  const storedVetoRows = await deps.run(
-    `SELECT listing_id, candidate_listing_id FROM public.evidence
-     WHERE candidate_listing_id IS NOT NULL
-       AND (listing_id = $1 OR candidate_listing_id = $1)
-       AND jsonb_array_length(coalesce(bands->'work_veto', '[]'::jsonb)) > 0`,
-    [listing.id],
-  );
-  const storedVeto = new Set<string>();
-  for (const row of storedVetoRows) {
-    const a = toBigIntOrNull(row["listing_id"]);
-    const b = toBigIntOrNull(row["candidate_listing_id"]);
-    if (a === null || b === null) continue;
-    storedVeto.add((a === listing.id ? b : a).toString());
-  }
   const ranked: RankedListingCandidate[] = [];
   for (const c of candidates) {
-    const verdict = await symmetricAuthorVerdict(deps.run, listing.author, aliases, c.author);
-    const bands = await bandsFor(deps.run, listing, c.row, aliases, verdict);
+    const verdict = await symmetricAuthorVerdict(run, listing.author, aliases, c.author);
+    const bands: Bands = {
+      ...(await bandsFor(run, listing, c.row, aliases, verdict)),
+      bands_recipe: LISTING_BANDS_RECIPE,
+    };
     const score = scoreBands(model.weights, bands);
     let outcome: "proposed" | "rejected" = "proposed";
     let rejectReason: string | null = null;
     if (vetoedByAssertion.has(c.listingId.toString())) {
       outcome = "rejected";
       rejectReason = "not_same_assertion";
-    } else if (storedVeto.has(c.listingId.toString())) {
-      outcome = "rejected";
-      rejectReason = "stored_work_veto";
     } else if (bands.work_veto.length > 0) {
       outcome = "rejected";
       rejectReason = `work_veto:${bands.work_veto.join(",")}`;
@@ -949,6 +1011,65 @@ export async function rankResidueCandidates(
   }
   ranked.sort((a, b) => b.score - a.score);
   return ranked;
+}
+
+/** The resolving listing against its residue blocking candidates
+ * (scoreListingPairs), WITHOUT writing. */
+export async function rankResidueCandidates(
+  deps: PathBDeps,
+  listing: ListingForPathB,
+  model: PathBModel,
+): Promise<RankedListingCandidate[]> {
+  if (!deps.enabled) return [];
+  if (!(await residueBlockingEligible(deps.run, listing.id))) return [];
+  const candidates = await residueCandidateRows(deps.run, listing);
+  return scoreListingPairs(deps.run, listing, candidates, model);
+}
+
+/** Newest stored bands per pair involving the listing, keyed by the
+ * other listing's id (item 42: only the newest row binds, so a fresh
+ * row is skipped only when it matches THAT row). */
+async function newestPairBands(
+  run: QueryRunner,
+  listingId: bigint,
+): Promise<Map<string, Bands>> {
+  const rows = await run(
+    `SELECT n.listing_id, n.candidate_listing_id, n.bands
+     FROM (${NEWEST_LISTING_PAIR_SQL}) n
+     WHERE n.listing_id = $1 OR n.candidate_listing_id = $1`,
+    [listingId],
+  );
+  const out = new Map<string, Bands>();
+  for (const row of rows) {
+    const a = toBigIntOrNull(row["listing_id"]);
+    const b = toBigIntOrNull(row["candidate_listing_id"]);
+    const bands = row["bands"] as Bands | null;
+    if (a === null || b === null || bands === null || typeof bands !== "object") continue;
+    out.set((a === listingId ? b : a).toString(), bands);
+  }
+  return out;
+}
+
+async function insertListingPair(
+  tx: QueryRunner,
+  listingId: bigint,
+  pair: RankedListingCandidate,
+  model: PathBModel,
+): Promise<void> {
+  await tx(
+    `INSERT INTO public.evidence
+       (listing_id, candidate_listing_id, bands, weights, total_score, model_version_id, outcome)
+     VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7)`,
+    [
+      listingId,
+      pair.candidateListingId,
+      pair.bands as unknown as Record<string, unknown>,
+      model.weights,
+      pair.score,
+      model.id,
+      pair.outcome,
+    ],
+  );
 }
 
 /**
@@ -991,28 +1112,16 @@ export async function resolveListingPathB(
   const fresh = ranked.filter(
     (c) => !seen.has(`${c.editionId}|${bandsKey(c.bands)}`),
   );
-  // A listing pair already scored with identical bands, from EITHER
-  // side, is not re-written (the same negative-lineage rule).
-  const seenPairs = new Set<string>();
-  if (listingRanked.length > 0) {
-    const pairEvidence = await deps.run(
-      `SELECT listing_id, candidate_listing_id, bands FROM public.evidence
-       WHERE candidate_listing_id IS NOT NULL
-         AND (listing_id = $1 OR candidate_listing_id = $1)`,
-      [listing.id],
-    );
-    for (const row of pairEvidence) {
-      const a = toBigIntOrNull(row["listing_id"]);
-      const b = toBigIntOrNull(row["candidate_listing_id"]);
-      const bands = row["bands"] as Bands | null;
-      if (a === null || b === null || bands === null || typeof bands !== "object") continue;
-      const other = a === listing.id ? b : a;
-      seenPairs.add(`${other}|${bandsKey(bands)}`);
-    }
-  }
-  const freshPairs = listingRanked.filter(
-    (c) => !seenPairs.has(`${c.candidateListingId}|${bandsKey(c.bands)}`),
-  );
+  // A listing pair whose NEWEST row, from either side, already holds
+  // identical bands is not re-written (the negative-lineage rule). A
+  // match with an older row is no match: only the newest row binds
+  // (item 42), so the fresh bands must supersede it.
+  const newest =
+    listingRanked.length > 0 ? await newestPairBands(deps.run, listing.id) : new Map<string, Bands>();
+  const freshPairs = listingRanked.filter((c) => {
+    const stored = newest.get(c.candidateListingId.toString());
+    return stored === undefined || bandsKey(stored) !== bandsKey(c.bands);
+  });
   if (fresh.length === 0 && freshPairs.length === 0) {
     return { status: "resolved", ranked, listingRanked };
   }
@@ -1042,20 +1151,7 @@ export async function resolveListingPathB(
       );
     }
     for (const pair of freshPairs) {
-      await tx(
-        `INSERT INTO public.evidence
-           (listing_id, candidate_listing_id, bands, weights, total_score, model_version_id, outcome)
-         VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7)`,
-        [
-          listing.id,
-          pair.candidateListingId,
-          pair.bands as unknown as Record<string, unknown>,
-          model.weights,
-          pair.score,
-          model.id,
-          pair.outcome,
-        ],
-      );
+      await insertListingPair(tx, listing.id, pair, model);
     }
     await finishRun(txDb, runId, {
       output: {
@@ -1067,6 +1163,82 @@ export async function resolveListingPathB(
     });
   });
   return { status: "resolved", ranked, listingRanked };
+}
+
+export interface RescoreSummary {
+  /** Pairs read (stale ones, or every pair with `all`). */
+  scanned: number;
+  /** New newest rows written. */
+  written: number;
+}
+
+/**
+ * Re-scores stored listing↔listing pairs (§16.6 item 42, owner
+ * 2026-11-28). By default it takes the pairs whose NEWEST row carries a
+ * band recipe other than LISTING_BANDS_RECIPE (the sweep's
+ * 'residue_rescore' task, after the comparison changed), up to `limit`.
+ * With `all` it takes every pair (9B, after a reference refresh changed
+ * the alias data). Each pair is scored again from its stored
+ * direction, through the same scoreListingPairs as the resolve; a new
+ * row is written when the bands (recipe included) differ from the
+ * newest row. That row becomes the pair's binding one: a veto the
+ * corrected inputs no longer produce stops binding, and one they still
+ * produce keeps binding. The residue regroup (sweep step 1c) picks the
+ * new rows up. A pair with a deleted side has no rows (cascade).
+ */
+export async function rescoreResiduePairs(
+  deps: PathBDeps,
+  opts: { all?: boolean; limit?: number | null } = {},
+): Promise<RescoreSummary> {
+  if (!deps.enabled) return { scanned: 0, written: 0 };
+  const all = opts.all === true;
+  const limit = opts.limit === undefined ? (all ? null : RESCORE_BATCH) : opts.limit;
+  const rows = await deps.run(
+    `SELECT n.listing_id, n.candidate_listing_id, n.bands
+     FROM (${NEWEST_LISTING_PAIR_SQL}) n
+     WHERE $1::boolean OR coalesce(n.bands->>'bands_recipe', '') <> $2
+     ORDER BY n.id ASC
+     LIMIT $3`,
+    [all, LISTING_BANDS_RECIPE, limit],
+  );
+  if (rows.length === 0) return { scanned: 0, written: 0 };
+  const model = await loadPathBModel(deps.run);
+  const fresh: { listingId: bigint; pair: RankedListingCandidate }[] = [];
+  for (const row of rows) {
+    const a = toBigIntOrNull(row["listing_id"]);
+    const b = toBigIntOrNull(row["candidate_listing_id"]);
+    const stored = row["bands"] as Bands | null;
+    if (a === null || b === null) continue;
+    const listing = await loadListingForPathB(deps.run, a);
+    const other = await loadListingForPathB(deps.run, b);
+    if (listing === null || other === null) continue;
+    const candidates = await asListingCandidates(deps.run, listing, [other]);
+    const [pair] = await scoreListingPairs(deps.run, listing, candidates, model);
+    if (pair === undefined) continue;
+    if (stored !== null && typeof stored === "object" && bandsKey(stored) === bandsKey(pair.bands)) {
+      continue;
+    }
+    fresh.push({ listingId: a, pair });
+  }
+  if (fresh.length > 0) {
+    await deps.begin(async (tx) => {
+      const txDb: Db = { run: tx, begin: deps.begin, close: async () => {} };
+      const runId = await startRun(txDb, {
+        kind: "residue_rescore",
+        provider: "worker",
+        input: { path: "b", model: MODEL_NAME, recipe: LISTING_BANDS_RECIPE, all },
+      });
+      for (const f of fresh) await insertListingPair(tx, f.listingId, f.pair, model);
+      await finishRun(txDb, runId, {
+        output: {
+          scanned: rows.length,
+          written: fresh.length,
+          vetoed: fresh.filter((f) => f.pair.bands.work_veto.length > 0).length,
+        },
+      });
+    });
+  }
+  return { scanned: rows.length, written: fresh.length };
 }
 
 // ---------------------------------------------------------------------------
@@ -1142,10 +1314,16 @@ const DERIVED_KINDS: ReadonlySet<string> = new Set([
 /**
  * Re-derives one listing's link from its assertions + evidence, in
  * the caller's transaction. Rules (deterministic, receipt-logged):
- *  - a 'same' assertion at work/edition level links the listing to
- *    that candidate (status 'confirmed'); an edition candidate
- *    resolves its work through ref_editions.
- *  - a 'not_same' assertion naming the current link's target unlinks.
+ *  - the latest assertion per (kind, id) pair wins (§16.6 item 41,
+ *    owner 2026-11-28): a 'same' followed by a 'not_same' on the same
+ *    target counts as the 'not_same' alone, and the reverse.
+ *  - the newest standing 'same' at work/edition level links the
+ *    listing to that candidate (status 'confirmed'); an edition
+ *    candidate resolves its work through ref_editions. A newer
+ *    'not_same' naming that target's edition, work or local work
+ *    overrides it, and the next older 'same' is tried.
+ *  - with no standing 'same', a 'not_same' naming the current link's
+ *    target unlinks.
  *  - proposed evidence naming a not_same-asserted candidate is
  *    suppressed: outcome -> 'rejected' (the proposal never returns
  *    while the assertion stands).
@@ -1173,9 +1351,17 @@ export async function deriveListingInTx(
   }));
   const existing = await getLink(tx, listingId);
 
+  // Latest assertion per pair wins (item 41). Rows arrive in id order,
+  // so the last one written for a pair is its standing decision.
+  const latestPerPair = new Map<string, (typeof assertions)[number]>();
+  for (const a of assertions) latestPerPair.set(`${a.rightKind}|${a.rightId}`, a);
+  const standing = assertions.filter(
+    (a) => latestPerPair.get(`${a.rightKind}|${a.rightId}`) === a,
+  );
+
   // Suppression first: it holds whether or not a link changes.
   let suppressed = 0;
-  const notSame = assertions.filter((a) => a.relation === "not_same");
+  const notSame = standing.filter((a) => a.relation === "not_same");
   if (notSame.length > 0) {
     // Evidence rows name the candidate edition (candidate_work_id is
     // also honoured when present); the work is reached through the
@@ -1210,7 +1396,7 @@ export async function deriveListingInTx(
   // listing↔listing 'same' belongs to residue.ts's group derivation;
   // left in this list, a later one would become `chosen`, match no
   // branch below, and shadow an earlier ref-work 'same'.
-  const same = assertions.filter(
+  const same = standing.filter(
     (a) => a.relation === "same" && DERIVED_KINDS.has(a.rightKind),
   );
   let target: LinkState | null = existing;
@@ -1241,54 +1427,82 @@ export async function deriveListingInTx(
     residueOwned = toTextOrNull(rows[0]?.["created_from"]) === "residue";
   }
 
+  // A newer standing not_same naming a candidate target's edition,
+  // work or local work overrides that 'same' (item 41: e.g. 'same'
+  // edition 11, then 'not_same' its work 21).
+  const overriddenAfter = (cand: LinkState, after: bigint): boolean =>
+    notSame.some(
+      (a) =>
+        a.id > after &&
+        ((a.rightKind === "ref_work" && a.rightId === cand.workRefId) ||
+          (a.rightKind === "ref_edition" && a.rightId === cand.editionRefId) ||
+          (a.rightKind === "local_work" && a.rightId === cand.localWorkId)),
+    );
+
   if (same.length > 0 && !residueOwned) {
-    const chosen = same[same.length - 1];
-    if (chosen.rightKind === "ref_edition") {
-      const rows = await tx(
-        `SELECT work_ref_id, isbn13 FROM public.ref_editions WHERE id = $1`,
-        [chosen.rightId],
-      );
-      const workId = toBigIntOrNull(rows[0]?.["work_ref_id"]);
-      if (workId !== null) {
-        target = {
-          editionRefId: chosen.rightId,
-          workRefId: workId,
+    for (let i = same.length - 1; i >= 0; i -= 1) {
+      const chosen = same[i];
+      let cand: LinkState | null = null;
+      let candIsbn: string | null = null;
+      if (chosen.rightKind === "ref_edition") {
+        const rows = await tx(
+          `SELECT work_ref_id, isbn13 FROM public.ref_editions WHERE id = $1`,
+          [chosen.rightId],
+        );
+        const workId = toBigIntOrNull(rows[0]?.["work_ref_id"]);
+        if (workId !== null) {
+          cand = {
+            editionRefId: chosen.rightId,
+            workRefId: workId,
+            localWorkId: null,
+            status: "confirmed",
+          };
+          candIsbn = toTextOrNull(rows[0]?.["isbn13"]);
+        }
+      } else if (chosen.rightKind === "ref_work") {
+        cand = {
+          editionRefId: null,
+          workRefId: chosen.rightId,
           localWorkId: null,
           status: "confirmed",
         };
-        recoveredIsbn13 = toTextOrNull(rows[0]?.["isbn13"]);
+      } else if (chosen.rightKind === "local_work") {
+        cand = {
+          editionRefId: null,
+          workRefId: null,
+          localWorkId: chosen.rightId,
+          status: "confirmed",
+        };
       }
-    } else if (chosen.rightKind === "ref_work") {
-      target = {
-        editionRefId: null,
-        workRefId: chosen.rightId,
-        localWorkId: null,
-        status: "confirmed",
-      };
-      const rows = await tx(
-        `SELECT isbn13 FROM public.ref_editions WHERE work_ref_id = $1 AND isbn13 IS NOT NULL ORDER BY id ASC LIMIT 1`,
-        [chosen.rightId],
-      );
-      recoveredIsbn13 = toTextOrNull(rows[0]?.["isbn13"]);
-    } else if (chosen.rightKind === "local_work") {
-      target = {
-        editionRefId: null,
-        workRefId: null,
-        localWorkId: chosen.rightId,
-        status: "confirmed",
-      };
+      // An unresolvable newest 'same' changes nothing, as before.
+      if (cand === null) break;
+      if (overriddenAfter(cand, chosen.id)) continue;
+      target = cand;
+      if (chosen.rightKind === "ref_work") {
+        const rows = await tx(
+          `SELECT isbn13 FROM public.ref_editions WHERE work_ref_id = $1 AND isbn13 IS NOT NULL ORDER BY id ASC LIMIT 1`,
+          [chosen.rightId],
+        );
+        candIsbn = toTextOrNull(rows[0]?.["isbn13"]);
+      }
+      recoveredIsbn13 = candIsbn;
+      break;
     }
   }
 
   // A not_same assertion against the CURRENT target unlinks, unless a
   // same assertion (above) just re-established a different target.
+  // While the residue owns the link, only a not_same NEWER than the
+  // listing-kind 'same' that placed the listing there unlinks: an
+  // older one is superseded by that 'same', as in overriddenAfter.
   if (target !== null && existing !== null && target === existing) {
     const hit = notSame.some(
       (a) =>
-        (a.rightKind === "ref_work" && a.rightId === existing.workRefId) ||
-        (a.rightKind === "ref_edition" &&
-          a.rightId === existing.editionRefId) ||
-        (a.rightKind === "local_work" && a.rightId === existing.localWorkId),
+        (!residueOwned || (newestSame !== null && a.id > newestSame.id)) &&
+        ((a.rightKind === "ref_work" && a.rightId === existing.workRefId) ||
+          (a.rightKind === "ref_edition" &&
+            a.rightId === existing.editionRefId) ||
+          (a.rightKind === "local_work" && a.rightId === existing.localWorkId)),
     );
     if (hit) target = null;
   }
@@ -1976,6 +2190,8 @@ export async function listReviewBand(
      LEFT JOIN public.ref_works w ON w.id = e.work_ref_id
      LEFT JOIN public.books cb ON cb.id = ev.candidate_listing_id
      WHERE ev.outcome = 'proposed'
+       AND (ev.candidate_listing_id IS NULL
+            OR ev.id IN (SELECT n.id FROM (${NEWEST_LISTING_PAIR_SQL}) n))
      ORDER BY ev.total_score DESC NULLS LAST, ev.id ASC
      LIMIT $1`,
     [limit],

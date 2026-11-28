@@ -1,6 +1,6 @@
 # Items 11 + 38 build log: listing↔listing evidence and the review band's listing candidates
 
-**Status: in review as #103 (review round 1 addressed).** Branch `feat/p4-item11-listing-evidence`, cut from
+**Status: merged as #103 (`2ed3a93`, 2026-11-28, on the reviewer's round-2 approval).** Branch `feat/p4-item11-listing-evidence`, cut from
 `feat/worker-native-route-b` @ `e1a5ed8` (after #102). Built 2026-11-28. Nothing was written
 to a live database, nothing was deployed, and no secret was used.
 
@@ -126,6 +126,7 @@ The 9A gate covers:
 
 ## Needs after merge
 
-- A docs pass records the merge, deletes §16.6 rows 11, 37 and 38, and moves the §16.5
-  baseline (npm 475, 9A gate 46/46).
-- Item 42 (veto permanence) needs the owner's nod before a PR.
+- Done in the latest-wins phase's records chunk: the merge is recorded, §16.6 rows 11, 37 and
+  38 are deleted, and the §16.5 baseline is npm 475, 9A gate 46/46.
+- Item 42 (veto permanence): the owner chose "newest bands + re-score" on 2026-11-28; it is
+  built in the same phase (`docs/PHASE-LATEST-WINS-BUILD-LOG.md`).
