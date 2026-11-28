@@ -16,10 +16,18 @@
 //                         enqueues and runs pathb_resolve, which writes
 //                         the residue blocking's listing↔listing
 //                         evidence (§16.6 item 11)
+//   {"op":"rescore","all":true}  pathb.ts rescoreResiduePairs: stale-recipe
+//                         pairs, or every pair with "all" (§16.6 item 42)
+//   {"op":"band"}         pathb.ts listReviewBand(100): the review band
 
 import type { Env } from "../../worker/src/env";
 import { createDb } from "../../worker/src/db/client";
-import { assertIdentity, type AssertionInput } from "../../worker/src/db/pathb";
+import {
+  assertIdentity,
+  listReviewBand,
+  rescoreResiduePairs,
+  type AssertionInput,
+} from "../../worker/src/db/pathb";
 import { deriveResidueGroups } from "../../worker/src/db/residue";
 import { runSweep } from "../../worker/src/db/sweep";
 
@@ -55,6 +63,13 @@ async function main(): Promise<void> {
         workerId: "wp9a-gate-sweep",
         pathbEnabled: op["pathb"] === true,
       });
+    } else if (op["op"] === "rescore") {
+      out = await rescoreResiduePairs(
+        { run: db.run, begin: db.begin, enabled: true },
+        { all: op["all"] === true },
+      );
+    } else if (op["op"] === "band") {
+      out = await listReviewBand(db.run, 100);
     } else {
       throw new Error(`derive_driver: unknown op ${JSON.stringify(op["op"])}`);
     }

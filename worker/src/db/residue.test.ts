@@ -271,9 +271,19 @@ function makeFake(init: Partial<Fake>): { state: Fake; run: QueryRunner; begin: 
         .map((a) => ({ id: a.id, left_id: a.li, right_id: a.ri, relation: a.relation, level: a.level })) as QueryRow[];
     }
     if (text.includes("FROM public.evidence")) {
-      return state.evidence
-        .filter((e) => e.candListing !== null)
-        .map((e) => ({ id: e.id, listing_id: e.listing, candidate_listing_id: e.candListing, bands: e.bands })) as QueryRow[];
+      let rowsOut = state.evidence.filter((e) => e.candListing !== null);
+      // NEWEST_LISTING_PAIR_SQL (item 42): the newest row per unordered
+      // pair only, honoured only when the SQL asks for it.
+      if (text.includes("DISTINCT ON (least(listing_id, candidate_listing_id)")) {
+        const newest = new Map<string, (typeof rowsOut)[number]>();
+        for (const e of rowsOut) {
+          const pair = [e.listing, e.candListing as bigint].sort((x, y) => (x < y ? -1 : 1)).join("|");
+          const prev = newest.get(pair);
+          if (prev === undefined || e.id > prev.id) newest.set(pair, e);
+        }
+        rowsOut = [...newest.values()].sort((x, y) => (x.id < y.id ? -1 : 1));
+      }
+      return rowsOut.map((e) => ({ id: e.id, listing_id: e.listing, candidate_listing_id: e.candListing, bands: e.bands })) as QueryRow[];
     }
     if (text.includes("INSERT INTO ai_runs")) {
       state.runs += 1;
@@ -428,6 +438,37 @@ describe("deriveResidueGroups (derivation + receipts)", () => {
     expect(state.links.get(C)?.local).toBe(12n);
     expect(state.events).toHaveLength(1);
     expect(state.events[0]["evidence_ids"]).toEqual([900n]);
+  });
+
+  it("item 42: only a pair's newest evidence row binds — a superseded veto is no cannot-link", async () => {
+    const { state, run, begin } = makeFake({
+      links: new Map([[A, residueLink(10n)], [B, residueLink(11n)], [C, residueLink(12n)]]),
+      localWorks: new Map([[10n, "residue"], [11n, "residue"], [12n, "residue"]]),
+      assertions: [listingAssertion(1n, A, B, "same"), listingAssertion(2n, B, C, "same")],
+      evidence: [
+        { id: 900n, listing: A, candListing: C, bands: { work_veto: ["author_conflict"], edition_veto: [] } },
+        // Re-scored after a correction, from the other side: no veto.
+        { id: 901n, listing: C, candListing: A, bands: { work_veto: [], edition_veto: [] } },
+      ],
+    });
+    await deriveResidueGroups({ run, begin });
+    expect(state.links.get(A)?.local).toBe(state.links.get(C)?.local);
+    expect(state.links.get(B)?.local).toBe(state.links.get(C)?.local);
+  });
+
+  it("item 42: a newer veto binds over an older clean row of the same pair", async () => {
+    const { state, run, begin } = makeFake({
+      links: new Map([[A, residueLink(10n)], [B, residueLink(11n)], [C, residueLink(12n)]]),
+      localWorks: new Map([[10n, "residue"], [11n, "residue"], [12n, "residue"]]),
+      assertions: [listingAssertion(1n, A, B, "same"), listingAssertion(2n, B, C, "same")],
+      evidence: [
+        { id: 900n, listing: A, candListing: C, bands: { work_veto: [], edition_veto: [] } },
+        { id: 901n, listing: A, candListing: C, bands: { work_veto: ["author_conflict"], edition_veto: [] } },
+      ],
+    });
+    await deriveResidueGroups({ run, begin });
+    expect(state.links.get(C)?.local).toBe(12n);
+    expect(state.events[0]["evidence_ids"]).toEqual([901n]);
   });
 
   it("pinned groups (named by a local_work assertion) are skipped, never moved", async () => {

@@ -52,7 +52,22 @@ import { appendIdentityEvent } from "./receipts";
 import { MEMBER_STATUS_SQL } from "./works";
 
 /** The actor stamped on every receipt this module writes. */
-export const RESIDUE_ENGINE = "path-c-residue@1";
+export const RESIDUE_ENGINE = "path-c-residue@2";
+
+/**
+ * The newest listing↔listing evidence row per unordered pair (§16.6
+ * item 42, owner 2026-11-28: "newest bands + re-score"). Only this row
+ * binds: its work veto is the pair's cannot-link, and only it can sit
+ * in the review band. Older rows stay as history. A corrected input
+ * lifts a stale veto by writing a newer row (pathb.ts
+ * rescoreResiduePairs, run by the sweep when the band recipe changes).
+ * @2 of the engine: @1 unioned the vetoes of every stored row.
+ */
+export const NEWEST_LISTING_PAIR_SQL = `SELECT DISTINCT ON (least(listing_id, candidate_listing_id), greatest(listing_id, candidate_listing_id))
+         id, listing_id, candidate_listing_id, bands, outcome
+  FROM public.evidence
+  WHERE candidate_listing_id IS NOT NULL
+  ORDER BY least(listing_id, candidate_listing_id), greatest(listing_id, candidate_listing_id), id DESC`;
 
 // ---------------------------------------------------------------------------
 // Pure grouping core
@@ -564,10 +579,12 @@ async function readInputs(tx: QueryRunner): Promise<{
     assertions.push({ id, leftId: left, rightId: right, relation, level });
   }
 
+  // Newest row per pair only (item 42): a veto from since-corrected
+  // inputs stops binding once a newer row without it is written.
   const vRows = await tx(
-    `SELECT id, listing_id, candidate_listing_id, bands FROM public.evidence
-     WHERE candidate_listing_id IS NOT NULL
-     ORDER BY id ASC`,
+    `SELECT n.id, n.listing_id, n.candidate_listing_id, n.bands
+     FROM (${NEWEST_LISTING_PAIR_SQL}) n
+     ORDER BY n.id ASC`,
     [],
   );
   const vetoes: VetoEvidence[] = [];

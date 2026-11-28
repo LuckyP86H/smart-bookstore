@@ -75,7 +75,8 @@ DB_B = "sb_wp9a_gate_b"
 DB_C = "sb_wp9a_gate_c"
 DB_D = "sb_wp9a_gate_d"
 DB_E = "sb_wp9a_gate_e"
-ENGINE = "path-c-residue@1"
+ENGINE = "path-c-residue@2"
+RECIPE = "listing-bands@1"  # pathb.ts LISTING_BANDS_RECIPE
 
 RESULTS: list[tuple[bool, str, str]] = []
 
@@ -620,6 +621,56 @@ def residue_blocking() -> None:
         check("item 11: an identical ISBN survives the top-k cut from T1's side, past ten title-near decoys",
               len(t_rows) == 1 and t_rows[0][0] == extra["T1"] and t_rows[0][2] == "agree",
               f"rows={t_rows} T1={extra['T1']} T2={extra['T2']}")
+
+        # §16.6 item 42 (owner 2026-11-28: newest bands + re-score).
+        def newest(x: int, y: int):
+            return c.execute(
+                "select id, outcome, bands from public.evidence where candidate_listing_id is not null "
+                "and least(listing_id, candidate_listing_id) = least(%s, %s) "
+                "and greatest(listing_id, candidate_listing_id) = greatest(%s, %s) order by id desc limit 1",
+                (x, y, x, y)).fetchone()
+
+        # Z's author was a typo. Corrected (by SQL: no RPC edits a book),
+        # then a full re-score (9B's entry point) supersedes the stale vetoes.
+        c.execute("update public.books set author = 'Kim Ward' where id = %s", (ids["Z"],))
+        rs = derive(DB_E, {"op": "rescore", "all": True})
+        xz, yz = newest(ids["X"], ids["Z"]), newest(ids["Y"], ids["Z"])
+        r4 = derive(DB_E, {"op": "assert", "listingId": ids["Z"], "kind": "listing",
+                           "candidateId": ids["X"], "relation": "same"})
+        check("item 42: a corrected author + re-score writes newer veto-free XZ/YZ rows; Z now joins {X,Y}",
+              rs["written"] == 2 and xz[2]["work_veto"] == [] and yz[2]["work_veto"] == []
+              and xz[2]["bands_recipe"] == RECIPE and local_of("Z") == local_of("X"),
+              f"rescore={rs} XZ={xz[2]} YZ={yz[2]} Z={local_of('Z')} X={local_of('X')} r4={json.dumps(r4)[:160]}")
+
+        # A newest row from an older comparison recipe drives the sweep.
+        xy = newest(ids["X"], ids["Y"])
+        c.execute("update public.evidence set bands = bands - 'bands_recipe' where id = %s", (xy[0],))
+        s5 = derive(DB_E, {"op": "sweep", "pathb": True})
+        xy2 = newest(ids["X"], ids["Y"])
+        s6 = derive(DB_E, {"op": "sweep", "pathb": True})
+        check("item 42: a stale-recipe newest row makes the sweep re-score it once (step 1d), then it settles",
+              s5["enqueuedRescore"] == 1 and xy2[0] > xy[0] and xy2[2].get("bands_recipe") == RECIPE
+              and s6["enqueuedRescore"] == 0,
+              f"s5={json.dumps(s5)} s6={json.dumps(s6)} xy={xy[0]}->{xy2[0]}")
+
+        # The band shows only a pair's newest row: D0's author changes, the
+        # re-score rejects its pairs, and their older proposed rows (kept
+        # as history) leave the band.
+        d0 = extra["D0"]
+        def band_pairs() -> set:
+            return {frozenset((int(p["listingId"]), int(p["candidateListingId"])))
+                    for p in derive(DB_E, {"op": "band"}) if p.get("candidateListingId") is not None}
+        before = {pr for pr in band_pairs() if d0 in pr}
+        c.execute("update public.books set author = 'Other Person' where id = %s", (d0,))
+        derive(DB_E, {"op": "rescore", "all": True})
+        after = {pr for pr in band_pairs() if d0 in pr}
+        old_proposed = c.execute(
+            "select count(*) from public.evidence where outcome = 'proposed' "
+            "and (listing_id = %s or candidate_listing_id = %s) and candidate_listing_id is not null",
+            (d0, d0)).fetchone()[0]
+        check("item 42: the review band shows only a pair's newest row (superseded proposals stay as history)",
+              len(before) > 0 and after == set() and old_proposed >= len(before),
+              f"before={len(before)} after={len(after)} old_proposed={old_proposed}")
 
 
 def main() -> None:

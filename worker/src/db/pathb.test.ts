@@ -9,9 +9,11 @@ import {
   extractPartLite,
   hasAbridgedMarker,
   hasCompanionMarker,
+  LISTING_BANDS_RECIPE,
   loadPathBModel,
   rankCandidates,
   rederiveListing,
+  rescoreResiduePairs,
   resolveListingPathB,
   type Bands,
   type PathBDeps,
@@ -117,6 +119,8 @@ class FakeDb {
    * the other non-reference listings its residue blocking returns. */
   residueEligible = false;
   residueCandidates: QueryRow[] = [];
+  /** loadListingForPathB rows beyond the candidates (keyed by listing_id). */
+  listings: QueryRow[] = [];
   /** aliasAuthorNames rows by normalised author key. */
   aliasesFor: Record<string, QueryRow[]> = {};
   upperThreshold: number | null = null;
@@ -148,14 +152,6 @@ class FakeDb {
         return rows(this.aliasesFor[values[0] as string] ?? []);
       }
       return rows([]);
-    }
-    if (text.includes("jsonb_array_length")) {
-      return rows(
-        this.evidence
-          .filter((e) => e.candidate_listing_id !== undefined && e.bands.work_veto.length > 0)
-          .filter((e) => e.listing_id === values[0] || e.candidate_listing_id === values[0])
-          .map((e) => ({ listing_id: e.listing_id, candidate_listing_id: e.candidate_listing_id })),
-      );
     }
     if (text.includes("FROM public.pathb_bands")) {
       const v = values as unknown[];
@@ -192,6 +188,11 @@ class FakeDb {
     if (text.includes("SELECT 1 AS ok")) {
       return rows(this.residueEligible ? [{ ok: 1 }] : []);
     }
+    if (text.includes("FROM public.books b") && text.includes("WHERE b.id = $1")) {
+      return rows(
+        [...this.listings, ...this.residueCandidates].filter((r) => r["listing_id"] === values[0]).slice(0, 1),
+      );
+    }
     if (text.includes("FROM public.books b") && text.includes("LEFT JOIN public.listing_facets f")) {
       return rows(this.residueCandidates);
     }
@@ -206,19 +207,52 @@ class FakeDb {
           .map((a) => ({ left_id: a.left_id, right_id: a.right_id })),
       );
     }
-    if (text.includes("SELECT listing_id, candidate_listing_id, bands FROM public.evidence")) {
+    if (
+      text.includes("FROM public.evidence") &&
+      text.includes("candidate_listing_id IS NOT NULL") &&
+      text.includes("(listing_id = $1 OR candidate_listing_id = $1)") &&
+      !text.includes("DISTINCT ON")
+    ) {
+      // Every pair row involving $1 (no newest-row reduction), so a
+      // reader that skips NEWEST_LISTING_PAIR_SQL sees all history.
       return rows(
         this.evidence
           .filter((e) => e.candidate_listing_id !== undefined)
           .filter((e) => e.listing_id === values[0] || e.candidate_listing_id === values[0])
-          .map((e) => ({
-            listing_id: e.listing_id,
-            candidate_listing_id: e.candidate_listing_id,
-            bands: e.bands,
-          })),
+          .map((e) => ({ id: e.id, listing_id: e.listing_id, candidate_listing_id: e.candidate_listing_id, bands: e.bands })),
+      );
+    }
+    if (text.includes("DISTINCT ON (least(listing_id, candidate_listing_id)")) {
+      // NEWEST_LISTING_PAIR_SQL: newest row per unordered pair.
+      const newest = new Map<string, FakeEvidence>();
+      for (const e of this.evidence) {
+        if (e.candidate_listing_id === undefined) continue;
+        const [lo, hi] = [e.listing_id, e.candidate_listing_id].sort((x, y) => (x < y ? -1 : 1));
+        const k = `${lo}|${hi}`;
+        const prev = newest.get(k);
+        if (prev === undefined || e.id > prev.id) newest.set(k, e);
+      }
+      let out = [...newest.values()].sort((x, y) => (x.id < y.id ? -1 : 1));
+      if (text.includes("n.listing_id = $1 OR n.candidate_listing_id = $1")) {
+        out = out.filter((e) => e.listing_id === values[0] || e.candidate_listing_id === values[0]);
+      } else if (text.includes("bands_recipe")) {
+        const [all, recipe, limit] = values as [boolean, string, number | null];
+        out = out.filter((e) => all || (e.bands.bands_recipe ?? "") !== recipe);
+        if (limit !== null) out = out.slice(0, limit);
+      }
+      return rows(
+        out.map((e) => ({
+          id: e.id,
+          listing_id: e.listing_id,
+          candidate_listing_id: e.candidate_listing_id,
+          bands: e.bands,
+          outcome: e.outcome,
+        })),
       );
     }
     if (text.includes("INSERT INTO public.evidence") && text.includes("candidate_listing_id")) {
+      // Identity ids only grow: never below a fixture row's id.
+      for (const e of this.evidence) if (e.id >= this.nextId) this.nextId = e.id + 1n;
       const id = this.nextId++;
       this.evidence.push({
         id,
@@ -651,7 +685,7 @@ describe("resolveListingPathB — residue blocking writes listing↔listing evid
     expect(c70.outcome).toBe("proposed");
   });
 
-  it("a pair that already carries a stored work veto is rejected, whatever this side scores", async () => {
+  it("item 42: a fresh score without the veto supersedes a stale stored one (only the newest row binds)", async () => {
     const db = fresh();
     db.evidence.push({
       id: 1n, listing_id: 70n, candidate_edition_id: 0n, candidate_listing_id: 55n, outcome: "rejected",
@@ -659,8 +693,27 @@ describe("resolveListingPathB — residue blocking writes listing↔listing evid
     });
     const out = await resolveListingPathB(db.deps(), LISTING);
     const c70 = out.listingRanked.find((c) => c.candidateListingId === 70n);
-    expect(c70).toMatchObject({ outcome: "rejected", rejectReason: "stored_work_veto" });
-    expect(c70?.bands.work_veto).toEqual([]);
+    expect(c70).toMatchObject({ outcome: "proposed", rejectReason: null });
+    const rows70 = pairs(db).filter((e) => e.candidate_listing_id === 70n || e.listing_id === 70n);
+    expect(rows70).toHaveLength(2);
+    const newest = rows70.reduce((a, b) => (a.id > b.id ? a : b));
+    expect(newest.bands.work_veto).toEqual([]);
+    expect(newest.bands.bands_recipe).toBe(LISTING_BANDS_RECIPE);
+  });
+
+  it("item 42: identical bands in an OLDER row do not stop the fresh row from superseding a newer veto", async () => {
+    const db = fresh();
+    await resolveListingPathB(db.deps(), LISTING);
+    const clean = pairs(db).find((e) => e.candidate_listing_id === 70n) as FakeEvidence;
+    // A newer row for the pair (say, from inputs since corrected) vetoes it.
+    db.evidence.push({
+      ...clean, id: 900n, outcome: "rejected",
+      bands: { ...clean.bands, work_veto: ["author_conflict"] },
+    });
+    await resolveListingPathB(db.deps(), LISTING);
+    const rows70 = pairs(db).filter((e) => e.candidate_listing_id === 70n);
+    expect(rows70).toHaveLength(3);
+    expect(rows70.reduce((a, b) => (a.id > b.id ? a : b)).bands.work_veto).toEqual([]);
   });
 
   it("a listing↔listing not_same on the pair rejects it before scoring decides", async () => {
@@ -669,6 +722,73 @@ describe("resolveListingPathB — residue blocking writes listing↔listing evid
     const out = await resolveListingPathB(db.deps(), LISTING);
     const c70 = out.listingRanked.find((c) => c.candidateListingId === 70n);
     expect(c70).toMatchObject({ outcome: "rejected", rejectReason: "not_same_assertion" });
+  });
+});
+
+describe("rescoreResiduePairs — stale listing↔listing pairs are scored again (§16.6 item 42)", () => {
+  const listingRow = (id: bigint, title: string, author: string): QueryRow => ({
+    listing_id: id, title, author, publisher: null, publication_year: null,
+    page_count: null, language: null, isbn13: null, unified_book_number: null,
+  });
+  const setup = () => {
+    const db = new FakeDb();
+    db.listings = [listingRow(55n, "Effective Java", "Joshua Bloch"), listingRow(70n, "Effective Java", "Joshua Bloch")];
+    return db;
+  };
+  const stalePair = (db: FakeDb, veto: string[]) =>
+    db.evidence.push({
+      id: 1n, listing_id: 55n, candidate_edition_id: 0n, candidate_listing_id: 70n, outcome: "rejected",
+      bands: {
+        identifier_band: "missing", title_band: "high", author_band: "conflict", year_band: "missing",
+        publisher_band: "missing", language_band: "missing", pages_band: "missing",
+        work_veto: veto, edition_veto: [],
+      },
+    });
+  const newestRow = (db: FakeDb) =>
+    db.evidence.filter((e) => e.candidate_listing_id !== undefined).reduce((a, b) => (a.id > b.id ? a : b));
+
+  it("re-scores a pair whose newest row predates the recipe; the stale veto stops binding", async () => {
+    const db = setup();
+    stalePair(db, ["author_conflict"]);
+    const out = await rescoreResiduePairs(db.deps());
+    expect(out).toEqual({ scanned: 1, written: 1 });
+    const n = newestRow(db);
+    expect(n).toMatchObject({ listing_id: 55n, candidate_listing_id: 70n, outcome: "proposed" });
+    expect(n.bands.work_veto).toEqual([]);
+    expect(n.bands.bands_recipe).toBe(LISTING_BANDS_RECIPE);
+    const run = db.calls.find((c) => c.text.includes("INSERT INTO ai_runs"));
+    expect(run?.values).toContain("residue_rescore");
+    // Settled: the pair's newest row now carries the current recipe.
+    expect(await rescoreResiduePairs(db.deps())).toEqual({ scanned: 0, written: 0 });
+  });
+
+  it("a veto the current inputs still produce keeps binding, re-stamped", async () => {
+    const db = setup();
+    db.listings[1] = listingRow(70n, "Effective Java", "Somebody Else");
+    stalePair(db, ["author_conflict"]);
+    await rescoreResiduePairs(db.deps());
+    const n = newestRow(db);
+    expect(n.bands.work_veto).toContain("author_conflict");
+    expect(n.bands.bands_recipe).toBe(LISTING_BANDS_RECIPE);
+    expect(n.outcome).toBe("rejected");
+  });
+
+  it("`all` re-scores current pairs too (9B), writing only where the bands changed", async () => {
+    const db = setup();
+    stalePair(db, []);
+    await rescoreResiduePairs(db.deps());
+    expect(await rescoreResiduePairs(db.deps(), { all: true })).toEqual({ scanned: 1, written: 0 });
+    // A corrected author (or refreshed alias data) changes the verdict.
+    db.listings[1] = listingRow(70n, "Effective Java", "Somebody Else");
+    expect(await rescoreResiduePairs(db.deps(), { all: true })).toEqual({ scanned: 1, written: 1 });
+    expect(newestRow(db).bands.work_veto).toContain("author_conflict");
+  });
+
+  it("does nothing while Path B is disabled", async () => {
+    const db = setup();
+    stalePair(db, ["author_conflict"]);
+    expect(await rescoreResiduePairs({ ...db.deps(), enabled: false })).toEqual({ scanned: 0, written: 0 });
+    expect(db.calls).toHaveLength(0);
   });
 });
 
@@ -1039,7 +1159,7 @@ describe("assertIdentity — residue 'same' on a local work goes through the gro
     expect(out.localWorkId).toBe(hostOfB);
     expect(groupOf(f.state, A)).toEqual([B, A, C]);
     expect(f.state.events.map((e) => e["event_type"])).toEqual(["group_merge", "group_merge"]);
-    expect(f.state.events.every((e) => e["actor"] === "path-c-residue@1")).toBe(true);
+    expect(f.state.events.every((e) => e["actor"] === "path-c-residue@2")).toBe(true);
   });
 
   it("records the named local work in the translated assertion's reason", async () => {

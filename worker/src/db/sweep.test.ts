@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { QueryRow, QueryRunner, QueryValue, TransactionRunner } from "./client";
+import { LISTING_BANDS_RECIPE, RESCORE_BATCH } from "./pathb";
 import { runSweep } from "./sweep";
 
 // Exit-gate item: the sweep re-derives a deliberately orphaned task.
@@ -24,6 +25,7 @@ class FakeDb {
   claimAttempts = 0;
   evidenceInserts = 0;
   regroupDue = false;
+  rescoreDue = false;
   // WP-H5: when set, the 1a reconcile answer is computed from these
   // assertion rows instead of assertedRows. The fake honours the
   // listing↔listing exclusion only if the SQL it is sent carries it,
@@ -47,6 +49,9 @@ class FakeDb {
       return rows([...ids].map((id) => ({ listing_id: id })));
     }
     if (text.includes("b.isbn IS NULL")) return rows(this.orphanRows);
+    if (text.includes("SELECT 1 AS due") && text.includes("residue_rescore")) {
+      return rows(this.rescoreDue ? [{ due: 1 }] : []);
+    }
     if (text.includes("SELECT 1 AS due")) return rows(this.regroupDue ? [{ due: 1 }] : []);
     // Claim loop: the orphaned task is reclaimable.
     if (text.includes("WITH picked AS")) {
@@ -362,10 +367,12 @@ describe("runSweep — residue_regroup (WP-H3, §16.6 item 7)", () => {
       pathbEnabled: false,
     });
     expect(result.enqueuedRegroup).toBe(1);
-    const due = db.calls.find((c) => c.text.includes("SELECT 1 AS due"));
+    const due = db.calls.find(
+      (c) => c.text.includes("SELECT 1 AS due") && c.text.includes("residue_regroup"),
+    );
     // Settled by the newest residue receipt (actor = engine) or the
     // newest completed regroup's claim, and never while one is open.
-    expect(due?.values).toEqual(["path-c-residue@1"]);
+    expect(due?.values).toEqual(["path-c-residue@2"]);
     expect(due?.text).toContain("t.status IN ('pending', 'claimed')");
     expect(due?.text).toContain("td.claimed_at");
     expect(due?.text).toContain("e.candidate_listing_id IS NOT NULL");
@@ -473,5 +480,47 @@ describe("runSweep — 1a skips listing↔listing assertions (WP-H5, §16.6 item
     // 1c still reads exactly the listing↔listing rows 1a now skips.
     expect(due?.text).toContain("a.left_kind = 'listing' AND a.right_kind = 'listing'");
     expect(due?.text).not.toContain("<> 'listing'");
+  });
+});
+
+describe("runSweep — residue_rescore (§16.6 item 42)", () => {
+  it("1d: enqueues one whole-residue re-score when a pair's newest row has a stale recipe", async () => {
+    const db = new FakeDb();
+    db.rescoreDue = true;
+    db.claimRows = [];
+    const result = await runSweep({ run: db.run, begin: db.begin, workerId: "sweep", pathbEnabled: true });
+    expect(result.enqueuedRescore).toBe(1);
+    const due = db.calls.find((c) => c.text.includes("SELECT 1 AS due") && c.text.includes("residue_rescore"));
+    expect(due?.values).toEqual([LISTING_BANDS_RECIPE]);
+    expect(due?.text).toContain("DISTINCT ON (least(listing_id, candidate_listing_id)");
+    expect(due?.text).toContain("bands_recipe");
+    expect(due?.text).toContain("t.status IN ('pending', 'claimed')");
+    const enqueues = db.calls.filter((c) => c.text.includes("INSERT INTO public.tasks"));
+    expect(enqueues.map((c) => c.values[0])).toEqual(["residue_rescore"]);
+    expect(enqueues[0].values[1]).toBeNull();
+  });
+
+  it("1d stays dark when Path B is disabled", async () => {
+    const db = new FakeDb();
+    db.rescoreDue = true;
+    db.claimRows = [];
+    const result = await runSweep({ run: db.run, begin: db.begin, workerId: "sweep", pathbEnabled: false });
+    expect(result.enqueuedRescore).toBe(0);
+    expect(db.calls.some((c) => c.text.includes("residue_rescore") && c.text.includes("SELECT 1 AS due"))).toBe(false);
+  });
+
+  it("claims residue_rescore and runs rescoreResiduePairs, with no listing_id needed", async () => {
+    const db = new FakeDb();
+    db.claimRows = [
+      { id: 7n, kind: "residue_rescore", listing_id: null, payload: {}, priority: 6, attempts: 0 },
+    ] as QueryRow[];
+    const result = await runSweep({ run: db.run, begin: db.begin, workerId: "sweep", pathbEnabled: true });
+    const claim = db.calls.find((c) => c.text.includes("WITH picked AS"));
+    expect(JSON.stringify(claim?.values)).toContain("residue_rescore");
+    expect(result.done).toBe(1);
+    expect(result.failed + result.retried).toBe(0);
+    // The re-score read the stale pairs (none here: writes nothing).
+    const read = db.calls.find((c) => c.text.includes("coalesce(n.bands->>'bands_recipe', '') <> $2"));
+    expect(read?.values).toEqual([false, LISTING_BANDS_RECIPE, RESCORE_BATCH]);
   });
 });
