@@ -32,22 +32,17 @@ logs/
 *.log
 
 # Go builds / binaries
-/backend/bookstore-server
 *.exe
 *.test
 *.out
 
 # Generated files (optional — ignore if you regenerate locally)
-backend/gen/
 frontend/src/gen/
 
 # IDEs / editors
 .vscode/
 .idea/
 *.iml
-
-# Docker
-docker-compose.override.yml
 
 # Coverage
 coverage/
@@ -58,3 +53,15 @@ coverage/
 
 # Misc
 *.sqlite
+
+# Cloudflare Worker (repo root)
+node_modules/
+.wrangler/
+.dev.vars
+scripts/.seed-cloud.bundle.mjs
+scripts/seed/.link_seed.bundle.mjs
+scripts/seed/.verify_workpage.bundle.mjs
+scripts/seed/.verify_f3_rollback.bundle.mjs
+
+# Schema gate harness logs (scripts/schema/run_gate.sh)
+scripts/schema/gate-logs/

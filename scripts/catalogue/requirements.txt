@@ -1,0 +1,19 @@
+# Pinned dependencies for the catalogue pipeline (PR 1, Step 1).
+# These are the exact versions the PR 1 build ran with — create the
+# data venv with:
+#   python3 -m venv $DATA_DIR/venv
+#   $DATA_DIR/venv/bin/pip install -r scripts/catalogue/requirements.txt
+duckdb==2.0.0
+pyarrow==26.0.1
+# Pillow is only used by make_gifs.py (GIF replays). PR 1 rendered with
+# Pillow 10.2.0; 13.0.0 (2026-11-28) clears Trivy's 52 Pillow alerts and
+# renders the dispatch board and GIF byte-identically.
+Pillow==13.0.0
+# PR 4 (Path B offline) additions: numpy for the EM fit / ANN cosine,
+# opencc for §3.7 traditional->simplified normalisation, psycopg for
+# the scratch-Postgres fitting harness.
+numpy==2.5.5
+opencc-python-reimplemented==0.1.7
+psycopg==3.3.9
+# PR 7 (EN/ZH stratum): pinyin author keys (§3.7).
+pypinyin==0.55.0

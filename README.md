@@ -1,248 +1,185 @@
 # 📚 Smart Bookstore
 
-A fullstack bookstore with an AI assistant: a **Go** backend serving type-safe **ConnectRPC** APIs, a **React** frontend, a **Python** AI service for chat and semantic search, and **PostgreSQL + pgvector** for storage.
+A bookstore where merchants list books and customers browse, buy and review them, with a book-identity engine that works out which listings are the same work (English and Chinese editions included).
 
-The AI assistant answers natural-language questions ("recommend books about entrepreneurship") by combining vector similarity search over the catalog with an LLM — and the LLM provider is swappable by configuration alone.
+The live app is one **Cloudflare Worker** (TypeScript) that serves the **React** frontend and the **ConnectRPC** API, backed by **Supabase Postgres + pgvector**. The earlier **Go** backend and **Python** AI service, the reference implementation for Act 2, live on the `legacy/go-oracle` branch (tag `go-oracle-final`), not on `main`.
+
+The current build plan is [`docs/P4-BOOKS-FINAL-PLAN.md`](docs/P4-BOOKS-FINAL-PLAN.md), and [`docs/README.md`](docs/README.md) indexes the build logs. Deployment and live-database steps are in [`DEPLOY.md`](DEPLOY.md).
 
 ---
 
 ## 🏗️ Architecture
 
+What is deployed (Route B, no containers):
+
 ```
-   React Frontend
-        │
-        │  ConnectRPC (catalog, cart, reviews)
-        │  REST        (AI chat)
-        ▼
-   Go Backend ──────────────────▶ PostgreSQL + pgvector
-        │                              ▲
-        │  REST                        │  vector + SQL queries
-        ▼                              │
-   Python AI Service ──────────────────┘
-        │
-        │  LiteLLM
-        ▼
-   LLM provider (local Ollama, or a hosted API)
+   Browser
+      │  HTTPS, one hostname
+      ▼
+   Cloudflare Worker  (worker/src/index.ts, wrangler.jsonc)
+      ├── static assets      React build (frontend/dist)
+      ├── /bookstore.v1.*    ConnectRPC services, served by the Worker
+      ├── /api/photos        photo upload (answers 503 until a photo store is bound)
+      ├── /api/*             501 until Act 2 (the old AI routes)
+      └── cron */15 * * * *  task-table sweep (worker/src/db/sweep.ts)
+      │
+      ├──▶ Hyperdrive ──▶ Supabase Postgres + pgvector (schema: supabase/migrations/)
+      ├──▶ Workers AI     binding for @cf/baai/bge-m3 embeddings (1024-d)
+      └──▶ Open Library / Google Books   ISBN lookup and prefill
 ```
 
-The Go backend owns all business logic and is the only service the browser talks to. The AI service is internal: it generates embeddings, runs similarity search, and calls the LLM.
+- The site and the API share one hostname, so there is no CORS setup. The frontend is built with `VITE_API_URL=same-origin`.
+- Logins use HTTP Basic auth, checked by the Worker against PBKDF2 password records with a pepper secret. A rate limiter (60 attempts per minute per IP) guards every login-bearing route.
+- Embeddings are bge-m3, 1024 dimensions. The Worker has the Workers AI client (`worker/src/ai/embeddings.ts`), but no request path calls it yet; book and reference vectors are written by owner-run scripts (`scripts/pathb-online/reembed_books.py`, `scripts/live-apply/write_ref_vectors.py`).
+- Path B (proposing identity links for a person to confirm) and the work-page reversibility demo are switched off by default with Worker vars. See [`DEPLOY.md`](DEPLOY.md).
+- A diagram of the P4 system is in [`docs/p4-architecture.svg`](docs/p4-architecture.svg).
 
-### Technology Stack
+**The Go oracle (Act 2's differential oracle) is on another branch.** The Go backend (Go + ConnectRPC), the Python AI service (FastAPI + LiteLLM) and their Docker Compose stack were retired from `main` on 2026-11-28 and live on `legacy/go-oracle` (tag `go-oracle-final`): the last Go-deployed commit plus `main`'s dependency fixes. The Worker matches the Go backend's behaviour for the original RPCs (frozen at the P3 surface), and `scripts/parity-harness.mjs` compares the two. The RPCs added in P4 exist only in the Worker. Comments such as "Port of `backend/services/customer_service.go`" refer to files on that branch. The API contract is `proto/bookstore.proto`: the Worker and the frontend both generate their types from it.
+
+### Technology stack
 
 | Layer | Technology |
 |-------|-----------|
-| **Frontend** | React, TypeScript, Vite, Tailwind, ConnectRPC client |
-| **Backend** | Go, ConnectRPC, Protocol Buffers |
-| **AI Service** | Python, FastAPI, LiteLLM, sentence-transformers |
-| **Database** | PostgreSQL with the pgvector extension |
-| **Infrastructure** | Docker Compose, GitHub Actions |
+| **Edge / API** | Cloudflare Workers, TypeScript, ConnectRPC (`@connectrpc/connect`), protobuf-es |
+| **Frontend** | React, TypeScript, Vite, ConnectRPC web client |
+| **Database** | Supabase Postgres with pgvector and pg_trgm, reached through Hyperdrive (postgres.js) |
+| **AI** | Workers AI (bge-m3 embeddings); Jev and vision clients built but not wired yet |
+| **Offline data work** | Python, DuckDB, Parquet (Open Library catalogue, benchmarks, gates) |
+| **Preserved oracle** | Go, Python/FastAPI/LiteLLM, Docker Compose, on the `legacy/go-oracle` branch only |
 
 ---
 
-## 🚀 Quick Start
+## 🗂️ Repository layout
 
-**Prerequisites**: Docker and Docker Compose. For local (free) AI, also [Ollama](https://ollama.com) — otherwise set a hosted provider key, see [Switching LLM providers](#-switching-llm-providers).
-
-```bash
-# One-time: pull a local model
-ollama serve &
-ollama pull llama3.2
-
-# Start everything, seed books, and generate embeddings
-./scripts/setup-complete.sh
-```
-
-Then open <http://localhost:3000>, sign in, and click the assistant button in the bottom-right corner.
-
-To start the stack without seeding, use `docker compose up -d`. The seeding and embedding steps are also available on their own as `./scripts/seed-data.sh` and `./scripts/generate-embeddings.sh`.
-
-### Test accounts
-
-The database seeds these on first start:
-
-| Username | Password | Role |
-|----------|----------|------|
-| `customer` | `password` | Customer — browse, cart, purchase, review |
-| `merchant1` | `password1` | Merchant — inventory and sales |
-| `merchant2` | `password2` | Merchant — second account for testing |
-
----
-
-## 🤖 AI Features
-
-| Feature | How it works |
-|---------|--------------|
-| **Chat assistant** | Detects book-related questions, retrieves relevant titles, and asks the LLM to respond with them in context |
-| **Semantic search** | Ranks books by embedding similarity, so "books about overcoming failure" matches on meaning rather than keywords |
-| **Embeddings** | `sentence-transformers` produces 384-dimension vectors stored in a pgvector column |
-
-A chat request flows: frontend → Go backend (`/api/ai/chat`, authenticated) → AI service → embedding + pgvector search, then LiteLLM → provider. The reply and the matched books come back together, and clicking a recommendation jumps to that book in the catalog.
-
-### 🔌 Switching LLM providers
-
-The AI service talks to every provider through [LiteLLM](https://docs.litellm.ai/), so the backend is chosen by configuration — no code changes. Set `LLM_MODEL` and the matching key in `ai-service/.env` (gitignored; copy `ai-service/.env.example` to start):
-
-| Provider | `LLM_MODEL` | Credential |
-|----------|-------------|------------|
-| Ollama (local, default) | `ollama/llama3.2` | none; optional `LLM_API_BASE` |
-| OpenAI | `gpt-4o-mini` | `OPENAI_API_KEY` |
-| Anthropic | `claude-sonnet-5` | `ANTHROPIC_API_KEY` |
-| DeepSeek | `deepseek/deepseek-chat` | `DEEPSEEK_API_KEY` |
-| Gemini | `gemini/gemini-2.0-flash` | `GEMINI_API_KEY` |
-
-Any other LiteLLM-supported model string works the same way. Never commit real keys — `.env` is gitignored and Compose loads it automatically.
-
----
-
-## 📖 Why ConnectRPC?
-
-Browsers can't speak native gRPC — it needs HTTP/2 binary framing that `fetch()` can't produce, which normally forces a translating proxy like Envoy in front of the server.
-
-ConnectRPC serves the same Protocol Buffer contract over ordinary HTTP, so the browser calls the backend directly with no proxy, while keeping generated types on both ends. One `.proto` file is the single source of truth: `protoc` generates Go structs and handlers for the backend and TypeScript types and clients for the frontend, so a schema change that breaks the frontend fails at compile time rather than in production.
-
----
-
-## 🗂️ Project Structure
+This is the one file tree for the repo; the other READMEs point here.
 
 ```
-backend/                 Go + ConnectRPC
-├── proto/               Protocol Buffer schema (source of truth)
-├── gen/                 Generated Go code (gitignored)
-├── services/            Merchant and customer RPC implementations
-├── handlers/            REST handlers proxying to the AI service
-├── interceptors/        Authentication
-├── db/                  PostgreSQL access and schema setup
-└── external/            Google Books API client
-
-ai-service/              Python + FastAPI
-├── app/config/          Settings, provider resolution
-├── app/services/        Chat, embeddings, vector search
-├── app/models/          Request/response schemas
-└── tests/               Unit tests (heavy deps stubbed)
-
-frontend/                React + TypeScript
-└── src/
-    ├── gen/             Generated TypeScript client (gitignored)
-    ├── api/             ConnectRPC client setup
-    └── components/      Catalog, cart, filters, AI chat
-
-scripts/                 Setup, seeding, embedding generation
-.github/workflows/       CI and deployment pipelines
-docker-compose.yml       Service orchestration
+.
+├── README.md, DEPLOY.md, LICENSE
+├── proto/bookstore.proto    The API contract (Worker and frontend codegen)
+├── package.json             Worker build, codegen, tests, deploy scripts
+├── wrangler.jsonc           Worker config: Hyperdrive, Workers AI, rate limiter, assets, cron, vars
+├── worker/src/              The deployed Worker
+│   ├── index.ts             Entry: routing, /api/* 501, cron handler
+│   ├── env.ts               Bindings, vars and secrets the Worker reads
+│   ├── connect-app.ts       ConnectRPC router and auth interceptor
+│   ├── services/            CustomerService and MerchantService handlers
+│   ├── db/                  SQL layer: queries, works, identity, Path B, tasks, sweep, residue, receipts, creations, demo
+│   ├── identity/            ISBN-13 and unified book number parsing, agreement guard, OpenCC, photo shortlist
+│   ├── auth/                Basic auth, PBKDF2 password records, rate limiting
+│   ├── ai/                  Workers AI embeddings, ai_runs ledger, prompts, Jev and vision clients
+│   ├── photo/               POST /api/photos: JPEG checks, EXIF strip, retention, store seam
+│   ├── external/            Open Library and Google Books clients, ISBN helpers
+│   └── gen/                 Generated protobuf types (from proto/)
+├── frontend/                React + TypeScript + Vite app
+│   └── src/
+│       ├── api/             ConnectRPC transport and API base URL
+│       ├── assets/          Static assets (React logo)
+│       ├── components/      Catalog, cart, add-book form, review band, work and creation pages, chat
+│       │   └── photo/       Photo capture: in-browser resize and JPEG re-encode, upload
+│       ├── types/           Shared view models
+│       └── gen/             Generated client (gitignored)
+├── supabase/migrations/     Postgres schema (3 base + 9 P4 migrations)
+├── scripts/
+│   ├── catalogue/           Open Library slice, benchmark suites, baselines, Path B offline fit
+│   ├── schema/              Gate: rehearses the migrations on scratch Postgres
+│   ├── seed/                Reference slice loader, synthetic listings, Path A gate
+│   ├── pathb-online/        Gate for Path B online, books re-embed script
+│   ├── work-pages/          Gate for work pages and creations
+│   ├── enzh/                Gate for the EN/ZH stratum, B-shelf capture template and converter
+│   ├── photo/               B-photo scorer
+│   ├── residue/             Gate for Path C residue grouping
+│   ├── live-apply/          Owner runbook and scripts for applying P4 to the live database
+│   ├── docs/                Generators for the diagrams in docs/
+│   ├── parity-harness.mjs   Worker vs Go backend comparison (Go side from legacy/go-oracle)
+│   ├── seed-cloud-accounts.ts  Creates the three cloud login accounts (npm run seed:cloud)
+│   ├── seed-cloud-accounts.test.ts  Unit tests for the seeder (env contract, refusal, upsert shape)
+│   ├── check-iteration-literals.mjs  PBKDF2 literal guard (part of npm test)
+│   └── seed-data.sh         Seeds sample books through AddBook on any Connect endpoint
+├── research/b-photo/        B-photo pre-registration
+├── docs/                    P4 plan, build logs, diagrams
+└── .github/workflows/       ci.yml: Worker tests + typecheck, frontend lint + build, Trivy.
+                             Deploys are Cloudflare Workers Builds, not a workflow (see DEPLOY.md)
 ```
 
-Generated code is not committed — Docker builds and CI run `protoc` themselves.
+Data for the offline scripts never enters the repo. It lives under `DATA_DIR` (default `~/workspace/review-scratch/smart-bookstore-p4-data/`):
+
+```
+DATA_DIR/
+├── dumps/        Raw Open Library dump .txt.gz files, one *.manifest.json and .done marker each
+├── parquet/      Full-catalogue Parquet, slice_*.parquet, benchmarks/
+├── out/          Manifests, results JSON, embeddings parquet, excluded-key lists
+├── stages/       Stage done-markers for scripts/catalogue/run_pipeline.py
+├── venv/         Python venv (pinned deps: scripts/catalogue/requirements.txt)
+└── progress.log  Timestamped progress lines from every script
+```
+
+---
+
+## 🚧 P4 work in progress
+
+Wave-1 pieces that are merged but not yet live or not yet wired. Each has more detail where linked.
+
+| Piece | Where | State |
+|-------|-------|-------|
+| Photo upload (WP-8B) | `frontend/src/components/photo/` (browser: orientation, resize, JPEG re-encode), `worker/src/photo/` (`POST /api/photos`: JPEG checks, server-side metadata strip, `PHOTO_RETENTION`) | Built and tested. The route answers 503 until a photo store (R2 or Supabase Storage) is bound; `PhotoCapture` is not mounted yet. WP-8E wires both. See [`frontend/README.md`](frontend/README.md). |
+| Jev and vision clients (WP-8C) | `worker/src/ai/jev.ts`, `worker/src/ai/vision.ts`, `worker/src/identity/shortlist.ts` | Clients, shortlist cap and question picker built. No request path calls them; the `TYPESAFE_API_KEY` secret is WP-8E's. |
+| B-photo benchmark (WP-8A) | [`research/b-photo/PREREGISTRATION.md`](research/b-photo/PREREGISTRATION.md), [`scripts/photo/`](scripts/photo/README.md) | Rules and scorer done. Needs the owner's capture data and the WP-8D runner. |
+| B-shelf capture (WP-S1) | [`scripts/enzh/`](scripts/enzh/README.md) | Template and converter done. Waiting on the owner's shelf data. |
+| Path C residue grouping (WP-9A) | `worker/src/db/residue.ts`, [`scripts/residue/`](scripts/residue/README.md) | Built and gated on scratch Postgres. Since WP-H3 (#94), `assertIdentity` and the sweep's `residue_regroup` step run it. |
+| Live apply (WP-L1) | [`scripts/live-apply/RUNBOOK.md`](scripts/live-apply/RUNBOOK.md) | Kit done. The owner runs the steps; nothing in it has touched the live database. |
 
 ---
 
 ## 🛠️ Development
 
-The containers are the quickest path, but each service runs standalone.
-
-**Backend**
-```bash
-cd backend
-protoc --proto_path=proto \
-  --go_out=gen --go_opt=paths=source_relative \
-  --connect-go_out=gen --connect-go_opt=paths=source_relative \
-  proto/bookstore.proto
-go run server.go
-```
-
-**Frontend**
-```bash
-cd frontend
-npm install
-npm run generate   # regenerate the TypeScript client from the .proto
-npm run dev
-```
-
-**AI service**
-```bash
-cd ai-service
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-### Tests
+### Worker
 
 ```bash
-cd backend    && go test ./...                      # Go
-cd ai-service && pip install -r requirements-dev.txt && pytest
-cd frontend   && npm run lint && npm run build      # lint + type check
+npm ci
+npm run generate     # protobuf types for the frontend and worker/src/gen (needs protoc; fetched if missing)
+npm test             # PBKDF2 literal guard + vitest
+npm run typecheck    # tsc for the Worker
+npm run build        # frontend build with VITE_API_URL=same-origin
 ```
 
-The Python tests stub the ML, LLM, and database dependencies, so they run in under a second without a model download or a live database. CI runs all three suites, builds every image, and scans dependencies with Trivy.
+The vitest suite uses stubbed databases. The SQL itself is proven by the gates under `scripts/*/run_gate.sh`, which run against a scratch Postgres and never a live database.
+
+### Frontend
+
+See [`frontend/README.md`](frontend/README.md).
+
+### The Go oracle (legacy branch)
+
+The original Go + Python stack runs from the `legacy/go-oracle` branch (tag `go-oracle-final`) with Docker Compose; its README has the steps and the local seed accounts. Use it for parity runs (`scripts/parity-harness.mjs` diff mode), not as a picture of production. That branch is frozen: its own CI runs the Go, Python and Docker jobs on pushes to it.
 
 ---
 
-## 📚 API Reference
+## 📚 API
 
-**CustomerService** (ConnectRPC, authenticated): `GetAvailableBooks`, `GetBookDetails`, `PurchaseBook`, `CheckoutCart`, `AddReview`, `GetBookReviews`, `GetPurchaseHistory`
+All RPCs are defined in `proto/bookstore.proto` and served under `/bookstore.v1.*`. Every RPC needs Basic auth except `LookupBookByISBN`.
 
-**MerchantService** (ConnectRPC, authenticated except `LookupBookByISBN`, which is public): `AddBook`, `RemoveBook`, `UpdateStock`, `GetMerchantBooks`, `GetSoldBooks`, `GetLowStockBooks`, `LookupBookByISBN`
+- **CustomerService**: `GetAvailableBooks`, `GetBookDetails`, `PurchaseBook`, `CheckoutCart`, `AddReview`, `GetBookReviews`, `GetPurchaseHistory`; Worker only: `GetWork`, `CreateCreation`, `GetCreation`, `ListCreations`, `UpdateCreationMembers`, `DemoSplitWork`, `DemoRejoinWork`
+- **MerchantService**: `AddBook`, `RemoveBook`, `UpdateStock`, `GetMerchantBooks`, `GetSoldBooks`, `GetLowStockBooks`, `LookupBookByISBN`; Worker only: `SuggestIdentityCandidates`, `ListReviewBand`, `AssertIdentity`
 
-**AI endpoints** (REST, on the Go backend):
-
-| Endpoint | Auth | Purpose |
-|----------|------|---------|
-| `POST /api/ai/chat` | Yes | Chat with the assistant |
-| `POST /api/ai/search/semantic` | No | Semantic catalog search |
-| `GET /api/ai/health` | No | AI service health |
-
-ConnectRPC methods are plain HTTP, so they work from `curl`:
+ConnectRPC methods are plain HTTP POSTs:
 
 ```bash
-curl -X POST http://localhost:8082/bookstore.v1.CustomerService/GetAvailableBooks \
-  -H "Content-Type: application/json" \
-  -u customer:password \
+curl -X POST https://<worker-host>/bookstore.v1.CustomerService/GetAvailableBooks \
+  -H "Content-Type: application/json" -u customer:<password> \
   -d '{"page": 1, "pageSize": 10}'
 ```
 
 ---
 
-## 🔐 Security Notes
+## 🔐 Security notes
 
-The stack runs as non-root containers, authenticates every RPC through an interceptor, keeps provider keys out of the repository, returns generic error messages to clients while logging details server-side, and binds the internal AI service to loopback so only the backend can reach it.
-
-This is a demo, not a hardened deployment. Before exposing it publicly, replace Basic Auth with tokens and hashed passwords, enable TLS, restrict CORS to known origins, and move credentials into a secrets manager.
-
----
-
-## 🗃️ Database Schema
-
-`stores` holds both merchants and customers (`is_customer` distinguishes them). `books` carries catalog data plus an `embedding vector(384)` column for similarity search. `sales` records each purchase, and `reviews` holds one rating per customer per book.
-
-Purchases run inside a transaction using `SELECT ... FOR UPDATE` so two customers buying the last copy can't both succeed. The schema is created automatically on backend startup — see `backend/db/database.go`.
-
----
-
-## 🐛 Troubleshooting
-
-**Port already in use** — change the host-side port mappings in `docker-compose.yml`.
-
-**AI replies but recommends nothing** — embeddings are missing; run `./scripts/generate-embeddings.sh`.
-
-**Assistant returns an error** — check the provider config with `docker compose logs ai-service`, and confirm Ollama is running (`ollama serve`) if you're using the local default.
-
-**ISBN lookup returns `unavailable`** — check `docker compose logs backend` for Google's status. A `400` means the key is invalid; a `429` means quota ran out, which happens quickly without a key because keyless requests share Google's anonymous daily quota. Put `GOOGLE_BOOKS_API_KEY=...` in a `.env` file in the repo root (gitignored; Compose reads it automatically).
-
-**Frontend can't reach the backend** — verify it's up with `curl http://localhost:8082/api/ai/health`, check `VITE_API_URL` in `frontend/.env.*`, then rebuild with `docker compose build frontend`.
-
-**General checks** — `docker compose ps` for service health, `docker compose logs <service>` for details.
-
----
-
-## 📈 Possible Extensions
-
-- Streaming chat responses, so replies render token by token
-- Conversation memory persisted across sessions
-- Hybrid search blending vector similarity with keyword matching
-- Server streaming for live stock updates
-- Redis caching and Prometheus metrics
+- Passwords are stored as PBKDF2 records with a pepper held as a Worker secret.
+- Database credentials live in the Hyperdrive config, not in the repo or the Worker vars.
+- This is a demo. Before real use, replace Basic auth with tokens and change the seeded account passwords.
 
 ---
 
 ## 📝 License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

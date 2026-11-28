@@ -1,8 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
-import { createCustomerClient, isMerchantUser } from './api/client';
+import { createCustomerClient, createMerchantClient, isMerchantUser } from './api/client';
 import { Book, Genre } from './gen/bookstore_pb';
 import { CartItem } from './types/book';
+import AddBookForm from './components/AddBookForm';
 import BookCard from './components/BookCard';
+import CreationPage, { CreationsList } from './components/CreationPage';
+import ReviewBand from './components/ReviewBand';
+import WorkPage from './components/WorkPage';
 import Cart from './components/Cart';
 import FilterPanel from './components/FilterPanel';
 import ThemeToggle from './components/ThemeToggle';
@@ -63,6 +67,15 @@ function App() {
     error: string | null;
   } | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  // The listing whose work page is open, if any (P4 §8 click-through).
+  const [workBookId, setWorkBookId] = useState<bigint | null>(null);
+  // Born-identified creations (P4 PR 6, §3.8): the open creation page,
+  // if any, and the shelves/bundles list view.
+  const [creationId, setCreationId] = useState<bigint | null>(null);
+  const [showCreations, setShowCreations] = useState(false);
+  // Merchant surfaces (P4 PR 5): the assisted-entry add-book form and
+  // the evidence-showing review band. 'books' is the customer grid.
+  const [merchantView, setMerchantView] = useState<'books' | 'add' | 'review'>('books');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [authenticated, setAuthenticated] = useState(false);
   const [username, setUsername] = useState(savedSession?.username ?? '');
@@ -83,8 +96,13 @@ function App() {
     () => (authenticated ? createCustomerClient(username, password) : null),
     [authenticated, username, password]
   );
-  // Note: a merchantClient can be added here the same way when merchant-specific
-  // UI features are implemented.
+  const merchantClient = useMemo(
+    () =>
+      authenticated && isMerchant
+        ? createMerchantClient(username, password)
+        : null,
+    [authenticated, isMerchant, username, password]
+  );
 
   // Identifies the current book-list request (user + filters + manual
   // refreshes). A stored result only counts as current while its key matches.
@@ -192,6 +210,10 @@ function App() {
     setIsMerchant(false);
     setBooksResult(null);
     setCart([]);
+    setWorkBookId(null);
+    setCreationId(null);
+    setShowCreations(false);
+    setMerchantView('books');
     setPendingSession(null); // Clear pending session
     // Clear session from localStorage
     clearSession();
@@ -349,6 +371,29 @@ function App() {
         <h1>📚 Bookstore</h1>
         <div className="header-right">
           <span>Welcome, {username} {isMerchant ? '(Merchant)' : '(Customer)'}</span>
+          <button
+            onClick={() => {
+              setShowCreations(true);
+              setCreationId(null);
+              setWorkBookId(null);
+              setMerchantView('books');
+            }}
+          >
+            Shelves &amp; bundles
+          </button>
+          {isMerchant && merchantClient && (
+            <>
+              <button onClick={() => { setMerchantView('add'); setWorkBookId(null); setCreationId(null); setShowCreations(false); }}>
+                Add book
+              </button>
+              <button onClick={() => { setMerchantView('review'); setWorkBookId(null); setCreationId(null); setShowCreations(false); }}>
+                Review band
+              </button>
+              <button onClick={() => { setMerchantView('books'); setCreationId(null); setShowCreations(false); }}>
+                Books
+              </button>
+            </>
+          )}
           <ThemeToggle />
           <button onClick={handleLogout}>Logout</button>
         </div>
@@ -370,35 +415,68 @@ function App() {
         />
 
         <div className="content-area">
-          <div className="books-section">
-            <h2>Available Books ({books.length})</h2>
-            
-            {loading && <p>Loading books...</p>}
-            {error && <p className="error">{error}</p>}
-            
-            <div className="books-grid">
-              {books.map((book) => (
-                <BookCard
-                  key={book.id.toString()}
-                  book={book}
-                  onBuyNow={handleBuyNow}
-                  onAddToCart={addToCart}
-                  cartQuantity={getCartQuantity(book.id)}
-                />
-              ))}
-            </div>
-            
-            {!loading && books.length === 0 && (
-              <p className="no-books">No books found. Try adjusting your filters.</p>
-            )}
-          </div>
+          {merchantView === 'add' && merchantClient ? (
+            <AddBookForm
+              client={merchantClient}
+              onDone={() => { setMerchantView('books'); reloadBooks(); }}
+            />
+          ) : merchantView === 'review' && merchantClient ? (
+            <ReviewBand client={merchantClient} />
+          ) : creationId !== null && customerClient ? (
+            <CreationPage
+              client={customerClient}
+              creationId={creationId}
+              onBack={() => setCreationId(null)}
+            />
+          ) : showCreations && customerClient ? (
+            <CreationsList
+              client={customerClient}
+              onOpen={(id) => setCreationId(id)}
+            />
+          ) : workBookId !== null && customerClient ? (
+            <WorkPage
+              client={customerClient}
+              bookId={workBookId}
+              onBack={() => setWorkBookId(null)}
+              onShowCreation={(id) => {
+                setWorkBookId(null);
+                setCreationId(id);
+              }}
+            />
+          ) : (
+            <>
+              <div className="books-section">
+                <h2>Available Books ({books.length})</h2>
 
-          <Cart
-            items={cart}
-            onUpdateQuantity={updateCartQuantity}
-            onRemove={removeFromCart}
-            onCheckout={handleCheckout}
-          />
+                {loading && <p>Loading books...</p>}
+                {error && <p className="error">{error}</p>}
+
+                <div className="books-grid">
+                  {books.map((book) => (
+                    <BookCard
+                      key={book.id.toString()}
+                      book={book}
+                      onBuyNow={handleBuyNow}
+                      onAddToCart={addToCart}
+                      cartQuantity={getCartQuantity(book.id)}
+                      onShowWork={(book) => setWorkBookId(book.id)}
+                    />
+                  ))}
+                </div>
+
+                {!loading && books.length === 0 && (
+                  <p className="no-books">No books found. Try adjusting your filters.</p>
+                )}
+              </div>
+
+              <Cart
+                items={cart}
+                onUpdateQuantity={updateCartQuantity}
+                onRemove={removeFromCart}
+                onCheckout={handleCheckout}
+              />
+            </>
+          )}
         </div>
       </div>
 

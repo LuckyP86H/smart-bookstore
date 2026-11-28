@@ -1,0 +1,28 @@
+{
+  "name": "smart-bookstore-edge",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker that serves the bookstore frontend and API",
+  "scripts": {
+    "build": "npm --prefix frontend ci && npm run generate && VITE_API_URL=same-origin npm --prefix frontend run build",
+    "generate": "npm --prefix frontend run generate && npm run generate:worker",
+    "generate:worker": "rm -rf worker/src/gen && mkdir -p worker/src/gen && export PATH=\"$PATH:/tmp/protoc/bin\" && (command -v protoc >/dev/null 2>&1 || (curl -sSL https://github.com/protocolbuffers/protobuf/releases/download/v33.4/protoc-33.4-linux-x86_64.zip -o /tmp/protoc.zip && unzip -q -o /tmp/protoc.zip -d /tmp/protoc)) && protoc --proto_path=proto --es_out=worker/src/gen --es_opt=target=ts proto/bookstore.proto",
+    "typecheck": "tsc -p worker/tsconfig.json --noEmit",
+    "test": "node scripts/check-iteration-literals.mjs && vitest run",
+    "seed:cloud": "esbuild scripts/seed-cloud-accounts.ts --bundle --platform=node --format=esm --outfile=scripts/.seed-cloud.bundle.mjs && node scripts/.seed-cloud.bundle.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.16.0",
+    "@connectrpc/connect": "2.2.0",
+    "opencc-js": "^1.4.2",
+    "postgres": "^4.0.0"
+  },
+  "devDependencies": {
+    "@bufbuild/protoc-gen-es": "2.16.0",
+    "@cloudflare/workers-types": "^5.20261101.1",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.4",
+    "wrangler": "^4.156.0"
+  }
+}

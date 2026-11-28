@@ -1,8 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import './Chat.css';
-
-// Same backend base URL convention as api/client.ts
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8082';
+import { API_BASE_URL } from '../api/baseUrl';
 
 interface BookRecommendation {
   book_id: number;
@@ -46,6 +44,11 @@ function Chat({ username, password, onBookClick }: ChatProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [lastFailedMessage, setLastFailedMessage] = useState<string | null>(null);
+  // The deployed Worker answers /api/ai/chat with 501 until Act 2
+  // (the AI containers are out). That is a known, honest state — not
+  // a connection problem — so it gets its own flag: no "check your
+  // connection" message and no retry button that can never succeed.
+  const [assistantUnavailable, setAssistantUnavailable] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -88,6 +91,23 @@ function Chat({ username, password, onBookClick }: ChatProps) {
         },
         body: JSON.stringify({ message: messageText, context }),
       });
+
+      if (response.status === 501) {
+        // Honest unavailable state (see assistantUnavailable above):
+        // say plainly that the assistant is not available yet, and
+        // do NOT arm the retry path — retrying cannot succeed until
+        // Act 2 wires the AI service back up.
+        setAssistantUnavailable(true);
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: "The book assistant isn't available yet — it's planned for a later release. You can still browse and search the catalogue as usual.",
+            timestamp: new Date(),
+          },
+        ]);
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
@@ -141,7 +161,7 @@ function Chat({ username, password, onBookClick }: ChatProps) {
     }
   };
 
-  const showSuggestions = messages.length <= 1 && !isLoading;
+  const showSuggestions = messages.length <= 1 && !isLoading && !assistantUnavailable;
 
   return (
     <>
@@ -257,6 +277,12 @@ function Chat({ username, password, onBookClick }: ChatProps) {
             </div>
           )}
 
+          {assistantUnavailable && (
+            <div className="chat-unavailable" role="status">
+              The book assistant isn't available yet — planned for a later release.
+            </div>
+          )}
+
           <div className="chat-input-container">
             <textarea
               ref={inputRef}
@@ -264,15 +290,15 @@ function Chat({ username, password, onBookClick }: ChatProps) {
               value={inputMessage}
               onChange={(e) => setInputMessage(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ask about books…"
+              placeholder={assistantUnavailable ? 'Assistant unavailable for now' : 'Ask about books…'}
               rows={1}
-              disabled={isLoading}
+              disabled={isLoading || assistantUnavailable}
               aria-label="Message the book assistant"
             />
             <button
               className="chat-send"
               onClick={() => sendMessage()}
-              disabled={!inputMessage.trim() || isLoading}
+              disabled={!inputMessage.trim() || isLoading || assistantUnavailable}
               aria-label="Send message"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

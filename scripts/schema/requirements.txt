@@ -1,0 +1,5 @@
+# Python dependencies for scripts/schema/make_gifs.py (the only Python
+# in this harness — everything else is bash + psql). The PR 2 gate GIFs
+# were rendered with 10.2.0; 13.0.0 (2026-11-28) clears Trivy's Pillow
+# alerts and keeps the same drawing API.
+Pillow==13.0.0

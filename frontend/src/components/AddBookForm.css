@@ -1,0 +1,39 @@
+.add-book-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 36rem;
+}
+
+.add-book-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.candidate-panel {
+  border: 1px solid var(--hatch-widget-border, #888);
+  border-radius: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+
+.candidate-option {
+  flex-direction: row !important;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.add-book-message {
+  border: 1px solid var(--hatch-widget-border, #888);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+}
+
+.add-book-note {
+  border: 1px solid var(--hatch-widget-border, #888);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+}

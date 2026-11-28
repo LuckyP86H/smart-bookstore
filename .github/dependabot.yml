@@ -2,23 +2,42 @@ version: 2
 
 # Updates are grouped so related bumps arrive as one PR per area. Ungrouped
 # updates land individually, which breaks whenever packages constrain each
-# other — vite needs its plugins to move with it, pytest and pytest-asyncio
-# pin against each other — and each of those PRs fails CI on its own.
+# other — vite needs its plugins to move with it, protobuf-es and connect-es
+# are version-locked — and each of those PRs fails CI on its own.
+#
+# The Go module, the AI service's pip packages and the three Docker base
+# images left with their code for legacy/go-oracle (main-merge phase).
+# The Worker (repo root) and the offline Python tooling are watched below.
 updates:
-  # ── Backend (Go) ──────────────────────────────────────────────────────
-  - package-ecosystem: "gomod"
-    directory: "/backend"
+  # ── Worker (npm, repo root) ───────────────────────────────────────────
+  - package-ecosystem: "npm"
+    directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
-    labels: ["dependencies", "backend"]
+    labels: ["dependencies", "worker"]
     commit-message:
       prefix: "chore"
       include: "scope"
     groups:
-      go-dependencies:
-        patterns: ["*"]
+      # protobuf-es and connect-es are version-locked to each other, and
+      # protoc-gen-es must match the runtime that reads its output
+      connectrpc:
+        patterns:
+          - "@connectrpc/*"
+          - "@bufbuild/*"
+      # wrangler and the workers types track the same runtime releases
+      cloudflare:
+        patterns:
+          - "wrangler"
+          - "@cloudflare/*"
+      testing:
+        patterns:
+          - "vitest"
+      typescript:
+        patterns:
+          - "typescript"
 
   # ── Frontend (npm) ────────────────────────────────────────────────────
   - package-ecosystem: "npm"
@@ -70,27 +89,21 @@ updates:
       - dependency-name: "react-dom"
         update-types: ["version-update:semver-major"]
 
-  # ── AI service (pip) ──────────────────────────────────────────────────
+  # ── Offline Python tooling (pip) ──────────────────────────────────────
+  # The catalogue pipeline and the schema gate's GIF renderer. Not deployed,
+  # but Trivy scans them, so they get monthly grouped bumps.
   - package-ecosystem: "pip"
-    directory: "/ai-service"
+    directories: ["/scripts/catalogue", "/scripts/schema"]
     schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    labels: ["dependencies", "ai-service"]
+      interval: "monthly"
+    open-pull-requests-limit: 2
+    labels: ["dependencies", "scripts"]
     commit-message:
       prefix: "chore"
       include: "scope"
     groups:
-      # pytest and pytest-asyncio pin against each other
-      testing:
-        patterns:
-          - "pytest*"
-      runtime:
-        patterns:
-          - "*"
-        exclude-patterns:
-          - "pytest*"
+      scripts-python:
+        patterns: ["*"]
 
   # ── CI (GitHub Actions) ───────────────────────────────────────────────
   - package-ecosystem: "github-actions"
@@ -105,54 +118,3 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
-
-  # ── Base images (Docker) ──────────────────────────────────────────────
-  # One group per service: a base-image bump usually needs matching
-  # dependency changes in that service, so keep each reviewable on its own.
-  - package-ecosystem: "docker"
-    directory: "/backend"
-    schedule:
-      interval: "monthly"
-    open-pull-requests-limit: 3
-    labels: ["dependencies", "docker", "backend"]
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      backend-images:
-        patterns: ["*"]
-
-  - package-ecosystem: "docker"
-    directory: "/frontend"
-    schedule:
-      interval: "monthly"
-    open-pull-requests-limit: 3
-    labels: ["dependencies", "docker", "frontend"]
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      frontend-images:
-        patterns: ["*"]
-
-  - package-ecosystem: "docker"
-    directory: "/ai-service"
-    schedule:
-      interval: "monthly"
-    open-pull-requests-limit: 3
-    labels: ["dependencies", "docker", "ai-service"]
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      ai-service-images:
-        patterns: ["*"]
-    ignore:
-      # The python base image may only move when litellm's Requires-Python
-      # cap allows it: litellm <1.109 caps at <3.15 and 1.109 caps at <3.16,
-      # so a 3.16 base image would repeat the PR #50 breakage (pip cannot
-      # install requirements.txt and the image build fails). Move litellm
-      # first, then the base image, in one deliberate change; patch-level
-      # base image updates still flow through.
-      - dependency-name: "python"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
