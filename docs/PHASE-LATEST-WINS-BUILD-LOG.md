@@ -34,7 +34,7 @@ row. Item 42 needs a re-score path too.
   choices.
 - The item 11 build log is marked merged.
 - The board and GIF are regenerated. The hygiene lane now shows "Decision 40 + blocking" DONE and
-  "Latest-wins phase" BUILDING.
+  "Latest-wins phase" IN REVIEW #104.
 
 ### Chunk 1: item 42, only the newest listing↔listing row binds
 
