@@ -625,14 +625,24 @@ async function assertionsForListing(
   if (listingId === 0n) return [];
   const rows = await run(
     `SELECT right_kind, right_id, relation FROM public.assertions
-     WHERE left_kind = 'listing' AND left_id = $1`,
+     WHERE left_kind = 'listing' AND left_id = $1
+     ORDER BY id ASC`,
     [listingId],
   );
-  return rows.map((row) => ({
-    rightKind: String(row["right_kind"] ?? ""),
-    rightId: toBigIntOrNull(row["right_id"]) ?? 0n,
-    relation: String(row["relation"] ?? ""),
-  }));
+  // Latest assertion per pair wins (§16.6 item 41), as in
+  // deriveListingInTx: a 'same' after a 'not_same' on one target lifts
+  // the suppression of that target's proposals.
+  const latest = new Map<string, AssertionRef>();
+  for (const row of rows) {
+    const ref = {
+      rightKind: String(row["right_kind"] ?? ""),
+      rightId: toBigIntOrNull(row["right_id"]) ?? 0n,
+      relation: String(row["relation"] ?? ""),
+    };
+    latest.delete(`${ref.rightKind}|${ref.rightId}`);
+    latest.set(`${ref.rightKind}|${ref.rightId}`, ref);
+  }
+  return [...latest.values()];
 }
 
 function isSuppressed(
@@ -1301,10 +1311,16 @@ const DERIVED_KINDS: ReadonlySet<string> = new Set([
 /**
  * Re-derives one listing's link from its assertions + evidence, in
  * the caller's transaction. Rules (deterministic, receipt-logged):
- *  - a 'same' assertion at work/edition level links the listing to
- *    that candidate (status 'confirmed'); an edition candidate
- *    resolves its work through ref_editions.
- *  - a 'not_same' assertion naming the current link's target unlinks.
+ *  - the latest assertion per (kind, id) pair wins (§16.6 item 41,
+ *    owner 2026-11-28): a 'same' followed by a 'not_same' on the same
+ *    target counts as the 'not_same' alone, and the reverse.
+ *  - the newest standing 'same' at work/edition level links the
+ *    listing to that candidate (status 'confirmed'); an edition
+ *    candidate resolves its work through ref_editions. A newer
+ *    'not_same' naming that target's edition, work or local work
+ *    overrides it, and the next older 'same' is tried.
+ *  - with no standing 'same', a 'not_same' naming the current link's
+ *    target unlinks.
  *  - proposed evidence naming a not_same-asserted candidate is
  *    suppressed: outcome -> 'rejected' (the proposal never returns
  *    while the assertion stands).
@@ -1332,9 +1348,17 @@ export async function deriveListingInTx(
   }));
   const existing = await getLink(tx, listingId);
 
+  // Latest assertion per pair wins (item 41). Rows arrive in id order,
+  // so the last one written for a pair is its standing decision.
+  const latestPerPair = new Map<string, (typeof assertions)[number]>();
+  for (const a of assertions) latestPerPair.set(`${a.rightKind}|${a.rightId}`, a);
+  const standing = assertions.filter(
+    (a) => latestPerPair.get(`${a.rightKind}|${a.rightId}`) === a,
+  );
+
   // Suppression first: it holds whether or not a link changes.
   let suppressed = 0;
-  const notSame = assertions.filter((a) => a.relation === "not_same");
+  const notSame = standing.filter((a) => a.relation === "not_same");
   if (notSame.length > 0) {
     // Evidence rows name the candidate edition (candidate_work_id is
     // also honoured when present); the work is reached through the
@@ -1369,7 +1393,7 @@ export async function deriveListingInTx(
   // listing↔listing 'same' belongs to residue.ts's group derivation;
   // left in this list, a later one would become `chosen`, match no
   // branch below, and shadow an earlier ref-work 'same'.
-  const same = assertions.filter(
+  const same = standing.filter(
     (a) => a.relation === "same" && DERIVED_KINDS.has(a.rightKind),
   );
   let target: LinkState | null = existing;
@@ -1400,42 +1424,66 @@ export async function deriveListingInTx(
     residueOwned = toTextOrNull(rows[0]?.["created_from"]) === "residue";
   }
 
+  // A newer standing not_same naming a candidate target's edition,
+  // work or local work overrides that 'same' (item 41: e.g. 'same'
+  // edition 11, then 'not_same' its work 21).
+  const overriddenAfter = (cand: LinkState, after: bigint): boolean =>
+    notSame.some(
+      (a) =>
+        a.id > after &&
+        ((a.rightKind === "ref_work" && a.rightId === cand.workRefId) ||
+          (a.rightKind === "ref_edition" && a.rightId === cand.editionRefId) ||
+          (a.rightKind === "local_work" && a.rightId === cand.localWorkId)),
+    );
+
   if (same.length > 0 && !residueOwned) {
-    const chosen = same[same.length - 1];
-    if (chosen.rightKind === "ref_edition") {
-      const rows = await tx(
-        `SELECT work_ref_id, isbn13 FROM public.ref_editions WHERE id = $1`,
-        [chosen.rightId],
-      );
-      const workId = toBigIntOrNull(rows[0]?.["work_ref_id"]);
-      if (workId !== null) {
-        target = {
-          editionRefId: chosen.rightId,
-          workRefId: workId,
+    for (let i = same.length - 1; i >= 0; i -= 1) {
+      const chosen = same[i];
+      let cand: LinkState | null = null;
+      let candIsbn: string | null = null;
+      if (chosen.rightKind === "ref_edition") {
+        const rows = await tx(
+          `SELECT work_ref_id, isbn13 FROM public.ref_editions WHERE id = $1`,
+          [chosen.rightId],
+        );
+        const workId = toBigIntOrNull(rows[0]?.["work_ref_id"]);
+        if (workId !== null) {
+          cand = {
+            editionRefId: chosen.rightId,
+            workRefId: workId,
+            localWorkId: null,
+            status: "confirmed",
+          };
+          candIsbn = toTextOrNull(rows[0]?.["isbn13"]);
+        }
+      } else if (chosen.rightKind === "ref_work") {
+        cand = {
+          editionRefId: null,
+          workRefId: chosen.rightId,
           localWorkId: null,
           status: "confirmed",
         };
-        recoveredIsbn13 = toTextOrNull(rows[0]?.["isbn13"]);
+      } else if (chosen.rightKind === "local_work") {
+        cand = {
+          editionRefId: null,
+          workRefId: null,
+          localWorkId: chosen.rightId,
+          status: "confirmed",
+        };
       }
-    } else if (chosen.rightKind === "ref_work") {
-      target = {
-        editionRefId: null,
-        workRefId: chosen.rightId,
-        localWorkId: null,
-        status: "confirmed",
-      };
-      const rows = await tx(
-        `SELECT isbn13 FROM public.ref_editions WHERE work_ref_id = $1 AND isbn13 IS NOT NULL ORDER BY id ASC LIMIT 1`,
-        [chosen.rightId],
-      );
-      recoveredIsbn13 = toTextOrNull(rows[0]?.["isbn13"]);
-    } else if (chosen.rightKind === "local_work") {
-      target = {
-        editionRefId: null,
-        workRefId: null,
-        localWorkId: chosen.rightId,
-        status: "confirmed",
-      };
+      // An unresolvable newest 'same' changes nothing, as before.
+      if (cand === null) break;
+      if (overriddenAfter(cand, chosen.id)) continue;
+      target = cand;
+      if (chosen.rightKind === "ref_work") {
+        const rows = await tx(
+          `SELECT isbn13 FROM public.ref_editions WHERE work_ref_id = $1 AND isbn13 IS NOT NULL ORDER BY id ASC LIMIT 1`,
+          [chosen.rightId],
+        );
+        candIsbn = toTextOrNull(rows[0]?.["isbn13"]);
+      }
+      recoveredIsbn13 = candIsbn;
+      break;
     }
   }
 

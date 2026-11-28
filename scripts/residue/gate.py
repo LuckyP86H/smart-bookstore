@@ -672,6 +672,22 @@ def residue_blocking() -> None:
               len(before) > 0 and after == set() and old_proposed >= len(before),
               f"before={len(before)} after={len(after)} old_proposed={old_proposed}")
 
+        # §16.6 item 41 (the phase's stretch): the latest assertion per
+        # ref/local pair wins in deriveListingInTx. The #102 probe on
+        # real Postgres: 'same' ref_work, then 'not_same' the same work.
+        l41 = c.execute(
+            "insert into public.books (store_id, title, author, genre, price, is_synthetic) "
+            "values (%s, 'Harbour Lights', 'Ivy Long', 'fiction', 10, true) returning id", (store,)).fetchone()[0]
+        derive(DB_E, {"op": "assert", "listingId": l41, "kind": "ref_work", "candidateId": rw, "relation": "same"})
+        linked = c.execute("select work_ref_id from public.listing_links where listing_id = %s", (l41,)).fetchone()
+        r5 = derive(DB_E, {"op": "assert", "listingId": l41, "kind": "ref_work", "candidateId": rw, "relation": "not_same"})
+        after41 = c.execute("select count(*) from public.listing_links where listing_id = %s", (l41,)).fetchone()[0]
+        receipts41 = [r[0] for r in c.execute(
+            "select event_type from public.identity_events where listing_id = %s order by id", (l41,)).fetchall()]
+        check("item 41: 'same' a work, then 'not_same' that work, unlinks (latest assertion per pair wins)",
+              linked == (rw,) and after41 == 0 and r5["linkStatus"] == "unlinked" and len(receipts41) == 2,
+              f"linked={linked} after={after41} status={r5['linkStatus']} receipts={receipts41}")
+
 
 def main() -> None:
     if not DRIVER or not Path(DRIVER).exists():

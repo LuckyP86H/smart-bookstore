@@ -343,7 +343,7 @@ class FakeDb {
           .map((e) => ({ id: e.id })),
       );
     }
-    if (text.includes("FROM public.listing_links WHERE")) {
+    if (text.includes("FROM public.listing_links WHERE") && !text.includes("DELETE")) {
       return rows(this.link ? [this.link] : []);
     }
     if (text.includes("INSERT INTO public.listing_links")) {
@@ -722,6 +722,59 @@ describe("resolveListingPathB — residue blocking writes listing↔listing evid
     const out = await resolveListingPathB(db.deps(), LISTING);
     const c70 = out.listingRanked.find((c) => c.candidateListingId === 70n);
     expect(c70).toMatchObject({ outcome: "rejected", rejectReason: "not_same_assertion" });
+  });
+});
+
+describe("deriveListingInTx — the latest assertion per pair wins (§16.6 item 41)", () => {
+  const say = (db: FakeDb, kind: "ref_work" | "ref_edition", id: bigint, relation: "same" | "not_same") =>
+    assertIdentity(db.deps(), {
+      listingId: 55n, candidateKind: kind, candidateId: id, relation,
+      level: kind === "ref_edition" ? "edition" : "work", assertedBy: "owner",
+    });
+
+  it("the #102 probe: 'same' work 21 then 'not_same' work 21 unlinks", async () => {
+    const db = new FakeDb();
+    await say(db, "ref_work", 21n, "same");
+    expect(db.link?.work_ref_id).toBe(21n);
+    const out = await say(db, "ref_work", 21n, "not_same");
+    expect(out.linkStatus).toBe("unlinked");
+    expect(db.link).toBeNull();
+  });
+
+  it("the reverse: 'not_same' work 21 then 'same' work 21 links", async () => {
+    const db = new FakeDb();
+    await say(db, "ref_work", 21n, "not_same");
+    const out = await say(db, "ref_work", 21n, "same");
+    expect(out.linkStatus).toBe("linked");
+    expect(db.link?.work_ref_id).toBe(21n);
+  });
+
+  it("a newer 'not_same' on the chosen edition's WORK overrides that 'same'", async () => {
+    const db = new FakeDb();
+    await say(db, "ref_edition", 11n, "same");
+    expect(db.link?.edition_ref_id).toBe(11n);
+    await say(db, "ref_work", 21n, "not_same");
+    expect(db.link).toBeNull();
+  });
+
+  it("an overridden newest 'same' falls back to the next older standing one", async () => {
+    const db = new FakeDb();
+    await say(db, "ref_work", 22n, "same");
+    await say(db, "ref_edition", 11n, "same");
+    expect(db.link?.work_ref_id).toBe(21n);
+    await say(db, "ref_work", 21n, "not_same");
+    expect(db.link?.work_ref_id).toBe(22n);
+    expect(db.link?.edition_ref_id).toBeNull();
+  });
+
+  it("a 'same' after a 'not_same' on one work lifts that work's suppression in the ranking", async () => {
+    const db = new FakeDb();
+    await say(db, "ref_work", 21n, "not_same");
+    let { ranked } = await resolveListingPathB(db.deps(), LISTING);
+    expect(ranked.find((r) => r.editionId === 11n)?.suppressedByAssertion).toBe(true);
+    await say(db, "ref_work", 21n, "same");
+    ({ ranked } = await resolveListingPathB(db.deps(), LISTING));
+    expect(ranked.find((r) => r.editionId === 11n)?.suppressedByAssertion).toBe(false);
   });
 });
 
