@@ -579,6 +579,48 @@ def residue_blocking() -> None:
               pairs()[frozenset("PQ")][0][0] == "rejected" and local_of("P") is None and local_of("Q") is None,
               f"PQ={pairs()[frozenset('PQ')]} P={local_of('P')} Q={local_of('Q')}")
 
+        # Review round 1: a 'same' whose other end is ref-linked is ignored
+        # by the group check, so the unlinked side's mint rolls back and
+        # only the assertion is recorded.
+        n_assert = c.execute("select count(*) from public.assertions").fetchone()[0]
+        r3 = derive(DB_E, {"op": "assert", "listingId": ids["V"], "kind": "listing",
+                           "candidateId": ids["W"], "relation": "same"})
+        v_receipts = c.execute(
+            "select count(*) from public.identity_events where listing_id = %s", (ids["V"],)).fetchone()[0]
+        check("item 38: V same W (ref-linked) mints nothing for V, keeps W's link, records the assertion",
+              local_of("V") is None and v_receipts == 0 and r3["mintedLocalWorkId"] is None
+              and c.execute("select work_ref_id from public.listing_links where listing_id = %s",
+                            (ids["W"],)).fetchone()[0] == rw
+              and c.execute("select count(*) from public.assertions").fetchone()[0] == n_assert + 1,
+              f"V={local_of('V')} receipts={v_receipts} result={json.dumps(r3)[:200]}")
+
+        # Review round 1: an identical ISBN outranks title similarity, so
+        # it survives the top-k cut. T1 sees ten title-near decoys and T2,
+        # whose title shares nothing with T1's but whose ISBN is the same.
+        isbn = "9781234567897"
+        extra: dict[str, int] = {}
+        for letter, title, author in (
+            [("T1", "Tide Tables", "Rae Lin")]
+            + [(f"D{i}", f"Tide Tables {i}", "Sam Roe") for i in range(10)]
+            + [("T2", "Almanac Of The Sea", "Rae Lin")]
+        ):
+            extra[letter] = c.execute(
+                "insert into public.books (store_id, title, author, genre, price, is_synthetic) "
+                "values (%s, %s, %s, 'fiction', 10, true) returning id",
+                (store, title, author),
+            ).fetchone()[0]
+        for letter in ("T1", "T2"):
+            c.execute("insert into public.listing_facets (listing_id, isbn13) values (%s, %s)",
+                      (extra[letter], isbn))
+        derive(DB_E, {"op": "sweep", "pathb": True})
+        t_rows = c.execute(
+            "select listing_id, outcome, bands->>'identifier_band' from public.evidence "
+            "where (listing_id, candidate_listing_id) in ((%s, %s), (%s, %s))",
+            (extra["T1"], extra["T2"], extra["T2"], extra["T1"])).fetchall()
+        check("item 11: an identical ISBN survives the top-k cut from T1's side, past ten title-near decoys",
+              len(t_rows) == 1 and t_rows[0][0] == extra["T1"] and t_rows[0][2] == "agree",
+              f"rows={t_rows} T1={extra['T1']} T2={extra['T2']}")
+
 
 def main() -> None:
     if not DRIVER or not Path(DRIVER).exists():

@@ -117,6 +117,8 @@ class FakeDb {
    * the other non-reference listings its residue blocking returns. */
   residueEligible = false;
   residueCandidates: QueryRow[] = [];
+  /** aliasAuthorNames rows by normalised author key. */
+  aliasesFor: Record<string, QueryRow[]> = {};
   upperThreshold: number | null = null;
   omitUpperKey = false;
   private nextId = 100n;
@@ -142,7 +144,18 @@ class FakeDb {
       return rows(CANDIDATES);
     }
     if (text.includes("FROM public.ref_author_aliases")) {
+      if (text.includes("ra.name AS author_name")) {
+        return rows(this.aliasesFor[values[0] as string] ?? []);
+      }
       return rows([]);
+    }
+    if (text.includes("jsonb_array_length")) {
+      return rows(
+        this.evidence
+          .filter((e) => e.candidate_listing_id !== undefined && e.bands.work_veto.length > 0)
+          .filter((e) => e.listing_id === values[0] || e.candidate_listing_id === values[0])
+          .map((e) => ({ listing_id: e.listing_id, candidate_listing_id: e.candidate_listing_id })),
+      );
     }
     if (text.includes("FROM public.pathb_bands")) {
       const v = values as unknown[];
@@ -624,6 +637,32 @@ describe("resolveListingPathB — residue blocking writes listing↔listing evid
     expect(pairs(db)).toHaveLength(2);
   });
 
+  it("the author verdict is symmetric: an alias known only from the candidate's side is not a veto", async () => {
+    const db = new FakeDb();
+    db.residueEligible = true;
+    db.residueCandidates = [other(70n, "Effective Java", "Mark Twain")];
+    // Only "Mark Twain" resolves an alias (to Samuel Clemens); resolving
+    // FROM "Samuel Clemens" alone would say author_conflict.
+    db.aliasesFor["mark twain"] = [{ author_name: "Samuel Clemens", pinyin_key: null }];
+    const out = await resolveListingPathB(db.deps(), { ...LISTING, author: "Samuel Clemens" });
+    const c70 = out.listingRanked[0];
+    expect(c70.bands.author_band).toBe("alias");
+    expect(c70.bands.work_veto).toEqual([]);
+    expect(c70.outcome).toBe("proposed");
+  });
+
+  it("a pair that already carries a stored work veto is rejected, whatever this side scores", async () => {
+    const db = fresh();
+    db.evidence.push({
+      id: 1n, listing_id: 70n, candidate_edition_id: 0n, candidate_listing_id: 55n, outcome: "rejected",
+      bands: { ...({} as Bands), work_veto: ["abridgement_mismatch"], edition_veto: [] } as Bands,
+    });
+    const out = await resolveListingPathB(db.deps(), LISTING);
+    const c70 = out.listingRanked.find((c) => c.candidateListingId === 70n);
+    expect(c70).toMatchObject({ outcome: "rejected", rejectReason: "stored_work_veto" });
+    expect(c70?.bands.work_veto).toEqual([]);
+  });
+
   it("a listing↔listing not_same on the pair rejects it before scoring decides", async () => {
     const db = fresh();
     db.assertions.push({ id: 1n, left_id: 70n, right_kind: "listing", right_id: 55n, relation: "not_same", level: "work" });
@@ -779,7 +818,12 @@ interface RState {
   nextLocal: bigint;
 }
 
-function residueFake(init: { links: [bigint, RLink][]; localWorks: [bigint, string][] }) {
+function residueFake(init: {
+  links: [bigint, RLink][];
+  localWorks: [bigint, string][];
+  /** Simulates a link that moved under mintResidueSingleton's guard. */
+  failMintFor?: bigint;
+}) {
   let state: RState = {
     links: new Map(init.links),
     localWorks: new Map(init.localWorks),
@@ -876,6 +920,7 @@ function residueFake(init: { links: [bigint, RLink][]; localWorks: [bigint, stri
       return rows([{ listing_id: listing }]);
     }
     if (text.includes("INSERT INTO public.listing_links")) {
+      if (init.failMintFor !== undefined && values[0] === init.failMintFor) return rows([]);
       state.links.set(values[0] as bigint, {
         edition: values[1] as bigint | null,
         work: values[2] as bigint | null,
@@ -1223,13 +1268,32 @@ describe("assertIdentity — residue 'same' on a local work goes through the gro
     expect(mints.every((e) => (e["manifest"] as Record<string, unknown>)["via"] === "listing_same")).toBe(true);
   });
 
-  it("item 38: a listing 'same' does not mint a ref-linked endpoint (it stays ignored)", async () => {
+  it("item 38: with a ref-linked endpoint the pair is ignored, so the other side's mint rolls back", async () => {
     const X = 7n;
     const f = residueFake({ links: [[R, refLink()]], localWorks: [] });
     const out = await assertIdentity(f.deps, { ...notSameListing(X, R), relation: "same" });
     expect(f.state.links.get(R)).toEqual(refLink());
+    expect(f.state.links.has(X)).toBe(false);
+    expect(f.state.localWorks.size).toBe(0);
+    expect(out.mintedLocalWorkId).toBeNull();
     expect(out.residue?.ignored.map((i) => i.reason)).toContain("endpoint_not_residue");
-    expect(d40(f.state).map((e) => e["listing_id"])).toEqual([X]);
+    expect(d40(f.state)).toHaveLength(0);
+    // The human judgement is still recorded, once.
+    expect(f.state.assertions).toHaveLength(1);
+    expect(f.state.assertions[0]).toMatchObject({ li: X, rk: "listing", ri: R, relation: "same" });
+  });
+
+  it("item 38: if a link moves under the mint guard, the 'same' is recorded alone", async () => {
+    const X = 7n;
+    const Y = 8n;
+    const f = residueFake({ links: [], localWorks: [], failMintFor: Y });
+    const out = await assertIdentity(f.deps, { ...notSameListing(X, Y), relation: "same" });
+    expect(out.mintedLocalWorkId).toBeNull();
+    expect(f.state.localWorks.size).toBe(0);
+    expect(f.state.links.size).toBe(0);
+    expect(d40(f.state)).toHaveLength(0);
+    expect(f.state.assertions).toHaveLength(1);
+    expect(f.state.assertions[0]).toMatchObject({ li: X, rk: "listing", ri: Y, relation: "same" });
   });
 
   it("item 38: a listing 'not_same' mints nothing and rejects the pair's proposed evidence", async () => {

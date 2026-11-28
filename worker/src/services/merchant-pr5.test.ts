@@ -198,6 +198,50 @@ describe("Path B RPCs — enabled", () => {
     }
   });
 
+  it("ListReviewBand serialises a listing↔listing proposal's other listing (§16.6 item 38)", async () => {
+    const base = makeRun([]);
+    const run: QueryRunner = async (text, values) => {
+      if (text.includes("FROM public.evidence ev")) {
+        return [
+          {
+            evidence_id: 9n, listing_id: 55n,
+            listing_title: "Effective Java", listing_author: "Joshua Bloch",
+            edition_id: null, work_id: null, work_title: null,
+            total_score: 12.5, bands: { title_band: "high", work_veto: [] },
+            created_at: new Date("2026-11-28T00:00:00Z"),
+            candidate_listing_id: 70n,
+            candidate_listing_title: "Effective Java (3rd ed.)",
+            candidate_listing_author: "J. Bloch",
+          },
+        ] as never;
+      }
+      return base(text, values);
+    };
+    const response = await serveConnectRequest(
+      rpc("ListReviewBand", { limit: 10 }),
+      ENV,
+      run,
+      {
+        checker: createTestDoubleCredentialChecker(),
+        begin: async (fn) => fn(run),
+        pathbEnabled: true,
+      },
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { proposals: Record<string, unknown>[] };
+    expect(body.proposals).toHaveLength(1);
+    expect(body.proposals[0]).toMatchObject({
+      evidenceId: "9",
+      listingId: "55",
+      candidateListingId: "70",
+      candidateListingTitle: "Effective Java (3rd ed.)",
+      candidateListingAuthor: "J. Bloch",
+    });
+    // A listing pair has no reference candidate: proto3 JSON omits the zeros.
+    expect(body.proposals[0]["editionId"]).toBeUndefined();
+    expect(body.proposals[0]["workId"]).toBeUndefined();
+  });
+
   it("AssertIdentity rejects non-positive listing/candidate ids as invalid_argument", async () => {
     for (const body of [
       { listingId: "0", candidateKind: "ref_edition", candidateId: "11", relation: "same", level: "edition" },

@@ -1027,9 +1027,11 @@ reported back, not made. For a merged package, "Owns" records what it actually c
 
 **Next.** Waves 2 and 3 (H2–H5) are merged, and no package is agent-ready without owner input.
 Decision 40 is closed: the unlinked half merged as #98 (`03617ec`), the ref-linked half as #102
-(`e1a5ed8`, owner's design of 2026-11-28). Items 11 and 38 (approved 2026-11-28) are built on
-`feat/p4-item11-listing-evidence` (`docs/ITEM-11-RESIDUE-BLOCKING-BUILD-LOG.md`); its one open
-question is whether a listing↔listing `same` may mint unlinked endpoints (decision 40 extended).
+(`e1a5ed8`, owner's design of 2026-11-28). Items 11 and 38 are in review as #103
+(`feat/p4-item11-listing-evidence`, `docs/ITEM-11-RESIDUE-BLOCKING-BUILD-LOG.md`). On
+2026-11-28 the owner approved item 11 as proposed, chose to ship 38 now rather than at 8E, and
+approved the listing-`same` mint (decision 40 extended to unlinked listing endpoints) with the
+review's two failure-path fixes.
 Owner-gated: **L2** as soon as the
 owner runs O8; **S1**'s run on O6; **8D** on O1 + O3 and the
 answers to 8A's questions; **9B** on O7. **8E** follows 8D. **9C runs last** and alone.
@@ -1167,7 +1169,7 @@ Paste this block, plus one WP row from §16.3, into each agent's brief. That is 
   typecheck, root build with zero `localhost` strings, `test_pathb.py`, `test_benchmarks.py`,
   `test_reembed_books.py` (needs the VM's `dynamic_credentials`, or a local stub as H1 used), plus
   the PR 5/6/7 Postgres gates when SQL is touched, and the suites of any wave-1 package whose files
-  you import. Baseline at `e1a5ed8`: npm 464/464 (35 files), `test_reembed_books.py` 23/23, `test_pathb.py` + `test_benchmarks.py` 36/36, 9A residue gate 37/37 (44/44 with items 11 + 38; npm 471), `scripts/enzh` 24, `scripts/live-apply/tests` 38
+  you import. Baseline at `e1a5ed8`: npm 464/464 (35 files), `test_reembed_books.py` 23/23, `test_pathb.py` + `test_benchmarks.py` 36/36, 9A residue gate 37/37 (46/46 with items 11 + 38, #103; npm 475), `scripts/enzh` 24, `scripts/live-apply/tests` 38
   (with scratch PG), `scripts/photo` 57.
   Unchanged since `4cbbc31`: PR 7 gate 11/11, PR 6 19/19, PR 5 17/17, catalogue selftest 27 PASS /
   1 WARN / 0 FAIL.
@@ -1191,6 +1193,7 @@ here. Other sections point here instead of repeating it.
 
 | # | Follow-up | Owner | From |
 |---|---|---|---|
+| 11 | Nothing writes listing↔listing evidence (`candidate_listing_id`), so only `not_same` assertions constrain residue groups. Proposal: in `resolveListingPathB`, score the top-k other residue listings through `pathb_bands` and write that evidence | **in review, #103** (owner approved as proposed, 2026-11-28); row goes on merge | 9A Needs 3 |
 | 12 | 8D's runner contract: JSONL answers with explicit `null` for "not printed"; a truthful `attempt`; the three PR-9 measurement rows per invocation; flow (b) triggered from the pre-model shortlist; system names `jev` / `workers_ai_vision`. Confirm 8C's assumptions A2, A5, A7 and A9 against real responses | 8D | 8A Needs; 8C Needs |
 | 13 | iOS Safari (and Firefox) orientation-6 check of `canvas.ts`, repeated from the Chrome check in 8B's log, **before** `PhotoCapture` is mounted. A browser that ignored orientation would store sideways pixels the server cannot detect. This is an 8E gate precondition | 8E | 8B browser check |
 | 14 | Decide when mounting: (a) idempotency: each upload mints a fresh key, so a re-pick after a network failure leaves a second copy (≤ 4 MiB orphan); (b) `/api/photos` answers OPTIONS with 405, which is fine same-origin but fails a cross-origin dev preflight | 8E | 8B Needs 5 |
@@ -1203,7 +1206,10 @@ here. Other sections point here instead of repeating it.
 | 21c | No live code path uses the Workers AI binding yet: `embedTexts`, the Jev client and the vision client have no caller. H3 (#94) wired the residue; the Jev/vision callers are 8E; an `embedTexts` caller has no package yet | 8E (Jev/vision) · owner (`embedTexts` caller) | README/DEPLOY docs pass |
 | 21d | `wrangler.jsonc` still carries the unused vars `DB_*`, `DB_INIT_SCHEMA`, `LLM_MODEL` and `LLM_API_BASE` (container-era; the Worker reads none of them). Remove them, and the matching dead fields in `worker/src/env.ts`, with the tombstone block (item 18) | the next PR that edits `wrangler.jsonc` (8E), after the owner confirms nothing outside the Worker reads them | README/DEPLOY docs pass |
 | 21e | 8C built Choice and Noul only, no Score (A6). 8A's pre-registration must say whether any §7.4 decision needs Score answers; if so, amend it before the first photo and add Score to 8C's clients in 8D | owner, then 8D | #85 review |
+| 37 | `backend/proto/bookstore.proto:484`'s `candidate_kind` comment omits `"listing"` (comment only; no gen change) | **in review, #103** (it edits the proto); row goes on merge | H3 Needs 2 |
+| 38 | No UI sends `candidate_kind = 'listing'` yet, so listing↔listing assertions come only from the API | **in review, #103** (owner chose 2026-11-28 to ship it now rather than at 8E, with the listing-`same` mint); row goes on merge | H3 Needs 4 |
 | 41 | `deriveListingInTx` never unlinks on a `not_same` that follows a `same` on the **same** reference target: with any `same` present `target` is a fresh object, so the `target === existing` test that gates the `not_same` check is always false (probe: `same` ref_work 21, then `not_same` ref_work 21, leaves the listing on 21). Its own comment says such a `not_same` unlinks. Fix: apply "latest assertion per pair wins" to ref/local pairs before choosing, with a test | own PR (it changes a PR 5 rule; owner's nod) | #102 build log |
+| 42 | Work vetoes are permanent. `residue.ts` unions `bands.work_veto` over **every** stored `candidate_listing_id` row of a pair, and the item 11 writer adds a row whenever the bands change. So a veto computed from metadata that was later corrected (an author typo, say) still binds the pair. Options: read only the newest bands per pair, or add a retraction path (a human `same` overriding a stale veto). Either changes a 9A rule | own PR (owner's nod) | #103 review |
 
 **Owner decisions, by the package they block**
 

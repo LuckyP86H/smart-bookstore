@@ -536,6 +536,9 @@ async function bandsFor(
   listing: ListingForPathB,
   candidate: CandidateRow,
   aliases: AliasAuthor[],
+  /** Listing↔listing pairs pass the symmetric verdict (see
+   * symmetricAuthorVerdict); reference candidates never do. */
+  authorVerdictOverride?: string,
 ): Promise<Bands> {
   // Identifier state (§3.2 witness: identifier agreement). A
   // Unified Book Number agreement is identifier evidence exactly
@@ -558,15 +561,19 @@ async function bandsFor(
   } else {
     idState = "missing";
   }
-  const candPinyinKey = await displayPinyinKey(run, candidate.authorDisplay);
+  const candPinyinKey =
+    authorVerdictOverride === undefined
+      ? await displayPinyinKey(run, candidate.authorDisplay)
+      : null;
   const rows = await run(
     `SELECT * FROM public.pathb_bands($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
     [
       idState,
       candidate.titleTrgm,
       null, // title_emb: no comparable listing vector pre-F2-apply; 'missing' band, as fitting treated edition-edition pairs
-      authorVerdict(listing.author, candidate.authorDisplay, aliases,
-                    candPinyinKey),
+      authorVerdictOverride ??
+        authorVerdict(listing.author, candidate.authorDisplay, aliases,
+                      candPinyinKey),
       listing.publicationYear ?? null,
       candidate.publishYear,
       normalizeForAgreement(listing.publisher ?? "") || null,
@@ -753,10 +760,13 @@ async function residueBlockingEligible(
 }
 
 /** The top-k other non-reference listings by title trigram (or an
- * identical canonical ISBN), mapped onto CandidateRow so bandsFor
- * compares them exactly as it compares a reference edition. The
- * coarse filter uses the stored title_key where a facet row exists;
- * the band's trigram is then computed on both normalised keys. */
+ * identical canonical ISBN, ranked first), mapped onto CandidateRow so
+ * bandsFor compares them exactly as it compares a reference edition.
+ * Residue listings rarely carry a facet row (only Path A writes
+ * title_key), so the coarse filter takes the better of two trigrams:
+ * the normalised key against the facet key (or the lowered title), and
+ * the lowered raw title against the lowered title. The band's trigram
+ * is then computed on both fully normalised keys. */
 async function residueCandidateRows(
   run: QueryRunner,
   listing: ListingForPathB,
@@ -773,11 +783,15 @@ async function residueCandidateRows(
      LEFT JOIN public.local_works lw ON lw.id = ll.local_work_id
      WHERE b.id <> $2
        AND ${RESIDUE_BLOCKING_SQL}
-       AND (extensions.similarity($1, coalesce(f.title_key, lower(b.title))) > 0.1
+       AND (greatest(extensions.similarity($1, coalesce(f.title_key, lower(b.title))),
+                     extensions.similarity($5, lower(b.title))) > 0.1
             OR ($3::text IS NOT NULL AND f.isbn13 = $3))
-     ORDER BY extensions.similarity($1, coalesce(f.title_key, lower(b.title))) DESC, b.id ASC
+     ORDER BY ($3::text IS NOT NULL AND f.isbn13 IS NOT DISTINCT FROM $3) DESC,
+              greatest(extensions.similarity($1, coalesce(f.title_key, lower(b.title))),
+                       extensions.similarity($5, lower(b.title))) DESC,
+              b.id ASC
      LIMIT $4`,
-    [titleKey, listing.id, listing.isbn13 ?? null, RESIDUE_BLOCK_K],
+    [titleKey, listing.id, listing.isbn13 ?? null, RESIDUE_BLOCK_K, listing.title.toLowerCase()],
   );
   if (rows.length === 0) return [];
   const keys = rows.map((row) => normalizeForAgreement(String(row["title"] ?? "")));
@@ -816,12 +830,51 @@ async function residueCandidateRows(
   });
 }
 
+/** Stronger first: a listing↔listing verdict keeps the better of its
+ * two directions. */
+const VERDICT_STRENGTH: Record<string, number> = {
+  agree: 4,
+  alias: 3,
+  partial: 2,
+  missing: 1,
+  conflict: 0,
+};
+
+/**
+ * The author verdict for a listing↔listing pair, made symmetric.
+ * authorVerdict resolves aliases from its FIRST argument only, so one
+ * direction can say 'alias' while the other says 'conflict' (an
+ * author_conflict work veto). For two listings neither side is the
+ * reference, so the verdict is computed both ways and the stronger one
+ * wins: a veto is produced only when both directions conflict, and
+ * both sides store identical bands (the cross-side dedupe holds).
+ */
+async function symmetricAuthorVerdict(
+  run: QueryRunner,
+  aAuthor: string,
+  aAliases: AliasAuthor[],
+  bAuthor: string,
+): Promise<string> {
+  const forward = authorVerdict(aAuthor, bAuthor, aAliases, await displayPinyinKey(run, bAuthor));
+  const backward = authorVerdict(
+    bAuthor,
+    aAuthor,
+    await aliasAuthorNames(run, bAuthor),
+    await displayPinyinKey(run, aAuthor),
+  );
+  return (VERDICT_STRENGTH[backward] ?? 0) > (VERDICT_STRENGTH[forward] ?? 0)
+    ? backward
+    : forward;
+}
+
 /**
  * Scores the resolving listing against its residue blocking
  * candidates, WITHOUT writing. Outcomes follow rankCandidates: a work
  * veto, a 'not_same' assertion on the pair (either direction) or a
  * score below the lower threshold rejects; otherwise the pair is
- * proposed for the review band. The fitted weights are the
+ * proposed for the review band. A pair that already carries a stored
+ * work veto (from either side, any earlier resolve) is rejected too,
+ * since residue.ts would refuse it anyway. The fitted weights are the
  * listing↔edition ones (no listing↔listing fit exists), so the score
  * only orders and gates the band; the binding part for the residue is
  * the work veto, which is model-free.
@@ -850,15 +903,33 @@ export async function rankResidueCandidates(
     if (l === null || r === null) continue;
     vetoedByAssertion.add((l === listing.id ? r : l).toString());
   }
+  const storedVetoRows = await deps.run(
+    `SELECT listing_id, candidate_listing_id FROM public.evidence
+     WHERE candidate_listing_id IS NOT NULL
+       AND (listing_id = $1 OR candidate_listing_id = $1)
+       AND jsonb_array_length(coalesce(bands->'work_veto', '[]'::jsonb)) > 0`,
+    [listing.id],
+  );
+  const storedVeto = new Set<string>();
+  for (const row of storedVetoRows) {
+    const a = toBigIntOrNull(row["listing_id"]);
+    const b = toBigIntOrNull(row["candidate_listing_id"]);
+    if (a === null || b === null) continue;
+    storedVeto.add((a === listing.id ? b : a).toString());
+  }
   const ranked: RankedListingCandidate[] = [];
   for (const c of candidates) {
-    const bands = await bandsFor(deps.run, listing, c.row, aliases);
+    const verdict = await symmetricAuthorVerdict(deps.run, listing.author, aliases, c.author);
+    const bands = await bandsFor(deps.run, listing, c.row, aliases, verdict);
     const score = scoreBands(model.weights, bands);
     let outcome: "proposed" | "rejected" = "proposed";
     let rejectReason: string | null = null;
     if (vetoedByAssertion.has(c.listingId.toString())) {
       outcome = "rejected";
       rejectReason = "not_same_assertion";
+    } else if (storedVeto.has(c.listingId.toString())) {
+      outcome = "rejected";
+      rejectReason = "stored_work_veto";
     } else if (bands.work_veto.length > 0) {
       outcome = "rejected";
       rejectReason = `work_veto:${bands.work_veto.join(",")}`;
@@ -1679,6 +1750,106 @@ async function keepRefLink(
 }
 
 /**
+ * One listing↔listing assertion in the caller's transaction, with the
+ * residue derivation run after it. With `mint`, each UNLINKED endpoint
+ * of a 'same' is first minted decision 40's singleton (item 38); a mint
+ * that would leave the pair ignored throws NotResidueRoutable so the
+ * caller can roll back and record the assertion alone. A 'not_same'
+ * rejects the pair's proposed listing evidence (bands untouched).
+ */
+async function listingAssertionInTx(
+  tx: QueryRunner,
+  input: AssertionInput,
+  mint: boolean,
+): Promise<AssertionResult> {
+  const before = await getLink(tx, input.listingId);
+  // Item 38: a listing↔listing 'same' between listings that are
+  // not yet in the residue would be ignored (endpoint_not_residue),
+  // so the review band's confirm would do nothing. Decision 40's
+  // automatic mint is applied to each UNLINKED endpoint first; a
+  // ref-linked endpoint is left alone and the pair is reported
+  // ignored, as before.
+  const minted: { listingId: bigint; localWorkId: bigint; before: LinkState | null }[] = [];
+  if (mint) {
+    for (const id of [input.listingId, input.candidateId]) {
+      const link = id === input.listingId ? before : await getLink(tx, id);
+      if (isUnlinked(link)) {
+        minted.push({
+          listingId: id,
+          localWorkId: await mintResidueSingleton(tx, id, link),
+          before: link,
+        });
+      }
+    }
+  }
+  const assertionId = await insertAssertion(tx, input, {
+    kind: "listing",
+    id: input.candidateId,
+    reason: input.reason ?? null,
+  });
+  if (input.relation === "not_same") {
+    // Suppression, as deriveListingInTx does for ref kinds: the
+    // pair's proposed listing↔listing evidence (either direction)
+    // leaves the review band. Bands are untouched, so any work
+    // veto in them still binds the residue.
+    await tx(
+      `UPDATE public.evidence SET outcome = 'rejected'
+       WHERE outcome = 'proposed'
+         AND ((listing_id = $1 AND candidate_listing_id = $2)
+           OR (listing_id = $2 AND candidate_listing_id = $1))`,
+      [input.listingId, input.candidateId],
+    );
+  }
+  const residue = await residueInTx(tx);
+  // A pinned or ref-linked endpoint makes the pair ignored: then
+  // the mint would only strand a singleton, so roll it back and
+  // let the caller record the assertion alone.
+  if (
+    minted.length > 0 &&
+    residue.ignored.some(
+      (i) => i.id === assertionId && i.reason === "endpoint_not_residue",
+    )
+  ) {
+    throw new NotResidueRoutable();
+  }
+  const refused = residue.refused.some((r) => r.assertionIds.includes(assertionId));
+  for (const m of minted) {
+    await appendIdentityEvent(tx, {
+      listingId: m.listingId,
+      localWorkId: m.localWorkId,
+      eventType: "link",
+      actor: input.assertedBy,
+      fromState: linkStateJson(m.before),
+      toState: {
+        edition_ref_id: null,
+        work_ref_id: null,
+        local_work_id: m.localWorkId.toString(),
+        status: "automatic",
+      },
+      manifest: {
+        path: "c",
+        decision: "40",
+        scope: "unlinked",
+        via: "listing_same",
+        minted_local_work_id: m.localWorkId.toString(),
+        assertion_id: assertionId.toString(),
+        routing_outcome: refused ? "refused" : "applied",
+      },
+    });
+  }
+  const after = await getLink(tx, input.listingId);
+  return {
+    ...residueSummaryFor(input.listingId, before, after),
+    assertionId,
+    residue,
+    routedVia: null,
+    mintedLocalWorkId:
+      minted.find((m) => m.listingId === input.listingId)?.localWorkId ?? null,
+    refLinkKept: null,
+  };
+}
+
+/**
  * THE assertions write path — one implementation used by both the
  * assisted-entry flow and the review screen. Writes the assertion,
  * re-derives the listing's link in the same transaction (receipt
@@ -1705,82 +1876,18 @@ export async function assertIdentity(
     if (input.candidateId === input.listingId) {
       throw new Error("assertIdentity: a listing cannot be asserted against itself");
     }
-    return deps.begin(async (tx) => {
-      const before = await getLink(tx, input.listingId);
-      // Item 38: a listing↔listing 'same' between listings that are
-      // not yet in the residue would be ignored (endpoint_not_residue),
-      // so the review band's confirm would do nothing. Decision 40's
-      // automatic mint is applied to each UNLINKED endpoint first; a
-      // ref-linked endpoint is left alone and the pair is reported
-      // ignored, as before.
-      const minted: { listingId: bigint; localWorkId: bigint; before: LinkState | null }[] = [];
-      if (input.relation === "same") {
-        for (const id of [input.listingId, input.candidateId]) {
-          const link = id === input.listingId ? before : await getLink(tx, id);
-          if (isUnlinked(link)) {
-            minted.push({
-              listingId: id,
-              localWorkId: await mintResidueSingleton(tx, id, link),
-              before: link,
-            });
-          }
-        }
+    // A 'same' first tries the minting route (item 38); if the mint
+    // cannot stand (the link moved under its guard, or the pair would
+    // be ignored), that transaction rolls back and the assertion is
+    // recorded alone, exactly as before item 38.
+    if (input.relation === "same") {
+      try {
+        return await deps.begin((tx) => listingAssertionInTx(tx, input, true));
+      } catch (err) {
+        if (!(err instanceof NotResidueRoutable)) throw err;
       }
-      const assertionId = await insertAssertion(tx, input, {
-        kind: "listing",
-        id: input.candidateId,
-        reason: input.reason ?? null,
-      });
-      if (input.relation === "not_same") {
-        // Suppression, as deriveListingInTx does for ref kinds: the
-        // pair's proposed listing↔listing evidence (either direction)
-        // leaves the review band. Bands are untouched, so any work
-        // veto in them still binds the residue.
-        await tx(
-          `UPDATE public.evidence SET outcome = 'rejected'
-           WHERE outcome = 'proposed'
-             AND ((listing_id = $1 AND candidate_listing_id = $2)
-               OR (listing_id = $2 AND candidate_listing_id = $1))`,
-          [input.listingId, input.candidateId],
-        );
-      }
-      const residue = await residueInTx(tx);
-      const refused = residue.refused.some((r) => r.assertionIds.includes(assertionId));
-      for (const m of minted) {
-        await appendIdentityEvent(tx, {
-          listingId: m.listingId,
-          localWorkId: m.localWorkId,
-          eventType: "link",
-          actor: input.assertedBy,
-          fromState: linkStateJson(m.before),
-          toState: {
-            edition_ref_id: null,
-            work_ref_id: null,
-            local_work_id: m.localWorkId.toString(),
-            status: "automatic",
-          },
-          manifest: {
-            path: "c",
-            decision: "40",
-            scope: "unlinked",
-            via: "listing_same",
-            minted_local_work_id: m.localWorkId.toString(),
-            assertion_id: assertionId.toString(),
-            routing_outcome: refused ? "refused" : "applied",
-          },
-        });
-      }
-      const after = await getLink(tx, input.listingId);
-      return {
-        ...residueSummaryFor(input.listingId, before, after),
-        assertionId,
-        residue,
-        routedVia: null,
-        mintedLocalWorkId:
-          minted.find((m) => m.listingId === input.listingId)?.localWorkId ?? null,
-        refLinkKept: null,
-      };
-    });
+    }
+    return deps.begin((tx) => listingAssertionInTx(tx, input, false));
   }
   if (input.candidateKind === "local_work" && input.relation === "same") {
     const routed = await assertLocalWorkViaResidue(deps, input);

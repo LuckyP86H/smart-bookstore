@@ -71,8 +71,8 @@ If the bootstrap start fails with "postmaster became multithreaded during startu
 Checks 1–18 are WP-9A's grouping checks. Checks 19–30 are WP-H3's routing and sweep checks,
 folded in by WP-H4 on a third fresh database (`sb_wp9a_gate_c`). Checks 31–37 are decision
 40's: both halves (unlinked, #98; ref-linked, #102) on a fourth fresh database
-(`sb_wp9a_gate_d`). Checks 38–44 are items 11 and 38's on a fifth (`sb_wp9a_gate_e`): the
+(`sb_wp9a_gate_d`). Checks 38–46 are items 11 and 38's on a fifth (`sb_wp9a_gate_e`): the
 resolve pass (sweep with Path B on) writes the listing↔listing evidence, its work veto refuses a
 merge, and the review band's `listing` assertions mint and suppress.
 
-Expected result: `WP-9A gate: 44/44 PASS`.
+Expected result: `WP-9A gate: 46/46 PASS`.
