@@ -30,8 +30,8 @@ row. Item 42 needs a re-score path too.
 
 - §16 records #103 (`2ed3a93`; npm 475/475, 9A gate 46/46), and the §16.5 base and baseline move
   to `2ed3a93`.
-- §16.6 rows 11, 37 and 38 are deleted. Rows 41 and 42 are marked "building" with the owner's
-  choices.
+- §16.6 rows 11, 37 and 38 are deleted. Rows 41 and 42 are marked "in review, #104" with the
+  owner's choices.
 - The item 11 build log is marked merged.
 - The board and GIF are regenerated. The hygiene lane now shows "Decision 40 + blocking" DONE and
   "Latest-wins phase" IN REVIEW #104.
@@ -81,9 +81,12 @@ row. Item 42 needs a re-score path too.
     `same` is then tried.
   - An unresolvable newest `same` still changes nothing, as before.
   - Suppression uses the standing `not_same` rows.
-- **`rankCandidates`' suppression** (`loadAssertionRefs`) uses the same rule. A `same` after a
+- **`rankCandidates`' suppression** (`assertionsForListing`) uses the same rule. A `same` after a
   `not_same` on one target lifts that target's suppression in the band.
 - **Unchanged:** decision 40's `residueOwned` guard still reads the raw newest `same` of any kind.
+  (Review round 1: while the residue owns the link, the unlink check now requires the `not_same`
+  to postdate that listing-kind `same`, mirroring the cross-target override; `bandsKey` also
+  tolerates stored bands missing the veto arrays, so one such row cannot stall step 1d.)
 
 ## Design decisions
 
@@ -91,8 +94,8 @@ row. Item 42 needs a re-score path too.
    three. Because `bandsKey` includes it, a recipe bump writes exactly one new row per pair, which
    is also the settle marker. The UI renders named band keys only, so the extra key is invisible.
 2. **The engine version is bumped.** The binding rule changed, and receipts should say which one
-   applied. A side effect: after deploy, sweep step 1c no longer sees @1 receipts as settled, so it
-   runs one no-op regroup.
+   applied. A side effect: after deploy, sweep step 1c no longer sees @1 receipts as settled, so
+   the first sweep may run one regroup under the new rule; it settles via the done-task marker.
 3. **What triggers a re-score.** A change to the comparison code bumps the recipe, and the sweep
    handles it. A change to the data is different: an alias refresh, or a book corrected by SQL.
    That needs `all`, which 9B now runs (§16.3 9B row). No automatic trigger exists for a
@@ -104,7 +107,7 @@ row. Item 42 needs a re-score path too.
 
 | Check | Result |
 |---|---|
-| `npm test` | **490/490** (35 files), +15 over #103. Item 42 adds 11: 2 for resolve dedupe and supersede (they replace round 1's stored-veto test), 4 for `rescoreResiduePairs`, 2 for newest-row binding in `residue.ts`, and 3 for sweep step 1d. Item 41 adds 5 |
+| `npm test` | **490/490** (35 files), +15 over #103. Item 42 adds 11 tests and replaces 1 (net +10): 2 for resolve dedupe and supersede (they replace round 1's stored-veto test), 4 for `rescoreResiduePairs`, 2 for newest-row binding in `residue.ts`, and 3 for sweep step 1d. Item 41 adds 5 |
 | `npm run typecheck` | clean |
 | Mutation, chunk 1 | Each reverted piece fails its test: residue reading every row; dedupe against any row (the original code); no step 1d; no recipe stamp (3 tests) |
 | Mutation, chunk 2 | The pre-41 `pathb.ts` fails 4 of the 5 new tests. The fifth, `not_same` then `same` links, guards behaviour the old code already had |

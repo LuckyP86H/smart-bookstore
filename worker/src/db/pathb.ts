@@ -657,6 +657,9 @@ function isSuppressed(
   );
 }
 
+// Stored bands are read back from jsonb and may lack keys (rows
+// written by SQL); missing veto arrays count as empty, as in
+// residue.ts's toTextList, so one such row cannot break a re-score.
 function bandsKey(bands: Bands): string {
   return [
     bands.identifier_band,
@@ -666,8 +669,8 @@ function bandsKey(bands: Bands): string {
     bands.publisher_band,
     bands.language_band,
     bands.pages_band,
-    [...bands.work_veto].sort().join("+"),
-    [...bands.edition_veto].sort().join("+"),
+    [...(bands.work_veto ?? [])].sort().join("+"),
+    [...(bands.edition_veto ?? [])].sort().join("+"),
     bands.bands_recipe ?? "",
   ].join("|");
 }
@@ -1489,13 +1492,17 @@ export async function deriveListingInTx(
 
   // A not_same assertion against the CURRENT target unlinks, unless a
   // same assertion (above) just re-established a different target.
+  // While the residue owns the link, only a not_same NEWER than the
+  // listing-kind 'same' that placed the listing there unlinks: an
+  // older one is superseded by that 'same', as in overriddenAfter.
   if (target !== null && existing !== null && target === existing) {
     const hit = notSame.some(
       (a) =>
-        (a.rightKind === "ref_work" && a.rightId === existing.workRefId) ||
-        (a.rightKind === "ref_edition" &&
-          a.rightId === existing.editionRefId) ||
-        (a.rightKind === "local_work" && a.rightId === existing.localWorkId),
+        (!residueOwned || (newestSame !== null && a.id > newestSame.id)) &&
+        ((a.rightKind === "ref_work" && a.rightId === existing.workRefId) ||
+          (a.rightKind === "ref_edition" &&
+            a.rightId === existing.editionRefId) ||
+          (a.rightKind === "local_work" && a.rightId === existing.localWorkId)),
     );
     if (hit) target = null;
   }

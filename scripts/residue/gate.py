@@ -669,7 +669,7 @@ def residue_blocking() -> None:
             "and (listing_id = %s or candidate_listing_id = %s) and candidate_listing_id is not null",
             (d0, d0)).fetchone()[0]
         check("item 42: the review band shows only a pair's newest row (superseded proposals stay as history)",
-              len(before) > 0 and after == set() and old_proposed >= len(before),
+              len(before) == 9 and after == set() and old_proposed >= len(before),
               f"before={len(before)} after={len(after)} old_proposed={old_proposed}")
 
         # §16.6 item 41 (the phase's stretch): the latest assertion per
@@ -685,7 +685,7 @@ def residue_blocking() -> None:
         receipts41 = [r[0] for r in c.execute(
             "select event_type from public.identity_events where listing_id = %s order by id", (l41,)).fetchall()]
         check("item 41: 'same' a work, then 'not_same' that work, unlinks (latest assertion per pair wins)",
-              linked == (rw,) and after41 == 0 and r5["linkStatus"] == "unlinked" and len(receipts41) == 2,
+              linked == (rw,) and after41 == 0 and r5["linkStatus"] == "unlinked" and receipts41 == ["link", "unlink"],
               f"linked={linked} after={after41} status={r5['linkStatus']} receipts={receipts41}")
 
 

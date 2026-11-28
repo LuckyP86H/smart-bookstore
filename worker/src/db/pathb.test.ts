@@ -343,6 +343,9 @@ class FakeDb {
           .map((e) => ({ id: e.id })),
       );
     }
+    if (text.includes("SELECT created_from FROM public.local_works")) {
+      return rows([{ created_from: "residue" }]);
+    }
     if (text.includes("FROM public.listing_links WHERE") && !text.includes("DELETE")) {
       return rows(this.link ? [this.link] : []);
     }
@@ -767,6 +770,33 @@ describe("deriveListingInTx — the latest assertion per pair wins (§16.6 item 
     expect(db.link?.edition_ref_id).toBeNull();
   });
 
+  it("an OLDER 'not_same' on the work does not override a newer 'same' on its edition", async () => {
+    const db = new FakeDb();
+    await say(db, "ref_work", 21n, "not_same");
+    const out = await say(db, "ref_edition", 11n, "same");
+    expect(out.linkStatus).toBe("linked");
+    expect(db.link?.edition_ref_id).toBe(11n);
+    expect(db.link?.work_ref_id).toBe(21n);
+  });
+
+  it("residue-owned: a 'not_same' older than the listing 'same' does not unlink; a newer one does", async () => {
+    const db = new FakeDb();
+    db.link = { edition_ref_id: null, work_ref_id: null, local_work_id: 31n, status: "confirmed" };
+    db.assertions.push(
+      { id: 1n, left_id: 55n, right_kind: "local_work", right_id: 31n, relation: "not_same", level: "work" },
+      { id: 2n, left_id: 55n, right_kind: "listing", right_id: 70n, relation: "same", level: "work" },
+    );
+    const kept = await rederiveListing(db.deps(), 55n, "sweep");
+    expect(kept.linkStatus).toBe("unchanged");
+    expect(db.link?.local_work_id).toBe(31n);
+    db.assertions.push(
+      { id: 3n, left_id: 55n, right_kind: "local_work", right_id: 31n, relation: "not_same", level: "work" },
+    );
+    const dropped = await rederiveListing(db.deps(), 55n, "sweep");
+    expect(dropped.linkStatus).toBe("unlinked");
+    expect(db.link).toBeNull();
+  });
+
   it("a 'same' after a 'not_same' on one work lifts that work's suppression in the ranking", async () => {
     const db = new FakeDb();
     await say(db, "ref_work", 21n, "not_same");
@@ -835,6 +865,16 @@ describe("rescoreResiduePairs — stale listing↔listing pairs are scored again
     db.listings[1] = listingRow(70n, "Effective Java", "Somebody Else");
     expect(await rescoreResiduePairs(db.deps(), { all: true })).toEqual({ scanned: 1, written: 1 });
     expect(newestRow(db).bands.work_veto).toContain("author_conflict");
+  });
+
+  it("a stored bands object missing the veto arrays does not break the re-score", async () => {
+    const db = setup();
+    db.evidence.push({
+      id: 1n, listing_id: 55n, candidate_edition_id: 0n, candidate_listing_id: 70n, outcome: "rejected",
+      bands: { bands_recipe: "listing-bands@0" } as unknown as Bands,
+    });
+    expect(await rescoreResiduePairs(db.deps())).toEqual({ scanned: 1, written: 1 });
+    expect(await rescoreResiduePairs(db.deps())).toEqual({ scanned: 0, written: 0 });
   });
 
   it("does nothing while Path B is disabled", async () => {
