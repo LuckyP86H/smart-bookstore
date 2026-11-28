@@ -32,22 +32,17 @@ logs/
 *.log
 
 # Go builds / binaries
-/backend/bookstore-server
 *.exe
 *.test
 *.out
 
 # Generated files (optional — ignore if you regenerate locally)
-backend/gen/
 frontend/src/gen/
 
 # IDEs / editors
 .vscode/
 .idea/
 *.iml
-
-# Docker
-docker-compose.override.yml
 
 # Coverage
 coverage/

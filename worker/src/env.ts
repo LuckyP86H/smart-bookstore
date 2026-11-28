@@ -18,16 +18,6 @@ export interface Env {
   // Optional so local tests without the binding still typecheck and run.
   LOGIN_RATE_LIMITER?: RateLimit;
 
-  // Plain settings (wrangler.jsonc "vars")
-  DB_HOST: string;
-  DB_PORT: string;
-  DB_USER: string;
-  DB_NAME: string;
-  DB_SSLMODE: string;
-  DB_INIT_SCHEMA: string;
-  LLM_MODEL: string;
-  LLM_API_BASE: string;
-
   // Optional plain setting (wrangler.jsonc "vars"): PBKDF2 iteration target.
   // Resolved and clamped by auth/constants.ts; unset means the default there.
   PBKDF2_ITERATIONS?: string;
@@ -58,8 +48,6 @@ export interface Env {
   PHOTO_RETENTION?: string;
 
   // Secrets (Cloudflare dashboard → Settings → Variables and Secrets). Never commit these.
-  DB_PASSWORD: string;
-  OLLAMA_API_KEY: string;
   GOOGLE_BOOKS_API_KEY?: string;
   // Route B P2: password pepper (PBKDF2-DESIGN.md §6), current version.
   // Previous versions stay available as PASSWORD_PEPPER_V<n> during a
