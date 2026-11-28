@@ -6,7 +6,7 @@ React + TypeScript + Vite client for the bookstore. In production the Cloudflare
 
 ```bash
 npm install
-npm run generate # regenerate src/gen from backend/proto (needs protoc; fetched if missing)
+npm run generate # regenerate src/gen from proto/ (needs protoc; fetched if missing)
 npm run dev      # Vite dev server (default http://localhost:5173)
 npm run build    # type check + production build (runs generate first if src/gen is missing)
 npm run lint     # ESLint
@@ -16,7 +16,7 @@ For the deployed build, run `npm run build` from the repo root instead. It also 
 
 ## Generated client
 
-`src/gen/` is generated from `backend/proto/bookstore.proto` by `npm run generate` and is not committed. It uses protobuf-es v2, which puts messages and service descriptors in one `bookstore_pb.ts`.
+`src/gen/` is generated from `proto/bookstore.proto` by `npm run generate` and is not committed. It uses protobuf-es v2, which puts messages and service descriptors in one `bookstore_pb.ts`.
 
 ## Configuration
 

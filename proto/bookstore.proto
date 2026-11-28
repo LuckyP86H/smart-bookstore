@@ -2,7 +2,9 @@ syntax = "proto3";
 
 package bookstore.v1;
 
-option go_package = "github.com/LuckyP86H/smart-bookstore/gen;bookstorev1";
+// The contract for the Worker (worker/src/gen) and the SPA (frontend/src/gen),
+// both generated with protoc-gen-es. The Go stack that also used this file
+// lives on the legacy/go-oracle branch (tag go-oracle-final).
 
 // ============================================================================
 // Enums

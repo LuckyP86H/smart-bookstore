@@ -156,7 +156,7 @@ async function resolveProjection(
   selector: WorkSelector,
 ): Promise<ProjectionRow | null> {
   // Precedence (fix round 2026-11-16, item 3): work_id WINS when both
-  // are set — stated identically in backend/proto/bookstore.proto's
+  // are set — stated identically in proto/bookstore.proto's
   // GetWorkRequest comment and pinned by a works.test.ts case. (The
   // proto previously claimed book_id wins; the code has always checked
   // workId first, and the frontend only ever passes one.)
