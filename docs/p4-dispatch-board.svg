@@ -2,7 +2,7 @@
 <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#7cc4ff"/></marker></defs>
 <rect width="1280" height="864" fill="#0f131a"/>
 <text x="16" y="38" font-size="21" font-weight="bold" fill="#e8ecf3">P4 Act 1 — remaining work, dispatch board</text>
-<text x="16" y="58" font-size="12.5" fill="#aeb8c8">Status 2026-11-28 · branch feat/worker-native-route-b @ e1a5ed8 · source of truth: docs/P4-BOOKS-FINAL-PLAN.md §16</text>
+<text x="16" y="58" font-size="12.5" fill="#aeb8c8">Status 2026-11-28 · branch feat/worker-native-route-b @ 2ed3a93 · source of truth: docs/P4-BOOKS-FINAL-PLAN.md §16</text>
 <text x="16" y="88" font-size="12" font-weight="bold" fill="#3fb950">MERGED</text>
 <rect x="16" y="98" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
 <text x="28" y="121" font-size="14" font-weight="bold" fill="#e8ecf3">PR 1 <tspan fill="#3fb950" font-size="12">✓ #62 · #74</tspan></text>
@@ -29,8 +29,8 @@
 <text x="28" y="583" font-size="14" font-weight="bold" fill="#e8ecf3">Wave 1 <tspan fill="#3fb950" font-size="12">✓ #81–#91</tspan></text>
 <text x="28" y="603" font-size="11.5" fill="#aeb8c8">H1 S1½ 8A 8C 9A 8B L1 + fixes</text>
 <rect x="16" y="626" width="180" height="58" rx="8" fill="#15301d" stroke="#3fb950"/>
-<text x="28" y="649" font-size="14" font-weight="bold" fill="#e8ecf3">Waves 2–3 <tspan fill="#3fb950" font-size="12">✓ #92–#102</tspan></text>
-<text x="28" y="669" font-size="11.5" fill="#aeb8c8">H2–H5 · decision 40 + docs</text>
+<text x="28" y="649" font-size="14" font-weight="bold" fill="#e8ecf3">Waves 2–3 <tspan fill="#3fb950" font-size="12">✓ #92–#103</tspan></text>
+<text x="28" y="669" font-size="11.5" fill="#aeb8c8">H2–H5 · decision 40 · 11 + 38</text>
 <rect x="210" y="70" width="788" height="232" rx="12" fill="#141922" stroke="#3a4356"/>
 <text x="224" y="89" font-size="12.5" font-weight="bold" fill="#aeb8c8">PR 8 · photo flows (Step 9)</text>
 <rect x="210" y="312" width="788" height="124" rx="12" fill="#141922" stroke="#3a4356"/>
@@ -133,18 +133,18 @@
 <text x="236" y="681" font-size="11" fill="#aeb8c8">H4 #97 · H5 #96 · gate 30/30</text>
 <rect x="482" y="604" width="244" height="86" rx="8" fill="#1d232e" stroke="#3fb950" stroke-width="1.6"/>
 <text x="494" y="628" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-D40</text>
-<rect x="623.2" y="613" width="95" height="19" rx="9.5" fill="#15301d" stroke="#3fb950"/>
-<text x="671" y="626.5" font-size="10" font-weight="bold" fill="#3fb950" text-anchor="middle">DONE #98 #102</text>
-<text x="494" y="648" font-size="12.5" fill="#e8ecf3">Decision 40</text>
-<text x="494" y="666" font-size="11" fill="#aeb8c8">unlinked half: #98</text>
-<text x="494" y="681" font-size="11" fill="#aeb8c8">ref-linked half: #102</text>
+<rect x="682.6" y="613" width="35" height="19" rx="9.5" fill="#15301d" stroke="#3fb950"/>
+<text x="700" y="626.5" font-size="10" font-weight="bold" fill="#3fb950" text-anchor="middle">DONE</text>
+<text x="494" y="648" font-size="12.5" fill="#e8ecf3">Decision 40 + blocking</text>
+<text x="494" y="666" font-size="11" fill="#aeb8c8">decision 40: #98 · #102</text>
+<text x="494" y="681" font-size="11" fill="#aeb8c8">items 11 + 38: #103</text>
 <rect x="740" y="604" width="244" height="86" rx="8" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
 <text x="752" y="628" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-N1</text>
-<rect x="907.6" y="613" width="68" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
-<text x="942" y="626.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">IN REVIEW</text>
-<text x="752" y="648" font-size="12.5" fill="#e8ecf3">Residue blocking</text>
-<text x="752" y="666" font-size="11" fill="#aeb8c8">listing↔listing evidence (11)</text>
-<text x="752" y="681" font-size="11" fill="#aeb8c8">UI for listing candidates (38)</text>
+<rect x="914.2" y="613" width="62" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
+<text x="945" y="626.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">BUILDING</text>
+<text x="752" y="648" font-size="12.5" fill="#e8ecf3">Latest-wins phase</text>
+<text x="752" y="666" font-size="11" fill="#aeb8c8">veto: newest bands + re-score (42)</text>
+<text x="752" y="681" font-size="11" fill="#aeb8c8">stretch: not_same unlinks (41)</text>
 <rect x="1014" y="70" width="250" height="500" rx="12" fill="#141922" stroke="#d29922"/>
 <text x="1028" y="92" font-size="12.5" font-weight="bold" fill="#d29922">OWNER INPUTS (only the owner)</text>
 <text x="1028" y="109" font-size="10.5" fill="#aeb8c8">PR 8's four = O1–O4 · O5–O8 also open</text>
@@ -173,8 +173,8 @@
 <text x="1038" y="517" font-size="12.5" font-weight="bold" fill="#d29922">O8<tspan fill="#e8ecf3" font-weight="normal"> Run the live-apply kit</tspan></text>
 <text x="1038" y="534" font-size="11" fill="#aeb8c8">unblocks → L2</text>
 <rect x="16" y="708" width="1248" height="58" rx="10" fill="#141922" stroke="#3a4356"/>
-<text x="30" y="732" font-size="12" fill="#e8ecf3">Owner decisions open (plan §16.6): 8A pre-reg numbers (8D) · re-embed timing (L2) · 8C reserve + fallback · seed NFKC · 9A veto rules · HEIC · decision 6 · round 3 · 分册 · not_same fix (41)</text>
-<text x="30" y="753" font-size="11" fill="#aeb8c8">8D waits on the 8A answers and L2 on the re-embed answer; the rest block no READY package. Agent work in review: 11 + 38 (residue blocking).</text>
+<text x="30" y="732" font-size="12" fill="#e8ecf3">Owner decisions open (plan §16.6): 8A pre-reg numbers (8D) · re-embed timing (L2) · 8C reserve + fallback · seed NFKC · 9A veto rules · HEIC · decision 6 · round 3 · 分册</text>
+<text x="30" y="753" font-size="11" fill="#aeb8c8">8D waits on the 8A answers and L2 on the re-embed answer; the rest block no READY package. Agent work now: items 42 + 41 (one phase; 42 gates L2).</text>
 <rect x="16" y="788" width="28" height="16" rx="4" fill="#1d232e" stroke="#3fb950" stroke-width="1.6"/>
 <text x="52" y="800" font-size="11.5" fill="#aeb8c8">DONE — merged</text>
 <rect x="163" y="788" width="28" height="16" rx="4" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
