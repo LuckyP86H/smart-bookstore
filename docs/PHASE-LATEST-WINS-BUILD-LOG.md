@@ -1,6 +1,6 @@
 # Latest-wins phase build log: items 42 + 41 (and #103's records)
 
-**Status: branch open for review.** Branch `feat/p4-phase-latest-wins`, cut from
+**Status: in review as #104.** Branch `feat/p4-phase-latest-wins`, cut from
 `feat/worker-native-route-b` @ `2ed3a93` (after #103). Built 2026-11-28. Nothing was written
 to a live database, nothing was deployed, and no secret was used.
 

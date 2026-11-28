@@ -140,8 +140,8 @@
 <text x="494" y="681" font-size="11" fill="#aeb8c8">items 11 + 38: #103</text>
 <rect x="740" y="604" width="244" height="86" rx="8" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
 <text x="752" y="628" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-N1</text>
-<rect x="914.2" y="613" width="62" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
-<text x="945" y="626.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">BUILDING</text>
+<rect x="874.6" y="613" width="101" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
+<text x="925" y="626.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">IN REVIEW #104</text>
 <text x="752" y="648" font-size="12.5" fill="#e8ecf3">Latest-wins phase</text>
 <text x="752" y="666" font-size="11" fill="#aeb8c8">veto: newest bands + re-score (42)</text>
 <text x="752" y="681" font-size="11" fill="#aeb8c8">stretch: not_same unlinks (41)</text>

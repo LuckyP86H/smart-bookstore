@@ -109,7 +109,7 @@ WORK_PACKAGES = [
        "done", "DONE", COLS[1], 604),
     WP("N1", "Latest-wins phase",
        ("veto: newest bands + re-score (42)", "stretch: not_same unlinks (41)"),
-       "now", "BUILDING", COLS[2], 604),
+       "now", "IN REVIEW #104", COLS[2], 604),
 ]
 
 EDGES = [("8A", "8D"), ("8C", "8D"), ("8B", "8E"), ("8C", "8E"),
