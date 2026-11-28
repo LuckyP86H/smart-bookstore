@@ -731,6 +731,10 @@ function residueFake(init: { links: [bigint, RLink][]; localWorks: [bigint, stri
     if (text.includes("SELECT id FROM public.model_versions")) return rows([{ id: 5n }]);
     if (text.includes("INSERT INTO ai_runs")) return rows([{ id: 42 }]);
     if (text.includes("UPDATE ai_runs")) return rows([{ id: 42 }]);
+    if (text.includes("SELECT created_from FROM public.local_works")) {
+      const from = state.localWorks.get(values[0] as bigint);
+      return rows(from === undefined ? [] : [{ created_from: from }]);
+    }
     if (text.includes("INSERT INTO public.local_works")) {
       const id = state.nextLocal;
       state.nextLocal += 1n;
@@ -894,10 +898,11 @@ describe("assertIdentity — residue 'same' on a local work goes through the gro
   });
 
   it("falls back (and rolls the routed write back) when the asserting listing is not residue", async () => {
-    // A is linked to a reference work: not in the residue population.
+    // A sits on a non-residue local work (demo.ts's): not in the residue
+    // population, and neither unlinked nor ref-linked, so no mint.
     const f = residueFake({
-      links: [[A, { edition: null, work: 21n, local: null, status: "confirmed" }], [B, rlink(11n)]],
-      localWorks: [[11n, "residue"]],
+      links: [[A, rlink(30n)], [B, rlink(11n)]],
+      localWorks: [[11n, "residue"], [30n, "demo_split"]],
     });
     const out = await assertIdentity(f.deps, sameLocal(A, 11n));
     expect(out.routedVia).toBeNull();
@@ -955,12 +960,15 @@ describe("assertIdentity — residue 'same' on a local work goes through the gro
     const f = residueFake({
       links: [
         [B, rlink(11n)],
-        [A, { edition: null, work: 21n, local: null, status: "confirmed" }],
+        [A, { edition: null, work: null, local: 11n, status: "confirmed" }],
       ],
       localWorks: [[11n, "residue"]],
     });
-    // A's direct local_work assertion pins L11 (and A).
-    await assertIdentity(f.deps, sameLocal(A, 11n));
+    // A pre-H3 direct local_work assertion pins L11 (and A).
+    f.state.assertions.push({
+      id: 90n, lk: "listing", li: A, rk: "local_work", ri: 11n,
+      relation: "same", level: "work", reason: null,
+    });
     const out = await assertIdentity(f.deps, sameLocal(U, 11n));
     expect(out.routedVia).toBeNull();
     expect(out.mintedLocalWorkId).toBeNull();
@@ -970,7 +978,7 @@ describe("assertIdentity — residue 'same' on a local work goes through the gro
     expect(f.state.links.get(U)?.local).toBe(11n);
     // No decision-40 receipt survives the fallback: the routed
     // transaction rolled back before its `link` receipt could be
-    // appended, and neither direct-path receipt carries one.
+    // appended, and the direct-path receipt carries none.
     expect(
       f.state.events.filter(
         (e) => (e["manifest"] as { decision?: string } | undefined)?.decision === "40",
@@ -981,6 +989,98 @@ describe("assertIdentity — residue 'same' on a local work goes through the gro
         (e) => e["event_type"] === "group_merge" || e["event_type"] === "group_split",
       ),
     ).toHaveLength(0);
+  });
+
+  // Decision 40, ref-linked half (owner's choice 2026-11-28: route
+  // through the check; a refusal keeps the reference link).
+  const R = 4n;
+  const refLink = (): RLink => ({ edition: null, work: 21n, local: null, status: "confirmed" });
+  const freshRef = () =>
+    residueFake({
+      links: [[B, rlink(11n)], [A, rlink(10n)], [C, rlink(12n)], [R, refLink()]],
+      localWorks: [[10n, "residue"], [11n, "residue"], [12n, "residue"]],
+    });
+  const d40 = (s: RState) =>
+    s.events.filter((e) => (e["manifest"] as { decision?: string } | undefined)?.decision === "40");
+
+  it("decision 40 ref-linked: the listing leaves its reference link and merges into the named group", async () => {
+    const f = freshRef();
+    const out = await assertIdentity(f.deps, sameLocal(R, 11n));
+    expect(out.routedVia).toEqual({ localWorkId: 11n, memberListingId: B });
+    expect(out.mintedLocalWorkId).toBe(500n);
+    expect(out.refLinkKept).toBeNull();
+    expect(out.linkStatus).toBe("linked");
+    expect(out.workRefId).toBeNull();
+    expect(out.localWorkId).toBe(11n);
+    expect(groupOf(f.state, R)).toEqual([B, R]);
+    expect(f.state.links.get(R)).toMatchObject({ work: null, local: 11n, status: "automatic" });
+    expect(f.state.events.map((e) => e["event_type"])).toEqual(["group_merge", "relink"]);
+    const [receipt] = d40(f.state);
+    expect(receipt["from_state"]).toMatchObject({ work_ref_id: "21", local_work_id: null });
+    expect(receipt["manifest"]).toMatchObject({
+      scope: "ref_linked",
+      minted_local_work_id: "500",
+      routing_outcome: "applied",
+    });
+    expect(f.state.assertions.every((a) => a.rk === "listing")).toBe(true);
+  });
+
+  it("decision 40 ref-linked: a refused merge rolls back and keeps the reference link", async () => {
+    const f = freshRef();
+    await assertIdentity(f.deps, notSameListing(A, R));
+    await assertIdentity(f.deps, sameLocal(A, 11n));
+    const hostOfB = f.state.links.get(B)?.local as bigint;
+    const eventsBefore = f.state.events.length;
+
+    const out = await assertIdentity(f.deps, sameLocal(R, hostOfB));
+    expect(out.linkStatus).toBe("unchanged");
+    expect(out.workRefId).toBe(21n);
+    expect(out.localWorkId).toBeNull();
+    expect(out.mintedLocalWorkId).toBeNull();
+    expect(out.routedVia).toEqual({ localWorkId: hostOfB, memberListingId: B });
+    expect(out.refLinkKept?.blocking[0].pair).toEqual([A, R]);
+    expect(out.refLinkKept?.assertionIds).toContain(out.assertionId);
+    expect(f.state.links.get(R)).toEqual(refLink());
+    // The mint rolled back with the routed transaction.
+    expect([...f.state.localWorks.keys()].sort()).toEqual([10n, 11n, 12n]);
+    // The human judgement is still recorded, as the listing↔listing row.
+    const last = f.state.assertions[f.state.assertions.length - 1];
+    expect(last).toMatchObject({ id: out.assertionId, li: R, rk: "listing", ri: B, relation: "same" });
+    expect(last.reason).toBe(`[local_work ${hostOfB} via listing 1]`);
+    // The link did not change, so no receipt was written.
+    expect(f.state.events.length).toBe(eventsBefore);
+    expect(d40(f.state)).toHaveLength(0);
+  });
+
+  it("decision 40 ref-linked falls back to the direct path when the target group is pinned", async () => {
+    const f = freshRef();
+    f.state.assertions.push({
+      id: 90n, lk: "listing", li: A, rk: "local_work", ri: 11n,
+      relation: "same", level: "work", reason: null,
+    });
+    // A's pin covers L11 only through A's own link; put A on L11 too.
+    (f.state.links.get(A) as RLink).local = 11n;
+    const out = await assertIdentity(f.deps, sameLocal(R, 11n));
+    expect(out.routedVia).toBeNull();
+    expect(out.mintedLocalWorkId).toBeNull();
+    expect([...f.state.localWorks.keys()].sort()).toEqual([10n, 11n, 12n]);
+    expect(f.state.links.get(R)).toMatchObject({ work: null, local: 11n, status: "confirmed" });
+    expect(d40(f.state)).toHaveLength(0);
+  });
+
+  it("decision 40 ref-linked: an older ref 'same' does not pull the routed listing back on re-derive", async () => {
+    const f = freshRef();
+    // R's reference link came from a human 'same' on ref work 21.
+    f.state.assertions.push({
+      id: 80n, lk: "listing", li: R, rk: "ref_work", ri: 21n,
+      relation: "same", level: "work", reason: null,
+    });
+    f.state.nextId = 81n;
+    await assertIdentity(f.deps, sameLocal(R, 11n));
+    expect(groupOf(f.state, R)).toEqual([B, R]);
+    const again = await rederiveListing(f.deps, R, "sweep");
+    expect(again.linkStatus).toBe("unchanged");
+    expect(f.state.links.get(R)).toMatchObject({ work: null, local: 11n });
   });
 
   it("a 'listing' candidate cannot name the listing itself", async () => {

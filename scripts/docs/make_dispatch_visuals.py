@@ -105,11 +105,11 @@ WORK_PACKAGES = [
        ("H1 #82 · H2 #93 · H3 #94", "H4 #97 · H5 #96 · gate 30/30"),
        "done", "DONE", COLS[0], 604),
     WP("D40", "Decision 40",
-       ("unlinked half merged: #98", "ref-linked half: owner's nod"),
-       "part", "DONE #98 · ½", COLS[1], 604),
+       ("unlinked half merged: #98", "ref-linked half: built, in review"),
+       "now", "#98 · REVIEW", COLS[1], 604),
     WP("N1", "Owner-nod design",
        ("listing↔listing evidence (11)", "UI for listing candidates (38)"),
-       "gated", "NEEDS NOD", COLS[2], 604),
+       "after", "APPROVED · NEXT", COLS[2], 604),
 ]
 
 EDGES = [("8A", "8D"), ("8C", "8D"), ("8B", "8E"), ("8C", "8E"),
@@ -128,17 +128,17 @@ OWNER_INPUTS = [
 
 DECISIONS = (
     "Owner decisions open (plan §16.6): 8A pre-reg numbers (8D) · re-embed timing (L2) · "
-    "8C reserve + fallback · seed NFKC · 9A veto rules · HEIC · decision 6 · round 3 · 分册"
+    "8C reserve + fallback · seed NFKC · 9A veto rules · HEIC · decision 6 · round 3 · 分册 · not_same fix (41)"
 )
 DECISIONS_NOTE = ("8D waits on the 8A answers and L2 on the re-embed answer; the rest block "
-                  "no READY package. Nothing is agent-ready without owner input.")
+                  "no READY package. Agent work next: decision 40 in review, then 11 + 38.")
 
 # GIF frames: (caption, highlighted ids). "DONE" = merged column,
 # "O:<ids>" = owner-input rows lit, "LANES" = everything.
 WAVES = [
     ("Today: PRs 1–7, waves 1–3 and #98–#100 are merged; head ceca86d.",
      {"DONE", "8A", "8B", "8C", "9A", "L1", "H1", "S1"}),
-    ("Nothing agent-ready is left: 40's ref-linked half and 11 need a nod; L2 needs O8.",
+    ("Owner nods (11-28): 40's ref-linked half is in review; 11 + 38 follow it. L2 needs O8.",
      {"D40", "N1", "L2", "O:O8"}),
     ("Owner sends O1 + O3 and answers 8A's questions: 8D runs the benchmark.",
      {"8D", "O:O1", "O:O3"}),

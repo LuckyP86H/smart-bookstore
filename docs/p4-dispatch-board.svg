@@ -131,17 +131,17 @@
 <text x="236" y="648" font-size="12.5" fill="#e8ecf3">Hygiene, waves 1–3</text>
 <text x="236" y="666" font-size="11" fill="#aeb8c8">H1 #82 · H2 #93 · H3 #94</text>
 <text x="236" y="681" font-size="11" fill="#aeb8c8">H4 #97 · H5 #96 · gate 30/30</text>
-<rect x="482" y="604" width="244" height="86" rx="8" fill="#1d232e" stroke="#d29922" stroke-width="1.6"/>
+<rect x="482" y="604" width="244" height="86" rx="8" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>
 <text x="494" y="628" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-D40</text>
-<rect x="629.8" y="613" width="88" height="19" rx="9.5" fill="#33270d" stroke="#d29922"/>
-<text x="674" y="626.5" font-size="10" font-weight="bold" fill="#d29922" text-anchor="middle">DONE #98 · ½</text>
+<rect x="629.8" y="613" width="88" height="19" rx="9.5" fill="#0d2240" stroke="#58a6ff"/>
+<text x="674" y="626.5" font-size="10" font-weight="bold" fill="#58a6ff" text-anchor="middle">#98 · REVIEW</text>
 <text x="494" y="648" font-size="12.5" fill="#e8ecf3">Decision 40</text>
 <text x="494" y="666" font-size="11" fill="#aeb8c8">unlinked half merged: #98</text>
-<text x="494" y="681" font-size="11" fill="#aeb8c8">ref-linked half: owner's nod</text>
-<rect x="740" y="604" width="244" height="86" rx="8" fill="#1d232e" stroke="#d29922" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="494" y="681" font-size="11" fill="#aeb8c8">ref-linked half: built, in review</text>
+<rect x="740" y="604" width="244" height="86" rx="8" fill="#1d232e" stroke="#8b949e" stroke-width="1.6" stroke-dasharray="6 4"/>
 <text x="752" y="628" font-size="13.5" font-weight="bold" fill="#e8ecf3">WP-N1</text>
-<rect x="907.6" y="613" width="68" height="19" rx="9.5" fill="#33270d" stroke="#d29922"/>
-<text x="942" y="626.5" font-size="10" font-weight="bold" fill="#d29922" text-anchor="middle">NEEDS NOD</text>
+<rect x="868.0" y="613" width="108" height="19" rx="9.5" fill="#22272e" stroke="#8b949e"/>
+<text x="922" y="626.5" font-size="10" font-weight="bold" fill="#8b949e" text-anchor="middle">APPROVED · NEXT</text>
 <text x="752" y="648" font-size="12.5" fill="#e8ecf3">Owner-nod design</text>
 <text x="752" y="666" font-size="11" fill="#aeb8c8">listing↔listing evidence (11)</text>
 <text x="752" y="681" font-size="11" fill="#aeb8c8">UI for listing candidates (38)</text>
@@ -173,8 +173,8 @@
 <text x="1038" y="517" font-size="12.5" font-weight="bold" fill="#d29922">O8<tspan fill="#e8ecf3" font-weight="normal"> Run the live-apply kit</tspan></text>
 <text x="1038" y="534" font-size="11" fill="#aeb8c8">unblocks → L2</text>
 <rect x="16" y="708" width="1248" height="58" rx="10" fill="#141922" stroke="#3a4356"/>
-<text x="30" y="732" font-size="12" fill="#e8ecf3">Owner decisions open (plan §16.6): 8A pre-reg numbers (8D) · re-embed timing (L2) · 8C reserve + fallback · seed NFKC · 9A veto rules · HEIC · decision 6 · round 3 · 分册</text>
-<text x="30" y="753" font-size="11" fill="#aeb8c8">8D waits on the 8A answers and L2 on the re-embed answer; the rest block no READY package. Nothing is agent-ready without owner input.</text>
+<text x="30" y="732" font-size="12" fill="#e8ecf3">Owner decisions open (plan §16.6): 8A pre-reg numbers (8D) · re-embed timing (L2) · 8C reserve + fallback · seed NFKC · 9A veto rules · HEIC · decision 6 · round 3 · 分册 · not_same fix (41)</text>
+<text x="30" y="753" font-size="11" fill="#aeb8c8">8D waits on the 8A answers and L2 on the re-embed answer; the rest block no READY package. Agent work next: decision 40 in review, then 11 + 38.</text>
 <rect x="16" y="788" width="28" height="16" rx="4" fill="#1d232e" stroke="#3fb950" stroke-width="1.6"/>
 <text x="52" y="800" font-size="11.5" fill="#aeb8c8">DONE — merged</text>
 <rect x="163" y="788" width="28" height="16" rx="4" fill="#1d232e" stroke="#58a6ff" stroke-width="1.6"/>

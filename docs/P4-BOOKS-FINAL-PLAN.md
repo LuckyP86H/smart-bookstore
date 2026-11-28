@@ -1025,8 +1025,11 @@ reported back, not made. For a merged package, "Owns" records what it actually c
 | **H5** | Hygiene | **DONE #96** | §16.6 item 39: sweep step 1a ignores listing↔listing assertions (`right_kind <> 'listing'` in its row source and both newest-assertion subqueries), since `deriveListingInTx` acts on none of them; step 1c regroups them | `worker/src/db/sweep.ts`, `worker/src/db/sweep.test.ts` | H3 ✓ | **Met:** npm 457/457 (4 new; they fail against the old `sweep.ts`); worker typecheck clean; PR 5 gate 17/17; a scratch-PG old-vs-new check of 1a/1c 12/12 (not committed) |
 
 **Next.** Waves 2 and 3 (H2–H5) are merged, and no package is agent-ready without owner input.
-Decision 40's unlinked half merged as #98 (`03617ec`); its ref-linked half waits on the owner's
-nod. Owner-gated: **L2** as soon as the
+Decision 40's unlinked half merged as #98 (`03617ec`). The owner chose the ref-linked half's design on
+2026-11-28 (route through the check; a refusal keeps the reference link); it is built on
+`feat/p4-d40-ref-linked` (`docs/DECISION-40-REF-LINKED-BUILD-LOG.md`) and closes item 40.
+Item 11 (with 38) was approved as proposed the same day and starts from that PR's merge, since
+both edit `pathb.ts`. Owner-gated: **L2** as soon as the
 owner runs O8; **S1**'s run on O6; **8D** on O1 + O3 and the
 answers to 8A's questions; **9B** on O7. **8E** follows 8D. **9C runs last** and alone.
 
@@ -1163,7 +1166,7 @@ Paste this block, plus one WP row from §16.3, into each agent's brief. That is 
   typecheck, root build with zero `localhost` strings, `test_pathb.py`, `test_benchmarks.py`,
   `test_reembed_books.py` (needs the VM's `dynamic_credentials`, or a local stub as H1 used), plus
   the PR 5/6/7 Postgres gates when SQL is touched, and the suites of any wave-1 package whose files
-  you import. Baseline at `ceca86d`: npm 460/460 (35 files), `test_reembed_books.py` 23/23, `test_pathb.py` + `test_benchmarks.py` 36/36, 9A residue gate 30/30, `scripts/enzh` 24, `scripts/live-apply/tests` 38
+  you import. Baseline at `ceca86d`: npm 460/460 (35 files), `test_reembed_books.py` 23/23, `test_pathb.py` + `test_benchmarks.py` 36/36, 9A residue gate 30/30 (37/37 with decision 40's ref-linked half, which adds 7 checks), `scripts/enzh` 24, `scripts/live-apply/tests` 38
   (with scratch PG), `scripts/photo` 57.
   Unchanged since `4cbbc31`: PR 7 gate 11/11, PR 6 19/19, PR 5 17/17, catalogue selftest 27 PASS /
   1 WARN / 0 FAIL.
@@ -1187,7 +1190,7 @@ here. Other sections point here instead of repeating it.
 
 | # | Follow-up | Owner | From |
 |---|---|---|---|
-| 11 | Nothing writes listing↔listing evidence (`candidate_listing_id`), so only `not_same` assertions constrain residue groups. Proposal: in `resolveListingPathB`, score the top-k other residue listings through `pathb_bands` and write that evidence | own PR after H3 (owner's nod on the design) | 9A Needs 3 |
+| 11 | Nothing writes listing↔listing evidence (`candidate_listing_id`), so only `not_same` assertions constrain residue groups. Proposal: in `resolveListingPathB`, score the top-k other residue listings through `pathb_bands` and write that evidence | own PR after decision 40's ref-linked half (owner approved as proposed, 2026-11-28) | 9A Needs 3 |
 | 12 | 8D's runner contract: JSONL answers with explicit `null` for "not printed"; a truthful `attempt`; the three PR-9 measurement rows per invocation; flow (b) triggered from the pre-model shortlist; system names `jev` / `workers_ai_vision`. Confirm 8C's assumptions A2, A5, A7 and A9 against real responses | 8D | 8A Needs; 8C Needs |
 | 13 | iOS Safari (and Firefox) orientation-6 check of `canvas.ts`, repeated from the Chrome check in 8B's log, **before** `PhotoCapture` is mounted. A browser that ignored orientation would store sideways pixels the server cannot detect. This is an 8E gate precondition | 8E | 8B browser check |
 | 14 | Decide when mounting: (a) idempotency: each upload mints a fresh key, so a re-pick after a network failure leaves a second copy (≤ 4 MiB orphan); (b) `/api/photos` answers OPTIONS with 405, which is fine same-origin but fails a cross-origin dev preflight | 8E | 8B Needs 5 |
@@ -1202,6 +1205,7 @@ here. Other sections point here instead of repeating it.
 | 21e | 8C built Choice and Noul only, no Score (A6). 8A's pre-registration must say whether any §7.4 decision needs Score answers; if so, amend it before the first photo and add Score to 8C's clients in 8D | owner, then 8D | #85 review |
 | 37 | `backend/proto/bookstore.proto:484`'s `candidate_kind` comment omits `"listing"` (comment only; no gen change) | 8E (it edits the proto) | H3 Needs 2 |
 | 38 | No UI sends `candidate_kind = 'listing'` yet, so listing↔listing assertions come only from the API | item 11's PR or 8E | H3 Needs 4 |
+| 41 | `deriveListingInTx` never unlinks on a `not_same` that follows a `same` on the **same** reference target: with any `same` present `target` is a fresh object, so the `target === existing` test that gates the `not_same` check is always false (probe: `same` ref_work 21, then `not_same` ref_work 21, leaves the listing on 21). Its own comment says such a `not_same` unlinks. Fix: apply "latest assertion per pair wins" to ref/local pairs before choosing, with a test | own PR (it changes a PR 5 rule; owner's nod) | decision 40 ref-linked build log |
 
 **Owner decisions, by the package they block**
 
@@ -1217,7 +1221,6 @@ here. Other sections point here instead of repeating it.
 | 29 | H1: should the seeds adopt NFKC? It means deleting `nfkc=False` in two places, and changes 0 of the 17,479 slice ISBNs | a new PR, if adopted | #82 |
 | 30 | Flow (b) in assisted entry (§16.4 item 6): a UI change | — (new UI work) | 8C parked items |
 | 31 | Decision 6 revisit (§16.4 item 4), Path B round 3 (item 8), embedding ~1k completion works (item 9), a ZH refit under §11, and the VOLUME_RE / 分册 question | — | §16.4 |
-| 40 | **Decided 2026-11-27; the unlinked half merged as #98 (`03617ec`).** A `local_work` `same` from a listing **not** in the residue took the direct, unchecked path. The owner approved `automatic`, unlinked-only: the listing mints a singleton residue local work at assertion time (`created_from = 'residue'`) and routes through the residue check, so §3.2 rule 5 can refuse the merge; a pinned target group keeps the direct path and the mint rolls back. **Still open:** a ref-linked listing's `local_work` `same` still takes the direct, unchecked path | a new PR on the owner's nod (ref-linked half) | #94 · #98 |
 
 **Carried from before wave 1** (owner unless noted): the P3 parity harness's real-Postgres
 concurrency check (DEPLOY.md "Parity with the Go backend → Still open"); the selftest's standing WARN
