@@ -480,6 +480,9 @@ export function createMerchantService(
               workTitle: p.workTitle ?? "",
               score: p.score ?? 0,
               bandsJson: p.bands === null ? "" : JSON.stringify(p.bands),
+              candidateListingId: p.candidateListingId ?? 0n,
+              candidateListingTitle: p.candidateListingTitle ?? "",
+              candidateListingAuthor: p.candidateListingAuthor ?? "",
             }),
           ),
         });

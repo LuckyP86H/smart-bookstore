@@ -3,8 +3,7 @@
 # pathb.ts assertIdentity and sweep.ts runSweep, through db/client.ts)
 # with the repo's own esbuild, then runs gate.py against a scratch
 # Postgres. Never point this at a live database: the gate DROPS and
-# recreates sb_wp9a_gate / sb_wp9a_gate_b / sb_wp9a_gate_c /
-# sb_wp9a_gate_d, and refuses
+# recreates sb_wp9a_gate and sb_wp9a_gate_b ... sb_wp9a_gate_e, and refuses
 # any host other than 127.0.0.1 / localhost.
 #
 # Scratch cluster: either bring your own (RESIDUE_GATE_ADMIN), or let

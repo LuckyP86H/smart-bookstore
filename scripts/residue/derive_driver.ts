@@ -12,6 +12,10 @@
 //                         through the group check (WP-H3 item 7b)
 //   {"op":"sweep"}        sweep.ts runSweep, whose step 1c enqueues and
 //                         runs residue_regroup (WP-H3 item 7c)
+//   {"op":"sweep","pathb":true}  the same with Path B on, so step 1b
+//                         enqueues and runs pathb_resolve, which writes
+//                         the residue blocking's listing↔listing
+//                         evidence (§16.6 item 11)
 
 import type { Env } from "../../worker/src/env";
 import { createDb } from "../../worker/src/db/client";
@@ -49,7 +53,7 @@ async function main(): Promise<void> {
         run: db.run,
         begin: db.begin,
         workerId: "wp9a-gate-sweep",
-        pathbEnabled: false,
+        pathbEnabled: op["pathb"] === true,
       });
     } else {
       throw new Error(`derive_driver: unknown op ${JSON.stringify(op["op"])}`);

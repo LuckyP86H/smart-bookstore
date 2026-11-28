@@ -465,6 +465,13 @@ message ReviewProposal {
   // The evidence bands as a JSON object (the review screen renders
   // the bands from it; the stored evidence row is the truth).
   string bands_json = 9;
+  // Set (non-zero) when the proposal is listing↔listing residue
+  // evidence (§16.6 item 11): the other listing, not a reference
+  // edition. edition_id / work_id are then 0, and the review screen
+  // asserts with candidate_kind "listing".
+  int64 candidate_listing_id = 10;
+  string candidate_listing_title = 11;
+  string candidate_listing_author = 12;
 }
 
 message ListReviewBandRequest {
@@ -481,7 +488,7 @@ message ListReviewBandResponse {
 // screen (the reviewer confirming or rejecting a proposal).
 message AssertIdentityRequest {
   int64 listing_id = 1;
-  // "ref_work", "ref_edition" or "local_work".
+  // "ref_work", "ref_edition", "local_work" or "listing".
   string candidate_kind = 2;
   int64 candidate_id = 3;
   // "same" or "not_same".

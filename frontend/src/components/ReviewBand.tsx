@@ -11,6 +11,13 @@ import './ReviewBand.css';
 // suppresses the proposal (and any identical re-proposal) from then
 // on; a confirmed link survives re-derivation because the assertion,
 // not the derived link, is the stored truth.
+//
+// Residue proposals (§16.6 items 11 and 38) pair a listing with
+// ANOTHER LISTING rather than a reference work: two listings that may
+// be the same book, neither found in the reference. They assert with
+// candidate_kind "listing"; "same" groups them under one local work
+// (the residue group check can still refuse it), "not the same" keeps
+// them apart for good.
 
 type MerchantClient = ReturnType<typeof createMerchantClient>;
 
@@ -80,20 +87,29 @@ function ReviewBand({ client }: ReviewBandProps) {
   const act = async (proposal: ReviewProposal, relation: 'same' | 'not_same') => {
     setError(null);
     setNotice(null);
+    const isListingPair = proposal.candidateListingId !== 0n;
     try {
       const out = await client.assertIdentity({
         listingId: proposal.listingId,
-        candidateKind: 'ref_work',
-        candidateId: proposal.workId,
+        candidateKind: isListingPair ? 'listing' : 'ref_work',
+        candidateId: isListingPair ? proposal.candidateListingId : proposal.workId,
         relation,
         level: 'work',
         reason: relation === 'same' ? 'review band confirm' : 'review band: not the same',
       });
-      setNotice(
-        relation === 'same'
-          ? `Confirmed: listing linked (${out.linkStatus}).`
-          : `Recorded as not the same — this proposal is suppressed from now on (${out.suppressedProposals} suppressed).`,
-      );
+      if (isListingPair) {
+        setNotice(
+          relation === 'same'
+            ? `Recorded as the same book — the residue grouping re-ran (listing ${out.linkStatus}).`
+            : 'Recorded as not the same — these two listings will not be grouped, and the proposal is removed.',
+        );
+      } else {
+        setNotice(
+          relation === 'same'
+            ? `Confirmed: listing linked (${out.linkStatus}).`
+            : `Recorded as not the same — this proposal is suppressed from now on (${out.suppressedProposals} suppressed).`,
+        );
+      }
       setLoading(true);
       await load();
     } catch (err) {
@@ -126,8 +142,18 @@ function ReviewBand({ client }: ReviewBandProps) {
               <div className="review-proposal-head">
                 <strong>{p.listingTitle}</strong>
                 {p.listingAuthor && <> by {p.listingAuthor}</>}
-                {' → proposed work: '}
-                <strong>{p.workTitle}</strong>
+                {p.candidateListingId !== 0n ? (
+                  <>
+                    {' → possibly the same book as listing: '}
+                    <strong>{p.candidateListingTitle}</strong>
+                    {p.candidateListingAuthor && <> by {p.candidateListingAuthor}</>}
+                  </>
+                ) : (
+                  <>
+                    {' → proposed work: '}
+                    <strong>{p.workTitle}</strong>
+                  </>
+                )}
                 {' · score '}
                 {p.score.toFixed(2)}
               </div>

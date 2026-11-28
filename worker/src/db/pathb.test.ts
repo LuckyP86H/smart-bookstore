@@ -87,6 +87,7 @@ interface FakeEvidence {
   id: bigint;
   listing_id: bigint;
   candidate_edition_id: bigint;
+  candidate_listing_id?: bigint;
   bands: Bands;
   outcome: string;
 }
@@ -112,6 +113,12 @@ class FakeDb {
     status: string | null;
   } | null = null;
   facetIsbn13: string | null = null;
+  /** Item 11: whether the resolving listing has no reference link, and
+   * the other non-reference listings its residue blocking returns. */
+  residueEligible = false;
+  residueCandidates: QueryRow[] = [];
+  /** aliasAuthorNames rows by normalised author key. */
+  aliasesFor: Record<string, QueryRow[]> = {};
   upperThreshold: number | null = null;
   omitUpperKey = false;
   private nextId = 100n;
@@ -137,7 +144,18 @@ class FakeDb {
       return rows(CANDIDATES);
     }
     if (text.includes("FROM public.ref_author_aliases")) {
+      if (text.includes("ra.name AS author_name")) {
+        return rows(this.aliasesFor[values[0] as string] ?? []);
+      }
       return rows([]);
+    }
+    if (text.includes("jsonb_array_length")) {
+      return rows(
+        this.evidence
+          .filter((e) => e.candidate_listing_id !== undefined && e.bands.work_veto.length > 0)
+          .filter((e) => e.listing_id === values[0] || e.candidate_listing_id === values[0])
+          .map((e) => ({ listing_id: e.listing_id, candidate_listing_id: e.candidate_listing_id })),
+      );
     }
     if (text.includes("FROM public.pathb_bands")) {
       const v = values as unknown[];
@@ -170,6 +188,47 @@ class FakeDb {
           edition_veto: [],
         },
       ]);
+    }
+    if (text.includes("SELECT 1 AS ok")) {
+      return rows(this.residueEligible ? [{ ok: 1 }] : []);
+    }
+    if (text.includes("FROM public.books b") && text.includes("LEFT JOIN public.listing_facets f")) {
+      return rows(this.residueCandidates);
+    }
+    if (text.includes("unnest($2::text[])")) {
+      const [key, keys] = values as [string, string[]];
+      return rows(keys.map((k) => ({ s: k === key ? 1 : 0.5 })));
+    }
+    if (text.includes("SELECT left_id, right_id FROM public.assertions")) {
+      return rows(
+        this.assertions
+          .filter((a) => a.right_kind === "listing" && a.relation === "not_same")
+          .map((a) => ({ left_id: a.left_id, right_id: a.right_id })),
+      );
+    }
+    if (text.includes("SELECT listing_id, candidate_listing_id, bands FROM public.evidence")) {
+      return rows(
+        this.evidence
+          .filter((e) => e.candidate_listing_id !== undefined)
+          .filter((e) => e.listing_id === values[0] || e.candidate_listing_id === values[0])
+          .map((e) => ({
+            listing_id: e.listing_id,
+            candidate_listing_id: e.candidate_listing_id,
+            bands: e.bands,
+          })),
+      );
+    }
+    if (text.includes("INSERT INTO public.evidence") && text.includes("candidate_listing_id")) {
+      const id = this.nextId++;
+      this.evidence.push({
+        id,
+        listing_id: values[0] as bigint,
+        candidate_edition_id: 0n,
+        candidate_listing_id: values[1] as bigint,
+        bands: values[2] as unknown as Bands,
+        outcome: values[6] as string,
+      });
+      return rows([{ id }]);
     }
     if (text.includes("SELECT right_kind, right_id, relation FROM public.assertions")) {
       return rows(
@@ -210,7 +269,7 @@ class FakeDb {
     if (text.includes("SELECT candidate_edition_id, bands FROM public.evidence")) {
       return rows(
         this.evidence
-          .filter((e) => e.listing_id === values[0])
+          .filter((e) => e.listing_id === values[0] && e.candidate_listing_id === undefined)
           .map((e) => ({ candidate_edition_id: e.candidate_edition_id, bands: e.bands })),
       );
     }
@@ -515,6 +574,104 @@ describe("resolveListingPathB — evidence, negative lineage, no links", () => {
   });
 });
 
+describe("resolveListingPathB — residue blocking writes listing↔listing evidence (§16.6 item 11)", () => {
+  const other = (id: bigint, title: string, author: string): QueryRow => ({
+    listing_id: id,
+    title,
+    author,
+    publisher: null,
+    publication_year: null,
+    page_count: null,
+    language: null,
+    isbn13: null,
+    unified_book_number: null,
+  });
+  const fresh = () => {
+    const db = new FakeDb();
+    db.residueEligible = true;
+    db.residueCandidates = [
+      other(70n, "Effective Java", "Joshua Bloch"),
+      other(71n, "Effective Java", "Somebody Else"),
+    ];
+    return db;
+  };
+  const pairs = (db: FakeDb) => db.evidence.filter((e) => e.candidate_listing_id !== undefined);
+
+  it("scores the blocking candidates and writes one evidence row per pair, vetoes rejected", async () => {
+    const db = fresh();
+    const out = await resolveListingPathB(db.deps(), LISTING);
+    expect(out.listingRanked.map((c) => c.candidateListingId).sort()).toEqual([70n, 71n]);
+    const byId = new Map(pairs(db).map((e) => [e.candidate_listing_id, e]));
+    expect(byId.get(70n)).toMatchObject({ listing_id: 55n, outcome: "proposed" });
+    expect(byId.get(70n)?.bands.work_veto).toEqual([]);
+    // A different author is an author_conflict work veto: rejected,
+    // and the veto is what residue.ts will bind on.
+    expect(byId.get(71n)).toMatchObject({ outcome: "rejected" });
+    expect(byId.get(71n)?.bands.work_veto).toContain("author_conflict");
+    // The edition evidence is still written alongside, in one run.
+    expect(db.evidence.filter((e) => e.candidate_listing_id === undefined)).toHaveLength(2);
+    expect(db.callsTo("INSERT INTO ai_runs")).toHaveLength(1);
+    expect(db.link).toBeNull();
+  });
+
+  it("does not block a listing that has a reference link", async () => {
+    const db = fresh();
+    db.residueEligible = false;
+    const out = await resolveListingPathB(db.deps(), LISTING);
+    expect(out.listingRanked).toEqual([]);
+    expect(pairs(db)).toHaveLength(0);
+    expect(db.callsTo("LEFT JOIN public.listing_facets f")).toHaveLength(0);
+  });
+
+  it("does not re-write a pair already scored with identical bands, from either side", async () => {
+    const db = fresh();
+    await resolveListingPathB(db.deps(), LISTING);
+    expect(pairs(db)).toHaveLength(2);
+    await resolveListingPathB(db.deps(), LISTING);
+    expect(pairs(db)).toHaveLength(2);
+    // Flip the stored direction of the 70 row: still recognised.
+    const row = pairs(db).find((e) => e.candidate_listing_id === 70n) as FakeEvidence;
+    row.listing_id = 70n;
+    row.candidate_listing_id = 55n;
+    await resolveListingPathB(db.deps(), LISTING);
+    expect(pairs(db)).toHaveLength(2);
+  });
+
+  it("the author verdict is symmetric: an alias known only from the candidate's side is not a veto", async () => {
+    const db = new FakeDb();
+    db.residueEligible = true;
+    db.residueCandidates = [other(70n, "Effective Java", "Mark Twain")];
+    // Only "Mark Twain" resolves an alias (to Samuel Clemens); resolving
+    // FROM "Samuel Clemens" alone would say author_conflict.
+    db.aliasesFor["mark twain"] = [{ author_name: "Samuel Clemens", pinyin_key: null }];
+    const out = await resolveListingPathB(db.deps(), { ...LISTING, author: "Samuel Clemens" });
+    const c70 = out.listingRanked[0];
+    expect(c70.bands.author_band).toBe("alias");
+    expect(c70.bands.work_veto).toEqual([]);
+    expect(c70.outcome).toBe("proposed");
+  });
+
+  it("a pair that already carries a stored work veto is rejected, whatever this side scores", async () => {
+    const db = fresh();
+    db.evidence.push({
+      id: 1n, listing_id: 70n, candidate_edition_id: 0n, candidate_listing_id: 55n, outcome: "rejected",
+      bands: { ...({} as Bands), work_veto: ["abridgement_mismatch"], edition_veto: [] } as Bands,
+    });
+    const out = await resolveListingPathB(db.deps(), LISTING);
+    const c70 = out.listingRanked.find((c) => c.candidateListingId === 70n);
+    expect(c70).toMatchObject({ outcome: "rejected", rejectReason: "stored_work_veto" });
+    expect(c70?.bands.work_veto).toEqual([]);
+  });
+
+  it("a listing↔listing not_same on the pair rejects it before scoring decides", async () => {
+    const db = fresh();
+    db.assertions.push({ id: 1n, left_id: 70n, right_kind: "listing", right_id: 55n, relation: "not_same", level: "work" });
+    const out = await resolveListingPathB(db.deps(), LISTING);
+    const c70 = out.listingRanked.find((c) => c.candidateListingId === 70n);
+    expect(c70).toMatchObject({ outcome: "rejected", rejectReason: "not_same_assertion" });
+  });
+});
+
 describe("assertIdentity — the shared write path (exit-gate behaviours)", () => {
   it("assisted entry: 'same' on an edition links, recovers the ISBN into the facet ONLY, and receipts it", async () => {
     const db = new FakeDb();
@@ -654,16 +811,25 @@ interface RState {
   localWorks: Map<bigint, string>;
   assertions: RAssertion[];
   events: Record<string, unknown>[];
+  /** Listing pairs whose proposed listing↔listing evidence a
+   * 'not_same' rejected (item 38's suppression). */
+  rejectedPairs: [bigint, bigint][];
   nextId: bigint;
   nextLocal: bigint;
 }
 
-function residueFake(init: { links: [bigint, RLink][]; localWorks: [bigint, string][] }) {
+function residueFake(init: {
+  links: [bigint, RLink][];
+  localWorks: [bigint, string][];
+  /** Simulates a link that moved under mintResidueSingleton's guard. */
+  failMintFor?: bigint;
+}) {
   let state: RState = {
     links: new Map(init.links),
     localWorks: new Map(init.localWorks),
     assertions: [],
     events: [],
+    rejectedPairs: [],
     nextId: 1n,
     nextLocal: 500n,
   };
@@ -727,6 +893,10 @@ function residueFake(init: { links: [bigint, RLink][]; localWorks: [bigint, stri
           .map((a) => ({ id: a.id, right_kind: a.rk, right_id: a.ri, relation: a.relation, level: a.level })),
       );
     }
+    if (text.includes("UPDATE public.evidence SET outcome = 'rejected'")) {
+      state.rejectedPairs.push([values[0] as bigint, values[1] as bigint]);
+      return rows([]);
+    }
     if (text.includes("FROM public.evidence")) return rows([]);
     if (text.includes("SELECT id FROM public.model_versions")) return rows([{ id: 5n }]);
     if (text.includes("INSERT INTO ai_runs")) return rows([{ id: 42 }]);
@@ -750,6 +920,7 @@ function residueFake(init: { links: [bigint, RLink][]; localWorks: [bigint, stri
       return rows([{ listing_id: listing }]);
     }
     if (text.includes("INSERT INTO public.listing_links")) {
+      if (init.failMintFor !== undefined && values[0] === init.failMintFor) return rows([]);
       state.links.set(values[0] as bigint, {
         edition: values[1] as bigint | null,
         work: values[2] as bigint | null,
@@ -769,6 +940,7 @@ function residueFake(init: { links: [bigint, RLink][]; localWorks: [bigint, stri
     localWorks: new Map(s.localWorks),
     assertions: s.assertions.map((a) => ({ ...a })),
     events: [...s.events],
+    rejectedPairs: [...s.rejectedPairs],
     nextId: s.nextId,
     nextLocal: s.nextLocal,
   });
@@ -1081,6 +1253,56 @@ describe("assertIdentity — residue 'same' on a local work goes through the gro
     const again = await rederiveListing(f.deps, R, "sweep");
     expect(again.linkStatus).toBe("unchanged");
     expect(f.state.links.get(R)).toMatchObject({ work: null, local: 11n });
+  });
+
+  it("item 38: a listing 'same' between two unlinked listings mints both and groups them", async () => {
+    const X = 7n;
+    const Y = 8n;
+    const f = residueFake({ links: [], localWorks: [] });
+    const out = await assertIdentity(f.deps, { ...notSameListing(X, Y), relation: "same" });
+    expect(out.mintedLocalWorkId).toBe(500n);
+    expect(f.state.links.get(X)?.local).toBe(f.state.links.get(Y)?.local);
+    expect(groupOf(f.state, X)).toEqual([X, Y]);
+    const mints = d40(f.state);
+    expect(mints.map((e) => e["listing_id"])).toEqual([X, Y]);
+    expect(mints.every((e) => (e["manifest"] as Record<string, unknown>)["via"] === "listing_same")).toBe(true);
+  });
+
+  it("item 38: with a ref-linked endpoint the pair is ignored, so the other side's mint rolls back", async () => {
+    const X = 7n;
+    const f = residueFake({ links: [[R, refLink()]], localWorks: [] });
+    const out = await assertIdentity(f.deps, { ...notSameListing(X, R), relation: "same" });
+    expect(f.state.links.get(R)).toEqual(refLink());
+    expect(f.state.links.has(X)).toBe(false);
+    expect(f.state.localWorks.size).toBe(0);
+    expect(out.mintedLocalWorkId).toBeNull();
+    expect(out.residue?.ignored.map((i) => i.reason)).toContain("endpoint_not_residue");
+    expect(d40(f.state)).toHaveLength(0);
+    // The human judgement is still recorded, once.
+    expect(f.state.assertions).toHaveLength(1);
+    expect(f.state.assertions[0]).toMatchObject({ li: X, rk: "listing", ri: R, relation: "same" });
+  });
+
+  it("item 38: if a link moves under the mint guard, the 'same' is recorded alone", async () => {
+    const X = 7n;
+    const Y = 8n;
+    const f = residueFake({ links: [], localWorks: [], failMintFor: Y });
+    const out = await assertIdentity(f.deps, { ...notSameListing(X, Y), relation: "same" });
+    expect(out.mintedLocalWorkId).toBeNull();
+    expect(f.state.localWorks.size).toBe(0);
+    expect(f.state.links.size).toBe(0);
+    expect(d40(f.state)).toHaveLength(0);
+    expect(f.state.assertions).toHaveLength(1);
+    expect(f.state.assertions[0]).toMatchObject({ li: X, rk: "listing", ri: Y, relation: "same" });
+  });
+
+  it("item 38: a listing 'not_same' mints nothing and rejects the pair's proposed evidence", async () => {
+    const X = 7n;
+    const Y = 8n;
+    const f = residueFake({ links: [], localWorks: [] });
+    await assertIdentity(f.deps, notSameListing(X, Y));
+    expect(f.state.localWorks.size).toBe(0);
+    expect(f.state.rejectedPairs).toEqual([[X, Y]]);
   });
 
   it("a 'listing' candidate cannot name the listing itself", async () => {
