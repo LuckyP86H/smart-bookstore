@@ -872,7 +872,7 @@ hosting follows `main`. The Go backend, the Python AI service and their Docker f
 for `legacy/go-oracle` (tag `go-oracle-final`: `51fe92e`, the last Go-deployed commit, plus `main`'s
 28 dependency commits). The main-merge phase did this in order: the records for #104, `main`
 merged into this branch, the proto contract moved to `proto/`, the Go/Python/Docker tree and its
-CI retired, then these docs (build log `docs/PHASE-MAIN-MERGE-BUILD-LOG.md`). After it lands, this
+CI retired, then these docs (#105, build log `docs/PHASE-MAIN-MERGE-BUILD-LOG.md`). After it lands, this
 branch merges into `main` and every later PR targets `main`. The owner moves the Workers Builds
 production branch to `main` (DEPLOY.md, "Moving production to `main`").
 
@@ -1048,7 +1048,7 @@ listing-`same` mint (decision 40 extended to unlinked listing endpoints) with th
 failure-path fixes. The latest-wins phase merged as #104 (`ee04ff6`, build log
 `docs/PHASE-LATEST-WINS-BUILD-LOG.md`): item 42 (the newest bands per pair bind, plus a re-score
 pass), which L2 waited on, and item 41 (the latest assertion per ref/local pair wins).
-**Now:** the main-merge phase (§15's 2026-11-28 note), then this branch into `main`; it closes
+**Now:** the main-merge phase, #105 (§15's 2026-11-28 note), then this branch into `main`; it closes
 §16.6 items 21b and 21d.
 Owner-gated: **L2** as soon as the
 owner runs O8; **S1**'s run on O6; **8D** on O1 + O3 and the

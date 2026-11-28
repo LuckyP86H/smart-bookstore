@@ -1,6 +1,6 @@
 # Main-merge phase build log: one stack on `main`, Go to a legacy branch
 
-**Status: in review.** Branch `feat/p4-phase-main-merge`, cut from `feat/worker-native-route-b`
+**Status: in review as #105.** Branch `feat/p4-phase-main-merge`, cut from `feat/worker-native-route-b`
 @ `ee04ff6` (after #104). Built 2026-11-28. Nothing was written to a live database, nothing was
 deployed, no Cloudflare setting was changed, and no secret was used.
 

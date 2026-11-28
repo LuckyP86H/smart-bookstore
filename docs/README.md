@@ -42,7 +42,7 @@ All merged PRs below went into `feat/worker-native-route-b`; after the main-merg
 | [`DECISION-40-REF-LINKED-BUILD-LOG.md`](DECISION-40-REF-LINKED-BUILD-LOG.md) | Decision 40, ref-linked half | #102 | merged 2026-11-28 |
 | [`ITEM-11-RESIDUE-BLOCKING-BUILD-LOG.md`](ITEM-11-RESIDUE-BLOCKING-BUILD-LOG.md) | Items 11 + 38: residue blocking, listing↔listing evidence | #103 | merged 2026-11-28 |
 | [`PHASE-LATEST-WINS-BUILD-LOG.md`](PHASE-LATEST-WINS-BUILD-LOG.md) | Items 42 + 41: newest bands bind, latest assertion wins | #104 | merged 2026-11-28 |
-| [`PHASE-MAIN-MERGE-BUILD-LOG.md`](PHASE-MAIN-MERGE-BUILD-LOG.md) | `main` merged in, proto moved, Go/Python/Docker retired to `legacy/go-oracle` | this phase | in review |
+| [`PHASE-MAIN-MERGE-BUILD-LOG.md`](PHASE-MAIN-MERGE-BUILD-LOG.md) | `main` merged in, proto moved, Go/Python/Docker retired to `legacy/go-oracle` | #105 | in review |
 
 PRs 1 and 4 (#62, #74, #75) have no build log in this directory.
 
