@@ -349,10 +349,23 @@ describe("AssertIdentity — candidate_kind 'listing' (WP-H3)", () => {
       if (text.includes("INSERT INTO public.assertions")) {
         return [{ id: 300n }] as never;
       }
+      // Item 38: both listings are unlinked here (no listing_links
+      // row), so each is minted a singleton residue local work first.
+      if (text.includes("SELECT title, author FROM public.books WHERE id")) {
+        return [{ title: `T${values[0]}`, author: "A" }] as never;
+      }
+      if (text.includes("INSERT INTO public.local_works")) {
+        return [{ id: 900n + BigInt(calls.filter((c) => c.text.includes("INSERT INTO public.local_works")).length) }] as never;
+      }
+      if (text.includes("INSERT INTO public.listing_links")) {
+        return [{ listing_id: values[0] }] as never;
+      }
       return [] as never;
     };
     const response = await assertListing(run, {});
     expect(response.status).toBe(200);
+    const mints = calls.filter((c) => c.text.includes("INSERT INTO public.listing_links"));
+    expect(mints.map((c) => c.values[0])).toEqual([55n, 56n]);
     const json = (await response.json()) as { [key: string]: any };
     expect(json.assertionId).toBe("300");
     const insert = calls.find((c) => c.text.includes("INSERT INTO public.assertions"));

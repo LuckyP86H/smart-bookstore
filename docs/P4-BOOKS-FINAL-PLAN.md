@@ -13,7 +13,7 @@
 - Status: PLANNING ONLY. No code, no pushes, no DB changes were made for this document. Building
   starts only on the owner's nod on this plan.
 - **Status update (2026-11-25): BUILDING — PRs 1–7 are merged** (#62/#74, #63, #67, #75, #78,
-  #79, #80), **and so is wave 1 of §16's work packages** (#81–#88, then #89–#91), **and waves 2–3** (H2 #93, H3 #94, H4 #97, H5 #96, then #98–#100; branch head `ceca86d`). What
+  #79, #80), **and so is wave 1 of §16's work packages** (#81–#88, then #89–#91), **and waves 2–3** (H2 #93, H3 #94, H4 #97, H5 #96, then #98–#102; branch head `e1a5ed8`). What
   remains of Act 1 — the rest of PR 8 and PR 9, the live apply, the open follow-ups and the owner
   inputs — is in **§16**, laid out as work packages that can be handed to several coding agents
   at once. The sections above §16 are the plan of record; dated annotations mark
@@ -907,7 +907,7 @@ Sequencing notes:
 ## 16. Status at 2026-11-25 and the remaining work, as agent work packages
 
 PRs 1–7 are merged, and so is wave 1 of the work packages below (#81–#88), plus the three
-follow-up PRs #89–#91, wave 2 (H3 #94, H2 #93) and wave 3 (H4 #97, H5 #96) #98 (decision 40), #100 (its review nits) and #99 (docs; branch head `ceca86d`).
+follow-up PRs #89–#91, wave 2 (H3 #94, H2 #93) and wave 3 (H4 #97, H5 #96) #98 (decision 40), #100 (its review nits), #99 and #101 (docs) and #102 (decision 40's ref-linked half; branch head `e1a5ed8`).
 This section is the working index for the rest of Act 1. It does four things: it records what is
 verified true today, it lists every input only the owner can supply, it splits PR 8 and PR 9 into
 **work packages (WPs)**, and it keeps the one list of open follow-ups (§16.6). Each WP is sized
@@ -952,7 +952,7 @@ GIF.
 
 | What | Finding | How checked |
 |---|---|---|
-| Merged PRs | PR 1 #62 + v3 #74 · PR 2 #63 · PR 3 #67 · PR 4 #75 · PR 5 #78 · PR 6 #79 · PR 7 #80 (head `4cbbc31`); then #81 (§16 + container tombstone, `e09cfac`) and wave 1 #82–#88 (head `5831397`); then #89 (re-embed token total, `ae4bff6`), #91 (dev route removed, `7d9c655`) and #90 (docs pass, `0b0b2c2`); #92 (wave-2 prep, `d7788b4`); wave 2: H3 #94 (`6ebb057`), H2 #93 (`3211f4a`); #95 (docs, `fe43353`); wave 3: H4 #97 (`0fd0ab4`), H5 #96 (`23686ac`); decision 40 #98 (`03617ec`); #100 (decision-40 nits, `44fa40d`); #99 (docs, `ceca86d`). Head `ceca86d`; npm 460/460 (35 files), 9A gate 30/30, worker typecheck clean, and CI (`ci.yml`) runs on this branch since #94 | `gh pr list`, `git log` |
+| Merged PRs | PR 1 #62 + v3 #74 · PR 2 #63 · PR 3 #67 · PR 4 #75 · PR 5 #78 · PR 6 #79 · PR 7 #80 (head `4cbbc31`); then #81 (§16 + container tombstone, `e09cfac`) and wave 1 #82–#88 (head `5831397`); then #89 (re-embed token total, `ae4bff6`), #91 (dev route removed, `7d9c655`) and #90 (docs pass, `0b0b2c2`); #92 (wave-2 prep, `d7788b4`); wave 2: H3 #94 (`6ebb057`), H2 #93 (`3211f4a`); #95 (docs, `fe43353`); wave 3: H4 #97 (`0fd0ab4`), H5 #96 (`23686ac`); decision 40 #98 (`03617ec`); #100 (decision-40 nits, `44fa40d`); #99 (docs, `ceca86d`); #101 (docs, `bd113c6`); decision 40 ref-linked #102 (`e1a5ed8`). Head `e1a5ed8`; npm 464/464 (35 files), 9A gate 37/37, worker typecheck clean, and CI (`ci.yml`) runs on this branch since #94 | `gh pr list`, `git log` |
 | Live DB — applied | Base 3 migrations + `130000`–`130500` (reference tables, facets, identity store, works projection, AI platform, `review_aspects_queue` `security_invoker=true`). Reference slice loaded: `ref_works` 4,993 · `ref_editions` 20,000 · `ref_authors` 5,070 · `ref_author_aliases` 21,597 · `isbn_index` 13,940 · `works` 4,993 | Supabase table list + catalogue query. Note: `supabase_migrations` records only the 3 base files, because the P4 files went in through the SQL editor. The schema objects are the evidence, not the history table |
 | Live DB — **not** applied | `130600` (the `pathb_bands` / `pathb_title_band` functions + the `pathb-fs-round2` model row) · `130700` (F2: `books.embedding` is still `vector(384)`) · `130800` (no `creations` tables). L1's runbook (#88) applies all three, `130600` first | Same query |
 | Live DB — data | `stores`/`books`/`sales`/`reviews` 0 rows (no cloud accounts, no synthetic listings, no shelf store) · `ref_works.embedding` 0 vectors · `ref_authors.pinyin_key` 0 keys | Same query |
@@ -997,7 +997,8 @@ frontend, the AI service and the security scan. The Go backend and Docker jobs s
 Then decision 40's unlinked half, #98 (`03617ec`, by the reviewer, on the owner's approval). Head `03617ec`;
 npm 460/460, 9A gate 30/30. Then #100 (#98's review nits: a build-log line and a receipt-rollback
 assertion in an existing test, `44fa40d`) and #99 (the wave-3 docs pass, `ceca86d`). Head `ceca86d`;
-npm still 460/460.
+npm still 460/460. Then #101 (records, `bd113c6`) and decision 40's ref-linked half, #102
+(`e1a5ed8`). Head `e1a5ed8`; npm 464/464, 9A gate 37/37.
 Each package's build log is `docs/WP-<id>-BUILD-LOG.md`. What they left open is in §16.6, not
 repeated here.
 
@@ -1025,11 +1026,11 @@ reported back, not made. For a merged package, "Owns" records what it actually c
 | **H5** | Hygiene | **DONE #96** | §16.6 item 39: sweep step 1a ignores listing↔listing assertions (`right_kind <> 'listing'` in its row source and both newest-assertion subqueries), since `deriveListingInTx` acts on none of them; step 1c regroups them | `worker/src/db/sweep.ts`, `worker/src/db/sweep.test.ts` | H3 ✓ | **Met:** npm 457/457 (4 new; they fail against the old `sweep.ts`); worker typecheck clean; PR 5 gate 17/17; a scratch-PG old-vs-new check of 1a/1c 12/12 (not committed) |
 
 **Next.** Waves 2 and 3 (H2–H5) are merged, and no package is agent-ready without owner input.
-Decision 40's unlinked half merged as #98 (`03617ec`). The owner chose the ref-linked half's design on
-2026-11-28 (route through the check; a refusal keeps the reference link); it is built on
-`feat/p4-d40-ref-linked` (`docs/DECISION-40-REF-LINKED-BUILD-LOG.md`) and closes item 40.
-Item 11 (with 38) was approved as proposed the same day and starts from that PR's merge, since
-both edit `pathb.ts`. Owner-gated: **L2** as soon as the
+Decision 40 is closed: the unlinked half merged as #98 (`03617ec`), the ref-linked half as #102
+(`e1a5ed8`, owner's design of 2026-11-28). Items 11 and 38 (approved 2026-11-28) are built on
+`feat/p4-item11-listing-evidence` (`docs/ITEM-11-RESIDUE-BLOCKING-BUILD-LOG.md`); its one open
+question is whether a listing↔listing `same` may mint unlinked endpoints (decision 40 extended).
+Owner-gated: **L2** as soon as the
 owner runs O8; **S1**'s run on O6; **8D** on O1 + O3 and the
 answers to 8A's questions; **9B** on O7. **8E** follows 8D. **9C runs last** and alone.
 
@@ -1102,7 +1103,7 @@ references to items 1–12 stay stable.)
 
 Paste this block, plus one WP row from §16.3, into each agent's brief. That is the whole brief.
 
-- **Base and branch:** branch from `feat/worker-native-route-b` at its current head (`ceca86d` or
+- **Base and branch:** branch from `feat/worker-native-route-b` at its current head (`e1a5ed8` or
   later); name it `feat/p4-wp-<id>` (for example `feat/p4-wp-8d`). Open the PR against
   `feat/worker-native-route-b`. Merging is the owner's word.
 - **Stay in your files.** Touch only the paths your WP owns. A needed change elsewhere is written up
@@ -1166,7 +1167,7 @@ Paste this block, plus one WP row from §16.3, into each agent's brief. That is 
   typecheck, root build with zero `localhost` strings, `test_pathb.py`, `test_benchmarks.py`,
   `test_reembed_books.py` (needs the VM's `dynamic_credentials`, or a local stub as H1 used), plus
   the PR 5/6/7 Postgres gates when SQL is touched, and the suites of any wave-1 package whose files
-  you import. Baseline at `ceca86d`: npm 460/460 (35 files), `test_reembed_books.py` 23/23, `test_pathb.py` + `test_benchmarks.py` 36/36, 9A residue gate 30/30 (37/37 with decision 40's ref-linked half, which adds 7 checks), `scripts/enzh` 24, `scripts/live-apply/tests` 38
+  you import. Baseline at `e1a5ed8`: npm 464/464 (35 files), `test_reembed_books.py` 23/23, `test_pathb.py` + `test_benchmarks.py` 36/36, 9A residue gate 37/37 (44/44 with items 11 + 38; npm 471), `scripts/enzh` 24, `scripts/live-apply/tests` 38
   (with scratch PG), `scripts/photo` 57.
   Unchanged since `4cbbc31`: PR 7 gate 11/11, PR 6 19/19, PR 5 17/17, catalogue selftest 27 PASS /
   1 WARN / 0 FAIL.
@@ -1190,7 +1191,6 @@ here. Other sections point here instead of repeating it.
 
 | # | Follow-up | Owner | From |
 |---|---|---|---|
-| 11 | Nothing writes listing↔listing evidence (`candidate_listing_id`), so only `not_same` assertions constrain residue groups. Proposal: in `resolveListingPathB`, score the top-k other residue listings through `pathb_bands` and write that evidence | own PR after decision 40's ref-linked half (owner approved as proposed, 2026-11-28) | 9A Needs 3 |
 | 12 | 8D's runner contract: JSONL answers with explicit `null` for "not printed"; a truthful `attempt`; the three PR-9 measurement rows per invocation; flow (b) triggered from the pre-model shortlist; system names `jev` / `workers_ai_vision`. Confirm 8C's assumptions A2, A5, A7 and A9 against real responses | 8D | 8A Needs; 8C Needs |
 | 13 | iOS Safari (and Firefox) orientation-6 check of `canvas.ts`, repeated from the Chrome check in 8B's log, **before** `PhotoCapture` is mounted. A browser that ignored orientation would store sideways pixels the server cannot detect. This is an 8E gate precondition | 8E | 8B browser check |
 | 14 | Decide when mounting: (a) idempotency: each upload mints a fresh key, so a re-pick after a network failure leaves a second copy (≤ 4 MiB orphan); (b) `/api/photos` answers OPTIONS with 405, which is fine same-origin but fails a cross-origin dev preflight | 8E | 8B Needs 5 |
@@ -1203,9 +1203,7 @@ here. Other sections point here instead of repeating it.
 | 21c | No live code path uses the Workers AI binding yet: `embedTexts`, the Jev client and the vision client have no caller. H3 (#94) wired the residue; the Jev/vision callers are 8E; an `embedTexts` caller has no package yet | 8E (Jev/vision) · owner (`embedTexts` caller) | README/DEPLOY docs pass |
 | 21d | `wrangler.jsonc` still carries the unused vars `DB_*`, `DB_INIT_SCHEMA`, `LLM_MODEL` and `LLM_API_BASE` (container-era; the Worker reads none of them). Remove them, and the matching dead fields in `worker/src/env.ts`, with the tombstone block (item 18) | the next PR that edits `wrangler.jsonc` (8E), after the owner confirms nothing outside the Worker reads them | README/DEPLOY docs pass |
 | 21e | 8C built Choice and Noul only, no Score (A6). 8A's pre-registration must say whether any §7.4 decision needs Score answers; if so, amend it before the first photo and add Score to 8C's clients in 8D | owner, then 8D | #85 review |
-| 37 | `backend/proto/bookstore.proto:484`'s `candidate_kind` comment omits `"listing"` (comment only; no gen change) | 8E (it edits the proto) | H3 Needs 2 |
-| 38 | No UI sends `candidate_kind = 'listing'` yet, so listing↔listing assertions come only from the API | item 11's PR or 8E | H3 Needs 4 |
-| 41 | `deriveListingInTx` never unlinks on a `not_same` that follows a `same` on the **same** reference target: with any `same` present `target` is a fresh object, so the `target === existing` test that gates the `not_same` check is always false (probe: `same` ref_work 21, then `not_same` ref_work 21, leaves the listing on 21). Its own comment says such a `not_same` unlinks. Fix: apply "latest assertion per pair wins" to ref/local pairs before choosing, with a test | own PR (it changes a PR 5 rule; owner's nod) | decision 40 ref-linked build log |
+| 41 | `deriveListingInTx` never unlinks on a `not_same` that follows a `same` on the **same** reference target: with any `same` present `target` is a fresh object, so the `target === existing` test that gates the `not_same` check is always false (probe: `same` ref_work 21, then `not_same` ref_work 21, leaves the listing on 21). Its own comment says such a `not_same` unlinks. Fix: apply "latest assertion per pair wins" to ref/local pairs before choosing, with a test | own PR (it changes a PR 5 rule; owner's nod) | #102 build log |
 
 **Owner decisions, by the package they block**
 

@@ -54,7 +54,7 @@ DONE = [
     ("PR 6", "#79", "work pages complete"),
     ("PR 7", "#80", "EN/ZH stratum"),
     ("Wave 1", "#81–#91", "H1 S1½ 8A 8C 9A 8B L1 + fixes"),
-    ("Waves 2–3", "#92–#100", "H2–H5 · decision 40 + docs"),
+    ("Waves 2–3", "#92–#102", "H2–H5 · decision 40 + docs"),
 ]
 
 LANES = [
@@ -105,11 +105,11 @@ WORK_PACKAGES = [
        ("H1 #82 · H2 #93 · H3 #94", "H4 #97 · H5 #96 · gate 30/30"),
        "done", "DONE", COLS[0], 604),
     WP("D40", "Decision 40",
-       ("unlinked half merged: #98", "ref-linked half: built, in review"),
-       "now", "#98 · REVIEW", COLS[1], 604),
-    WP("N1", "Owner-nod design",
+       ("unlinked half: #98", "ref-linked half: #102"),
+       "done", "DONE #98 #102", COLS[1], 604),
+    WP("N1", "Residue blocking",
        ("listing↔listing evidence (11)", "UI for listing candidates (38)"),
-       "after", "APPROVED · NEXT", COLS[2], 604),
+       "now", "IN REVIEW", COLS[2], 604),
 ]
 
 EDGES = [("8A", "8D"), ("8C", "8D"), ("8B", "8E"), ("8C", "8E"),
@@ -131,14 +131,14 @@ DECISIONS = (
     "8C reserve + fallback · seed NFKC · 9A veto rules · HEIC · decision 6 · round 3 · 分册 · not_same fix (41)"
 )
 DECISIONS_NOTE = ("8D waits on the 8A answers and L2 on the re-embed answer; the rest block "
-                  "no READY package. Agent work next: decision 40 in review, then 11 + 38.")
+                  "no READY package. Agent work in review: 11 + 38 (residue blocking).")
 
 # GIF frames: (caption, highlighted ids). "DONE" = merged column,
 # "O:<ids>" = owner-input rows lit, "LANES" = everything.
 WAVES = [
-    ("Today: PRs 1–7, waves 1–3 and #98–#100 are merged; head ceca86d.",
+    ("Today: PRs 1–7, waves 1–3 and #98–#102 are merged; head e1a5ed8.",
      {"DONE", "8A", "8B", "8C", "9A", "L1", "H1", "S1"}),
-    ("Owner nods (11-28): 40's ref-linked half is in review; 11 + 38 follow it. L2 needs O8.",
+    ("Decision 40 is done (#98, #102); items 11 + 38 are in review. L2 needs O8.",
      {"D40", "N1", "L2", "O:O8"}),
     ("Owner sends O1 + O3 and answers 8A's questions: 8D runs the benchmark.",
      {"8D", "O:O1", "O:O3"}),
@@ -192,7 +192,7 @@ def svg() -> str:
     add(f'<text x="16" y="38" font-size="21" font-weight="bold" fill="{TEXT}">'
         'P4 Act 1 — remaining work, dispatch board</text>')
     add(f'<text x="16" y="58" font-size="12.5" fill="{SUB}">Status {STATUS_DATE} · '
-        'branch feat/worker-native-route-b @ ceca86d · source of truth: '
+        'branch feat/worker-native-route-b @ e1a5ed8 · source of truth: '
         'docs/P4-BOOKS-FINAL-PLAN.md §16</text>')
 
     # Done column
@@ -336,7 +336,7 @@ def _frame(step: int, caption: str, lit: set[str]):
                                        _font(12.5), _font(11), _font(10, True))
     d.text((16, 18), "P4 Act 1 — remaining work, dispatch sequence",
            font=f_title, fill=_rgb(TEXT))
-    d.text((16, 46), f"Status {STATUS_DATE} · head ceca86d · source of truth: "
+    d.text((16, 46), f"Status {STATUS_DATE} · head e1a5ed8 · source of truth: "
            "docs/P4-BOOKS-FINAL-PLAN.md §16", font=f_s, fill=_rgb(SUB))
 
     done_lit = "DONE" in lit

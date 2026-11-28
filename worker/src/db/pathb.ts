@@ -707,10 +707,186 @@ export async function rankCandidates(
   return ranked;
 }
 
+// ---------------------------------------------------------------------------
+// Residue blocking (§3.2: "and (for the residue) against other unlinked
+// listings"; §16.6 item 11). Listing↔listing evidence rows are the veto
+// input residue.ts reads: a work veto in their bands is a cannot-link
+// the group check enforces. They are written by the same resolve pass,
+// through the same pathb_bands comparison, as the edition evidence.
+// ---------------------------------------------------------------------------
+
+/** How many other non-reference listings one resolve scores against. */
+export const RESIDUE_BLOCK_K = 10;
+
+/** A listing takes part in the residue blocking when it has no
+ * reference link: unlinked, or a member of a residue local work (the
+ * population residue.ts groups, plus the listings decision 40 mints
+ * into it). Aliases: ll = listing_links, lw = local_works. */
+const RESIDUE_BLOCKING_SQL = `(ll.listing_id IS NULL
+   OR (ll.edition_ref_id IS NULL AND ll.work_ref_id IS NULL
+       AND lw.created_from = 'residue' AND ${MEMBER_STATUS_SQL}))`;
+
+/** One scored listing↔listing pair, from the resolving listing's side. */
+export interface RankedListingCandidate {
+  candidateListingId: bigint;
+  title: string;
+  author: string;
+  score: number;
+  bands: Bands;
+  outcome: "proposed" | "rejected";
+  rejectReason: string | null;
+}
+
+async function residueBlockingEligible(
+  run: QueryRunner,
+  listingId: bigint,
+): Promise<boolean> {
+  const rows = await run(
+    `SELECT 1 AS ok
+     FROM public.books b
+     LEFT JOIN public.listing_links ll ON ll.listing_id = b.id
+     LEFT JOIN public.local_works lw ON lw.id = ll.local_work_id
+     WHERE b.id = $1 AND ${RESIDUE_BLOCKING_SQL}`,
+    [listingId],
+  );
+  return rows.length > 0;
+}
+
+/** The top-k other non-reference listings by title trigram (or an
+ * identical canonical ISBN), mapped onto CandidateRow so bandsFor
+ * compares them exactly as it compares a reference edition. The
+ * coarse filter uses the stored title_key where a facet row exists;
+ * the band's trigram is then computed on both normalised keys. */
+async function residueCandidateRows(
+  run: QueryRunner,
+  listing: ListingForPathB,
+): Promise<{ listingId: bigint; title: string; author: string; row: CandidateRow }[]> {
+  const titleKey = normalizeForAgreement(listing.title);
+  const rows = await run(
+    `SELECT b.id AS listing_id, b.title AS title, b.author AS author,
+            b.publisher AS publisher, b.publication_year AS publication_year,
+            b.page_count AS page_count, b.language AS language,
+            f.isbn13 AS isbn13, f.unified_book_number AS unified_book_number
+     FROM public.books b
+     LEFT JOIN public.listing_facets f ON f.listing_id = b.id
+     LEFT JOIN public.listing_links ll ON ll.listing_id = b.id
+     LEFT JOIN public.local_works lw ON lw.id = ll.local_work_id
+     WHERE b.id <> $2
+       AND ${RESIDUE_BLOCKING_SQL}
+       AND (extensions.similarity($1, coalesce(f.title_key, lower(b.title))) > 0.1
+            OR ($3::text IS NOT NULL AND f.isbn13 = $3))
+     ORDER BY extensions.similarity($1, coalesce(f.title_key, lower(b.title))) DESC, b.id ASC
+     LIMIT $4`,
+    [titleKey, listing.id, listing.isbn13 ?? null, RESIDUE_BLOCK_K],
+  );
+  if (rows.length === 0) return [];
+  const keys = rows.map((row) => normalizeForAgreement(String(row["title"] ?? "")));
+  const sims = await run(
+    `SELECT extensions.similarity($1, t.k) AS s
+     FROM unnest($2::text[]) WITH ORDINALITY AS t(k, i)
+     ORDER BY t.i`,
+    [titleKey, keys],
+  );
+  const int = (v: unknown): number | null => {
+    const n = toNumberOrNull(v);
+    return n === null ? null : Math.trunc(n);
+  };
+  return rows.map((row, i) => {
+    const title = String(row["title"] ?? "");
+    const author = String(row["author"] ?? "");
+    return {
+      listingId: toBigIntOrNull(row["listing_id"]) ?? 0n,
+      title,
+      author,
+      row: {
+        editionId: 0n,
+        workId: 0n,
+        editionTitle: title,
+        workTitle: null,
+        authorDisplay: author === "" ? null : author,
+        isbn13: toTextOrNull(row["isbn13"]),
+        publisher: toTextOrNull(row["publisher"]),
+        publishYear: int(row["publication_year"]),
+        language: toTextOrNull(row["language"]),
+        pageCount: int(row["page_count"]),
+        titleTrgm: toNumberOrNull(sims[i]?.["s"]),
+        unifiedBookNumber: toTextOrNull(row["unified_book_number"]),
+      },
+    };
+  });
+}
+
+/**
+ * Scores the resolving listing against its residue blocking
+ * candidates, WITHOUT writing. Outcomes follow rankCandidates: a work
+ * veto, a 'not_same' assertion on the pair (either direction) or a
+ * score below the lower threshold rejects; otherwise the pair is
+ * proposed for the review band. The fitted weights are the
+ * listing↔edition ones (no listing↔listing fit exists), so the score
+ * only orders and gates the band; the binding part for the residue is
+ * the work veto, which is model-free.
+ */
+export async function rankResidueCandidates(
+  deps: PathBDeps,
+  listing: ListingForPathB,
+  model: PathBModel,
+): Promise<RankedListingCandidate[]> {
+  if (!deps.enabled) return [];
+  if (!(await residueBlockingEligible(deps.run, listing.id))) return [];
+  const candidates = await residueCandidateRows(deps.run, listing);
+  if (candidates.length === 0) return [];
+  const aliases = await aliasAuthorNames(deps.run, listing.author);
+  const pairRows = await deps.run(
+    `SELECT left_id, right_id FROM public.assertions
+     WHERE left_kind = 'listing' AND right_kind = 'listing'
+       AND relation = 'not_same'
+       AND (left_id = $1 OR right_id = $1)`,
+    [listing.id],
+  );
+  const vetoedByAssertion = new Set<string>();
+  for (const row of pairRows) {
+    const l = toBigIntOrNull(row["left_id"]);
+    const r = toBigIntOrNull(row["right_id"]);
+    if (l === null || r === null) continue;
+    vetoedByAssertion.add((l === listing.id ? r : l).toString());
+  }
+  const ranked: RankedListingCandidate[] = [];
+  for (const c of candidates) {
+    const bands = await bandsFor(deps.run, listing, c.row, aliases);
+    const score = scoreBands(model.weights, bands);
+    let outcome: "proposed" | "rejected" = "proposed";
+    let rejectReason: string | null = null;
+    if (vetoedByAssertion.has(c.listingId.toString())) {
+      outcome = "rejected";
+      rejectReason = "not_same_assertion";
+    } else if (bands.work_veto.length > 0) {
+      outcome = "rejected";
+      rejectReason = `work_veto:${bands.work_veto.join(",")}`;
+    } else if (score < model.lowerThreshold) {
+      outcome = "rejected";
+      rejectReason = "below_lower_threshold";
+    }
+    ranked.push({
+      candidateListingId: c.listingId,
+      title: c.title,
+      author: c.author,
+      score,
+      bands,
+      outcome,
+      rejectReason,
+    });
+  }
+  ranked.sort((a, b) => b.score - a.score);
+  return ranked;
+}
+
 /**
  * One Path B resolution pass over a persisted listing: ranks, then
  * writes the evidence rows (proposed + rejected = negative lineage)
- * in one transaction with its ai_runs pair. A pair already rejected
+ * in one transaction with its ai_runs pair. A listing with no
+ * reference link is also scored against its residue blocking
+ * candidates (rankResidueCandidates), and those listing↔listing rows
+ * are written in the same transaction (§16.6 item 11). A pair already rejected
  * with IDENTICAL bands is not re-proposed and not re-written
  * (§3.6: a rejected pair is never re-proposed unchanged). No link is
  * written here — links come only from assertions via re-derivation.
@@ -718,10 +894,15 @@ export async function rankCandidates(
 export async function resolveListingPathB(
   deps: PathBDeps,
   listing: ListingForPathB,
-): Promise<{ status: "disabled" | "resolved"; ranked: RankedCandidate[] }> {
-  if (!deps.enabled) return { status: "disabled", ranked: [] };
+): Promise<{
+  status: "disabled" | "resolved";
+  ranked: RankedCandidate[];
+  listingRanked: RankedListingCandidate[];
+}> {
+  if (!deps.enabled) return { status: "disabled", ranked: [], listingRanked: [] };
   const ranked = await rankCandidates(deps, listing);
   const model = await loadPathBModel(deps.run);
+  const listingRanked = await rankResidueCandidates(deps, listing, model);
 
   const existingRows = await deps.run(
     `SELECT candidate_edition_id, bands FROM public.evidence WHERE listing_id = $1`,
@@ -739,7 +920,31 @@ export async function resolveListingPathB(
   const fresh = ranked.filter(
     (c) => !seen.has(`${c.editionId}|${bandsKey(c.bands)}`),
   );
-  if (fresh.length === 0) return { status: "resolved", ranked };
+  // A listing pair already scored with identical bands, from EITHER
+  // side, is not re-written (the same negative-lineage rule).
+  const seenPairs = new Set<string>();
+  if (listingRanked.length > 0) {
+    const pairEvidence = await deps.run(
+      `SELECT listing_id, candidate_listing_id, bands FROM public.evidence
+       WHERE candidate_listing_id IS NOT NULL
+         AND (listing_id = $1 OR candidate_listing_id = $1)`,
+      [listing.id],
+    );
+    for (const row of pairEvidence) {
+      const a = toBigIntOrNull(row["listing_id"]);
+      const b = toBigIntOrNull(row["candidate_listing_id"]);
+      const bands = row["bands"] as Bands | null;
+      if (a === null || b === null || bands === null || typeof bands !== "object") continue;
+      const other = a === listing.id ? b : a;
+      seenPairs.add(`${other}|${bandsKey(bands)}`);
+    }
+  }
+  const freshPairs = listingRanked.filter(
+    (c) => !seenPairs.has(`${c.candidateListingId}|${bandsKey(c.bands)}`),
+  );
+  if (fresh.length === 0 && freshPairs.length === 0) {
+    return { status: "resolved", ranked, listingRanked };
+  }
 
   await deps.begin(async (tx) => {
     const txDb: Db = { run: tx, begin: deps.begin, close: async () => {} };
@@ -765,14 +970,32 @@ export async function resolveListingPathB(
         ],
       );
     }
+    for (const pair of freshPairs) {
+      await tx(
+        `INSERT INTO public.evidence
+           (listing_id, candidate_listing_id, bands, weights, total_score, model_version_id, outcome)
+         VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7)`,
+        [
+          listing.id,
+          pair.candidateListingId,
+          pair.bands as unknown as Record<string, unknown>,
+          model.weights,
+          pair.score,
+          model.id,
+          pair.outcome,
+        ],
+      );
+    }
     await finishRun(txDb, runId, {
       output: {
         proposed: fresh.filter((c) => c.outcome === "proposed").length,
         rejected: fresh.filter((c) => c.outcome === "rejected").length,
+        listing_proposed: freshPairs.filter((c) => c.outcome === "proposed").length,
+        listing_rejected: freshPairs.filter((c) => c.outcome === "rejected").length,
       },
     });
   });
-  return { status: "resolved", ranked };
+  return { status: "resolved", ranked, listingRanked };
 }
 
 // ---------------------------------------------------------------------------
@@ -1465,7 +1688,9 @@ async function keepRefLink(
  * (store_id, isbn) upsert key) is never touched.
  *
  * Residue (§16.6 item 7): a 'listing' candidate writes a listing↔listing
- * assertion and re-derives the residue groups in the same transaction.
+ * assertion and re-derives the residue groups in the same transaction
+ * (a 'same' first mints any unlinked endpoint a singleton, item 38; a
+ * 'not_same' rejects the pair's proposed listing evidence).
  * A residue listing's 'same' on a local work is routed the same way
  * (assertLocalWorkViaResidue), so it passes the group check instead of
  * moving the listing pairwise. Decision 40 routes an unlinked or
@@ -1482,19 +1707,77 @@ export async function assertIdentity(
     }
     return deps.begin(async (tx) => {
       const before = await getLink(tx, input.listingId);
+      // Item 38: a listing↔listing 'same' between listings that are
+      // not yet in the residue would be ignored (endpoint_not_residue),
+      // so the review band's confirm would do nothing. Decision 40's
+      // automatic mint is applied to each UNLINKED endpoint first; a
+      // ref-linked endpoint is left alone and the pair is reported
+      // ignored, as before.
+      const minted: { listingId: bigint; localWorkId: bigint; before: LinkState | null }[] = [];
+      if (input.relation === "same") {
+        for (const id of [input.listingId, input.candidateId]) {
+          const link = id === input.listingId ? before : await getLink(tx, id);
+          if (isUnlinked(link)) {
+            minted.push({
+              listingId: id,
+              localWorkId: await mintResidueSingleton(tx, id, link),
+              before: link,
+            });
+          }
+        }
+      }
       const assertionId = await insertAssertion(tx, input, {
         kind: "listing",
         id: input.candidateId,
         reason: input.reason ?? null,
       });
+      if (input.relation === "not_same") {
+        // Suppression, as deriveListingInTx does for ref kinds: the
+        // pair's proposed listing↔listing evidence (either direction)
+        // leaves the review band. Bands are untouched, so any work
+        // veto in them still binds the residue.
+        await tx(
+          `UPDATE public.evidence SET outcome = 'rejected'
+           WHERE outcome = 'proposed'
+             AND ((listing_id = $1 AND candidate_listing_id = $2)
+               OR (listing_id = $2 AND candidate_listing_id = $1))`,
+          [input.listingId, input.candidateId],
+        );
+      }
       const residue = await residueInTx(tx);
+      const refused = residue.refused.some((r) => r.assertionIds.includes(assertionId));
+      for (const m of minted) {
+        await appendIdentityEvent(tx, {
+          listingId: m.listingId,
+          localWorkId: m.localWorkId,
+          eventType: "link",
+          actor: input.assertedBy,
+          fromState: linkStateJson(m.before),
+          toState: {
+            edition_ref_id: null,
+            work_ref_id: null,
+            local_work_id: m.localWorkId.toString(),
+            status: "automatic",
+          },
+          manifest: {
+            path: "c",
+            decision: "40",
+            scope: "unlinked",
+            via: "listing_same",
+            minted_local_work_id: m.localWorkId.toString(),
+            assertion_id: assertionId.toString(),
+            routing_outcome: refused ? "refused" : "applied",
+          },
+        });
+      }
       const after = await getLink(tx, input.listingId);
       return {
         ...residueSummaryFor(input.listingId, before, after),
         assertionId,
         residue,
         routedVia: null,
-        mintedLocalWorkId: null,
+        mintedLocalWorkId:
+          minted.find((m) => m.listingId === input.listingId)?.localWorkId ?? null,
         refLinkKept: null,
       };
     });
@@ -1561,6 +1844,10 @@ export interface ReviewProposal {
   score: number | null;
   bands: Bands | null;
   createdAt: string | null;
+  /** Set for listing↔listing residue evidence (§16.6 item 11). */
+  candidateListingId: bigint | null;
+  candidateListingTitle: string | null;
+  candidateListingAuthor: string | null;
 }
 
 export async function listReviewBand(
@@ -1573,11 +1860,14 @@ export async function listReviewBand(
             ev.candidate_edition_id AS edition_id,
             e.work_ref_id AS work_id, w.title AS work_title,
             ev.total_score AS total_score, ev.bands AS bands,
-            ev.created_at AS created_at
+            ev.created_at AS created_at,
+            ev.candidate_listing_id AS candidate_listing_id,
+            cb.title AS candidate_listing_title, cb.author AS candidate_listing_author
      FROM public.evidence ev
      JOIN public.books b ON b.id = ev.listing_id
      LEFT JOIN public.ref_editions e ON e.id = ev.candidate_edition_id
      LEFT JOIN public.ref_works w ON w.id = e.work_ref_id
+     LEFT JOIN public.books cb ON cb.id = ev.candidate_listing_id
      WHERE ev.outcome = 'proposed'
      ORDER BY ev.total_score DESC NULLS LAST, ev.id ASC
      LIMIT $1`,
@@ -1600,5 +1890,8 @@ export async function listReviewBand(
       row["created_at"] instanceof Date
         ? (row["created_at"] as Date).toISOString()
         : toTextOrNull(row["created_at"]),
+    candidateListingId: toBigIntOrNull(row["candidate_listing_id"]),
+    candidateListingTitle: toTextOrNull(row["candidate_listing_title"]),
+    candidateListingAuthor: toTextOrNull(row["candidate_listing_author"]),
   }));
 }

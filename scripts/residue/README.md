@@ -25,12 +25,21 @@ WP-H3 it has two:
 - **`assertIdentity`** (`worker/src/db/pathb.ts`, the one assertion write path). A
   listing↔listing assertion runs the derivation in the same transaction. A residue listing's
   `local_work` `same` is written as a listing↔listing `same` against a member of that local work,
-  so it goes through the group check and pins nothing.
+  so it goes through the group check and pins nothing. Decision 40 routes an unlinked or
+  ref-linked listing the same way (it is minted a singleton first), and a listing↔listing
+  `same` mints any unlinked endpoint (§16.6 item 38).
 - **The cron sweep** (`worker/src/db/sweep.ts`, step 1c). It enqueues one `residue_regroup` task
   when listing↔listing input is newer than the last residue receipt and the last completed
   regroup, and the claim loop runs the derivation for it.
 
 Both callers are exercised on real Postgres by the gate's routing and sweep checks (below).
+
+**The veto input's producer** (§16.6 item 11): `resolveListingPathB` (the `pathb_resolve`
+task, and the resolve RPC) scores a listing with no reference link against up to
+`RESIDUE_BLOCK_K` (10) other non-reference listings, through the same `pathb_bands` call as
+the edition evidence, and writes `candidate_listing_id` evidence. A work veto in those bands
+is a cannot-link here; proposed pairs appear in the review band, which asserts them with
+`candidate_kind = 'listing'`.
 
 ## Running the gate
 
@@ -45,7 +54,7 @@ RESIDUE_GATE_BOOTSTRAP=1 RESIDUE_GATE_PYTHON=/path/to/venv/bin/python \
 With `RESIDUE_GATE_BOOTSTRAP=1` the wrapper initdb's a scratch cluster under
 `RESIDUE_GATE_PGDATA` (default `${TMPDIR}/sb-wp9a-pg`), on 127.0.0.1:55431 over TCP only,
 and stops it on exit. Without it, point `RESIDUE_GATE_ADMIN` at your own scratch cluster.
-The gate drops and recreates `sb_wp9a_gate`, `sb_wp9a_gate_b`, `sb_wp9a_gate_c` and `sb_wp9a_gate_d` and refuses
+The gate drops and recreates `sb_wp9a_gate` and `sb_wp9a_gate_b` … `sb_wp9a_gate_e` and refuses
 any non-local host. Postgres binaries: `RESIDUE_GATE_PGBIN` (default Homebrew `postgresql@18`).
 
 The gate runs the real `residue.ts`, and its two callers (`pathb.ts` `assertIdentity` and
@@ -61,6 +70,9 @@ If the bootstrap start fails with "postmaster became multithreaded during startu
 
 Checks 1–18 are WP-9A's grouping checks. Checks 19–30 are WP-H3's routing and sweep checks,
 folded in by WP-H4 on a third fresh database (`sb_wp9a_gate_c`). Checks 31–37 are decision
-40's: both halves (unlinked, #98; ref-linked) on a fourth fresh database (`sb_wp9a_gate_d`).
+40's: both halves (unlinked, #98; ref-linked, #102) on a fourth fresh database
+(`sb_wp9a_gate_d`). Checks 38–44 are items 11 and 38's on a fifth (`sb_wp9a_gate_e`): the
+resolve pass (sweep with Path B on) writes the listing↔listing evidence, its work veto refuses a
+merge, and the review band's `listing` assertions mint and suppress.
 
-Expected result: `WP-9A gate: 37/37 PASS`.
+Expected result: `WP-9A gate: 44/44 PASS`.

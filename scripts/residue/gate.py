@@ -49,7 +49,7 @@ cluster has no pgvector and is not Supabase:
 Connection: RESIDUE_GATE_ADMIN env or the default
 host=127.0.0.1 port=55431 user=postgres dbname=postgres (a scratch
 cluster; see README.md). The gate DROPS and recreates the
-sb_wp9a_gate, sb_wp9a_gate_b, sb_wp9a_gate_c and sb_wp9a_gate_d databases, and refuses
+sb_wp9a_gate, sb_wp9a_gate_b ... sb_wp9a_gate_e databases, and refuses
 a non-local host.
 """
 
@@ -74,6 +74,7 @@ DB_A = "sb_wp9a_gate"
 DB_B = "sb_wp9a_gate_b"
 DB_C = "sb_wp9a_gate_c"
 DB_D = "sb_wp9a_gate_d"
+DB_E = "sb_wp9a_gate_e"
 ENGINE = "path-c-residue@1"
 
 RESULTS: list[tuple[bool, str, str]] = []
@@ -494,6 +495,91 @@ def decision_40() -> None:
               f"s1={json.dumps(s1)} s2={json.dumps(s2)}")
 
 
+def residue_blocking() -> None:
+    """§16.6 items 11 and 38 on real Postgres, fifth fresh database:
+    the resolve pass (sweep step 1b -> pathb_resolve) writes
+    listing↔listing evidence through the real pathb_bands; its work
+    veto then binds the residue group check, and a listing↔listing
+    'not_same' takes the pair out of the review band."""
+    fresh_db(DB_E)
+    with psycopg.connect(dsn_for(DB_E), autocommit=True) as c:
+        store = c.execute(
+            "insert into public.stores (username, password) values ('wp9a-block', 'x') returning id"
+        ).fetchone()[0]
+        books = {
+            "X": ("Night Buses", "Kim Ward"),
+            "Y": ("Night Buses", "Kim Ward"),
+            "Z": ("Night Buses", "Ann Other"),
+            "W": ("Night Buses", "Kim Ward"),
+            "V": ("Cooking Basics", "Pat Doe"),
+            "P": ("Rare Harbour Zine", "Lee Moss"),
+            "Q": ("Rare Harbour Zine", "Lee Moss"),
+        }
+        ids: dict[str, int] = {}
+        for letter, (title, author) in books.items():
+            ids[letter] = c.execute(
+                "insert into public.books (store_id, title, author, genre, price, is_synthetic) "
+                "values (%s, %s, %s, 'fiction', 10, true) returning id",
+                (store, title, author),
+            ).fetchone()[0]
+        # W is linked to a reference work: never a blocking candidate.
+        rw = c.execute(
+            "insert into public.ref_works (source_key, snapshot_id, title) "
+            "values ('wp9a/block-w', 'gate', 'Night Buses') returning id"
+        ).fetchone()[0]
+        c.execute("insert into public.listing_links (listing_id, work_ref_id, status) values (%s, %s, 'confirmed')",
+                  (ids["W"], rw))
+        name = {v: k for k, v in ids.items()}
+
+        def pairs() -> dict[frozenset, list]:
+            out: dict[frozenset, list] = {}
+            for a, b, outcome, veto in c.execute(
+                "select listing_id, candidate_listing_id, outcome, bands->'work_veto' "
+                "from public.evidence where candidate_listing_id is not null order by id"
+            ).fetchall():
+                out.setdefault(frozenset((name[a], name[b])), []).append((outcome, veto))
+            return out
+
+        s = derive(DB_E, {"op": "sweep", "pathb": True})
+        got = pairs()
+        check("blocking: the resolve pass writes one listing↔listing row per pair, from either side",
+              set(got) == {frozenset("XY"), frozenset("XZ"), frozenset("YZ"), frozenset("PQ")}
+              and all(len(v) == 1 for v in got.values()),
+              f"pairs={ {''.join(sorted(k)): v for k, v in got.items()} } sweep={json.dumps(s)}")
+        check("blocking: a reference-linked listing (W) and an unrelated title (V) are never candidates",
+              not any("W" in k or "V" in k for k in got), str(sorted(''.join(sorted(k)) for k in got)))
+        check("blocking: matching pairs are proposed; a different author is a rejected author_conflict veto",
+              got[frozenset("XY")][0][0] == "proposed" and got[frozenset("PQ")][0][0] == "proposed"
+              and got[frozenset("XZ")][0] == ("rejected", ["author_conflict"])
+              and got[frozenset("YZ")][0] == ("rejected", ["author_conflict"]), str(got))
+        s2 = derive(DB_E, {"op": "sweep", "pathb": True})
+        check("blocking: settled — the next sweep enqueues no resolve and writes no evidence",
+              s2["enqueuedResolve"] == 0 and pairs() == got, json.dumps(s2))
+
+        def local_of(letter: str):
+            row = c.execute("select local_work_id from public.listing_links where listing_id = %s",
+                            (ids[letter],)).fetchone()
+            return None if row is None else row[0]
+
+        r1 = derive(DB_E, {"op": "assert", "listingId": ids["X"], "kind": "listing",
+                           "candidateId": ids["Y"], "relation": "same"})
+        check("item 38: confirming X same Y mints both unlinked listings and groups them",
+              local_of("X") is not None and local_of("X") == local_of("Y") and r1["mintedLocalWorkId"] is not None,
+              f"X={local_of('X')} Y={local_of('Y')}")
+        r2 = derive(DB_E, {"op": "assert", "listingId": ids["Z"], "kind": "listing",
+                           "candidateId": ids["X"], "relation": "same"})
+        blocking = [b for r in r2["residue"]["refused"] for b in r["blocking"]]
+        check("item 11: the stored author_conflict veto refuses Z joining {X,Y} (§3.2 rule 5)",
+              local_of("Z") is not None and local_of("Z") != local_of("X")
+              and any(b["source"]["kind"] == "work_veto" for b in blocking),
+              f"Z={local_of('Z')} X={local_of('X')} blocking={json.dumps(blocking)[:200]}")
+        derive(DB_E, {"op": "assert", "listingId": ids["P"], "kind": "listing",
+                      "candidateId": ids["Q"], "relation": "not_same"})
+        check("item 38: a not_same rejects the pair's proposed evidence and mints nothing",
+              pairs()[frozenset("PQ")][0][0] == "rejected" and local_of("P") is None and local_of("Q") is None,
+              f"PQ={pairs()[frozenset('PQ')]} P={local_of('P')} Q={local_of('Q')}")
+
+
 def main() -> None:
     if not DRIVER or not Path(DRIVER).exists():
         sys.exit("gate: RESIDUE_GATE_DRIVER not built (use run_gate.sh)")
@@ -617,6 +703,7 @@ def main() -> None:
 
     routing_and_sweep()
     decision_40()
+    residue_blocking()
 
     failed = [name for ok, name, _ in RESULTS if not ok]
     print(f"\nWP-9A gate: {len(RESULTS) - len(failed)}/{len(RESULTS)} PASS")
