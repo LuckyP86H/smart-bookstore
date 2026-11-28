@@ -106,7 +106,7 @@ The reference catalogue is loaded by `scripts/seed/load_slice.py` (already done 
 - **Database errors:** check the Hyperdrive config's origin host, user and password.
 - **Every login fails with 401:** check that `PASSWORD_PEPPER` is set and matches the value used for `npm run seed:cloud`.
 - **Build fails downloading `protoc`:** the `generate` scripts fetch `protoc` with `curl` and `unzip`; the build image needs both.
-- **Bundle size / startup:** after wave 2 (`3211f4a`) the upload is 2,885.88 KiB (703.45 KiB gzip), well under the 64 MiB limit. The limit to watch is the 1 s startup time: since WP-H3 the OpenCC converter is built on first call rather than at startup. Measure cold start after a redeploy (runbook S7).
+- **Bundle size / startup:** after wave 3 (`23686ac`) the upload is 2,886.00 KiB (703.46 KiB gzip), well under the 64 MiB limit. The limit to watch is the 1 s startup time: since WP-H3 the OpenCC converter is built on first call rather than at startup. Measure cold start after a redeploy (runbook S7).
 
 ## Password records
 
