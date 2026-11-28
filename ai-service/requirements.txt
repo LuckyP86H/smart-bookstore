@@ -1,19 +1,23 @@
 # FastAPI web framework
-fastapi==0.162.0
+fastapi==0.165.0
 uvicorn[standard]==0.54.0
 
 # LiteLLM for LLM provider abstraction
-litellm==1.106.4
+# 1.109+ is required on the Python 3.15 base image (older lines cap
+# Requires-Python at <3.15, which is what broke the image build in PR #50).
+# NEVER pin 1.107.0: that PyPI release was compromised in the Oct 2026
+# supply-chain incident and shipped a credential stealer.
+litellm==1.110.2
 
 # Sentence transformers for embeddings
-sentence-transformers==6.2.0
+sentence-transformers==6.3.0
 
 # PostgreSQL adapter with pgvector support
 psycopg2-binary==2.9.13
 
 # Pydantic for data validation (litellm >=1.101 needs newer pydantic-settings)
-pydantic==2.14.1
-pydantic-settings==2.16.1
+pydantic==2.14.4
+pydantic-settings==2.16.3
 
 # HTTP client for health checks (litellm also depends on it)
 httpx>=0.28.1,<1.0
