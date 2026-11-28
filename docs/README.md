@@ -17,7 +17,7 @@ Each log records how one PR was built and verified. They are historical
 records: only the status line at the top is kept current. Keep them at
 these paths, because migrations and source comments link to them.
 
-All merged PRs below went into `feat/worker-native-route-b`.
+All merged PRs below went into `feat/worker-native-route-b`; after the main-merge phase, PRs go into `main`.
 
 | Log | Covers | PR | Status |
 |---|---|---|---|
@@ -34,6 +34,15 @@ All merged PRs below went into `feat/worker-native-route-b`.
 | [`WP-9A-BUILD-LOG.md`](WP-9A-BUILD-LOG.md) | Path C residue grouping under group-level constraint checks | #86 | merged 2026-11-25 |
 | [`WP-8B-BUILD-LOG.md`](WP-8B-BUILD-LOG.md) | Photo capture pipeline, upload route, retention switch | #87 | merged 2026-11-25 |
 | [`WP-L1-BUILD-LOG.md`](WP-L1-BUILD-LOG.md) | Live-apply kit: pinyin backfill, ref vectors, verify SQL, runbook | #88 | merged 2026-11-25 |
+| [`WP-H3-BUILD-LOG.md`](WP-H3-BUILD-LOG.md) | Hygiene, wave 2: Worker follow-ups, residue wiring, the Worker CI job | #94 | merged 2026-11-27 |
+| [`WP-H2-BUILD-LOG.md`](WP-H2-BUILD-LOG.md) | Hygiene, wave 2: offline follow-ups (re-embed dry run, helpers, strata) | #93 | merged 2026-11-27 |
+| [`WP-H4-BUILD-LOG.md`](WP-H4-BUILD-LOG.md) | Hygiene, wave 3: wave-2 leftovers, H3 checks folded into 9A's gate | #97 | merged 2026-11-27 |
+| [`WP-H5-BUILD-LOG.md`](WP-H5-BUILD-LOG.md) | Hygiene, wave 3: sweep step 1a ignores listing↔listing assertions | #96 | merged 2026-11-27 |
+| [`DECISION-40-BUILD-LOG.md`](DECISION-40-BUILD-LOG.md) | Decision 40, unlinked half | #98 | merged 2026-11-27 |
+| [`DECISION-40-REF-LINKED-BUILD-LOG.md`](DECISION-40-REF-LINKED-BUILD-LOG.md) | Decision 40, ref-linked half | #102 | merged 2026-11-28 |
+| [`ITEM-11-RESIDUE-BLOCKING-BUILD-LOG.md`](ITEM-11-RESIDUE-BLOCKING-BUILD-LOG.md) | Items 11 + 38: residue blocking, listing↔listing evidence | #103 | merged 2026-11-28 |
+| [`PHASE-LATEST-WINS-BUILD-LOG.md`](PHASE-LATEST-WINS-BUILD-LOG.md) | Items 42 + 41: newest bands bind, latest assertion wins | #104 | merged 2026-11-28 |
+| [`PHASE-MAIN-MERGE-BUILD-LOG.md`](PHASE-MAIN-MERGE-BUILD-LOG.md) | `main` merged in, proto moved, Go/Python/Docker retired to `legacy/go-oracle` | #105 | in review |
 
 PRs 1 and 4 (#62, #74, #75) have no build log in this directory.
 

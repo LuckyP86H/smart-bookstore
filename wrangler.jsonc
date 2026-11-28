@@ -80,12 +80,6 @@
   // container setup: the Worker reads none of them (it connects through
   // Hyperdrive and makes no LLM calls in Act 1).
   "vars": {
-    "DB_HOST": "aws-1-ca-central-1.pooler.supabase.com",
-    "DB_PORT": "5432",
-    "DB_USER": "postgres.lakylendodavkbagffqc",
-    "DB_NAME": "postgres",
-    "DB_SSLMODE": "require",
-    "DB_INIT_SCHEMA": "false",
     // PBKDF2 iterations for password records (Route B P2). Settled
     // 2026-11-05 at the design's minimum defensible count (owner
     // decision, option B: stay on Free): the 2026-11-05 staging
@@ -96,8 +90,6 @@
     // final on Free. On Workers Paid, raise to "100000". The
     // PASSWORD_PEPPER secret is set in the dashboard, never here.
     "PBKDF2_ITERATIONS": "10000",
-    "LLM_MODEL": "ollama/beam:cloud",
-    "LLM_API_BASE": "https://ollama.com",
     // Workers AI embedding model (Route B P4, plan §6): read by
     // worker/src/ai/embeddings.ts via env.EMBEDDING_MODEL.
     "EMBEDDING_MODEL": "@cf/baai/bge-m3"

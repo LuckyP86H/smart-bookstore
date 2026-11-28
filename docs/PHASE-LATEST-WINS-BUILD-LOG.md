@@ -1,6 +1,6 @@
 # Latest-wins phase build log: items 42 + 41 (and #103's records)
 
-**Status: in review as #104.** Branch `feat/p4-phase-latest-wins`, cut from
+**Status: merged as #104 (`ee04ff6`, 2026-11-28), on Lily's approval.** Branch `feat/p4-phase-latest-wins`, cut from
 `feat/worker-native-route-b` @ `2ed3a93` (after #103). Built 2026-11-28. Nothing was written
 to a live database, nothing was deployed, and no secret was used.
 
@@ -138,6 +138,7 @@ through that fake.
 ## Needs after merge
 
 - A records pass records the merge, deletes §16.6 rows 41 and 42, drops item 42 from L2's
-  dependencies, and moves the §16.5 baseline (npm 490, 9A gate 50/50).
+  dependencies, and moves the §16.5 baseline (npm 493 after round 1, 9A gate 50/50). Done in the main-merge phase's
+  chunk 0.
 - **Live:** like all of Path B, the writer, the re-score and step 1d stay dormant until L2
   (`130600`) and `PATHB_ONLINE_ENABLED`.

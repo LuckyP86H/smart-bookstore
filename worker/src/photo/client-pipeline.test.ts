@@ -3,7 +3,7 @@
 //
 // Why they live here: the frontend has no test runner, and a *.test.ts
 // under frontend/src would be compiled by the frontend's `tsc -b`, which
-// cannot resolve "vitest" in frontend/Dockerfile's standalone build. The
+// cannot resolve "vitest" (the frontend's own package has no vitest). The
 // root vitest run reaches the frontend modules through this file; both
 // are DOM-free, so they also pass the Worker typecheck. What stays
 // untested: canvas.ts (createImageBitmap orientation baking, canvas JPEG

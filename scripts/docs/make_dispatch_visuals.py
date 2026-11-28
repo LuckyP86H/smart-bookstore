@@ -54,7 +54,7 @@ DONE = [
     ("PR 6", "#79", "work pages complete"),
     ("PR 7", "#80", "EN/ZH stratum"),
     ("Wave 1", "#81–#91", "H1 S1½ 8A 8C 9A 8B L1 + fixes"),
-    ("Waves 2–3", "#92–#103", "H2–H5 · decision 40 · 11 + 38"),
+    ("Waves 2–3", "#92–#104", "H2–H5 · dec. 40 · 11 + 38 · 42 + 41"),
 ]
 
 LANES = [
@@ -109,7 +109,7 @@ WORK_PACKAGES = [
        "done", "DONE", COLS[1], 604),
     WP("N1", "Latest-wins phase",
        ("veto: newest bands + re-score (42)", "stretch: not_same unlinks (41)"),
-       "now", "IN REVIEW #104", COLS[2], 604),
+       "done", "DONE #104", COLS[2], 604),
 ]
 
 EDGES = [("8A", "8D"), ("8C", "8D"), ("8B", "8E"), ("8C", "8E"),
@@ -131,15 +131,15 @@ DECISIONS = (
     "8C reserve + fallback · seed NFKC · 9A veto rules · HEIC · decision 6 · round 3 · 分册"
 )
 DECISIONS_NOTE = ("8D waits on the 8A answers and L2 on the re-embed answer; the rest block "
-                  "no READY package. Agent work now: items 42 + 41 (one phase; 42 gates L2).")
+                  "no READY package. Agent work now: none without owner input.")
 
 # GIF frames: (caption, highlighted ids). "DONE" = merged column,
 # "O:<ids>" = owner-input rows lit, "LANES" = everything.
 WAVES = [
-    ("Today: PRs 1–7, waves 1–3 and #98–#103 are merged; head 2ed3a93.",
-     {"DONE", "8A", "8B", "8C", "9A", "L1", "H1", "S1"}),
-    ("Now: items 42 + 41 as one phase (42 gates L2). Then L2 needs O8.",
-     {"D40", "N1", "L2", "O:O8"}),
+    ("Today: PRs 1–7, waves 1–3 and #98–#104 are merged; head ee04ff6.",
+     {"DONE", "8A", "8B", "8C", "9A", "L1", "H1", "S1", "D40", "N1"}),
+    ("Now: L2 needs O8 (item 42, which it waited on, merged as #104).",
+     {"L2", "O:O8"}),
     ("Owner sends O1 + O3 and answers 8A's questions: 8D runs the benchmark.",
      {"8D", "O:O1", "O:O3"}),
     ("Verdict → 8E wires only the kept flows (iOS Safari first); live needs O2 O4 O5.",
@@ -192,7 +192,7 @@ def svg() -> str:
     add(f'<text x="16" y="38" font-size="21" font-weight="bold" fill="{TEXT}">'
         'P4 Act 1 — remaining work, dispatch board</text>')
     add(f'<text x="16" y="58" font-size="12.5" fill="{SUB}">Status {STATUS_DATE} · '
-        'branch feat/worker-native-route-b @ 2ed3a93 · source of truth: '
+        'branch feat/worker-native-route-b @ ee04ff6 · source of truth: '
         'docs/P4-BOOKS-FINAL-PLAN.md §16</text>')
 
     # Done column
@@ -336,7 +336,7 @@ def _frame(step: int, caption: str, lit: set[str]):
                                        _font(12.5), _font(11), _font(10, True))
     d.text((16, 18), "P4 Act 1 — remaining work, dispatch sequence",
            font=f_title, fill=_rgb(TEXT))
-    d.text((16, 46), f"Status {STATUS_DATE} · head 2ed3a93 · source of truth: "
+    d.text((16, 46), f"Status {STATUS_DATE} · head ee04ff6 · source of truth: "
            "docs/P4-BOOKS-FINAL-PLAN.md §16", font=f_s, fill=_rgb(SUB))
 
     done_lit = "DONE" in lit

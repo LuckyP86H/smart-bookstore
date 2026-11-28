@@ -9,7 +9,8 @@
 //   node scripts/parity-harness.mjs --a https://go-stack.example --b https://worker.example
 //       Diff mode: the same requests go to both base URLs and the
 //       status + JSON bodies are deep-compared. Run this with the Go stack
-//       (docker compose) as --a and a Worker preview as --b, with the SAME
+//       (docker compose, from the legacy/go-oracle branch, tag
+//       go-oracle-final) as --a and a Worker preview as --b, with the SAME
 //       seed dataset loaded into both databases.
 //
 //   --only <substring>[,<substring>...] restricts the run to cases whose

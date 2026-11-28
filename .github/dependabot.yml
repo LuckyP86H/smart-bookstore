@@ -2,24 +2,12 @@ version: 2
 
 # Updates are grouped so related bumps arrive as one PR per area. Ungrouped
 # updates land individually, which breaks whenever packages constrain each
-# other — vite needs its plugins to move with it, pytest and pytest-asyncio
-# pin against each other — and each of those PRs fails CI on its own.
+# other — vite needs its plugins to move with it, protobuf-es and connect-es
+# are version-locked — and each of those PRs fails CI on its own.
+#
+# The Go module, the AI service's pip packages and the three Docker base
+# images left with their code for legacy/go-oracle (main-merge phase).
 updates:
-  # ── Backend (Go) ──────────────────────────────────────────────────────
-  - package-ecosystem: "gomod"
-    directory: "/backend"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    labels: ["dependencies", "backend"]
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      go-dependencies:
-        patterns: ["*"]
-
   # ── Frontend (npm) ────────────────────────────────────────────────────
   - package-ecosystem: "npm"
     directory: "/frontend"
@@ -70,28 +58,6 @@ updates:
       - dependency-name: "react-dom"
         update-types: ["version-update:semver-major"]
 
-  # ── AI service (pip) ──────────────────────────────────────────────────
-  - package-ecosystem: "pip"
-    directory: "/ai-service"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    labels: ["dependencies", "ai-service"]
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      # pytest and pytest-asyncio pin against each other
-      testing:
-        patterns:
-          - "pytest*"
-      runtime:
-        patterns:
-          - "*"
-        exclude-patterns:
-          - "pytest*"
-
   # ── CI (GitHub Actions) ───────────────────────────────────────────────
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -105,52 +71,3 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
-
-  # ── Base images (Docker) ──────────────────────────────────────────────
-  # One group per service: a base-image bump usually needs matching
-  # dependency changes in that service, so keep each reviewable on its own.
-  - package-ecosystem: "docker"
-    directory: "/backend"
-    schedule:
-      interval: "monthly"
-    open-pull-requests-limit: 3
-    labels: ["dependencies", "docker", "backend"]
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      backend-images:
-        patterns: ["*"]
-
-  - package-ecosystem: "docker"
-    directory: "/frontend"
-    schedule:
-      interval: "monthly"
-    open-pull-requests-limit: 3
-    labels: ["dependencies", "docker", "frontend"]
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      frontend-images:
-        patterns: ["*"]
-
-  - package-ecosystem: "docker"
-    directory: "/ai-service"
-    schedule:
-      interval: "monthly"
-    open-pull-requests-limit: 3
-    labels: ["dependencies", "docker", "ai-service"]
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      ai-service-images:
-        patterns: ["*"]
-    ignore:
-      # litellm declares Requires-Python <3.15 (even its latest release), so
-      # a python 3.15 base image can't install requirements.txt and the image
-      # build fails (PR #50). Revisit once litellm supports 3.15; patch-level
-      # base image updates still flow through.
-      - dependency-name: "python"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]

@@ -1,6 +1,6 @@
 # WP-H3 build log: Worker follow-ups from wave 1 (hygiene lane)
 
-**Status: PR #94 open.** Branch
+**Status: merged as #94 (`6ebb057`, 2026-11-27).** Branch
 `feat/p4-wp-h3`, cut from `feat/worker-native-route-b` @ `d7788b4`. Built 2026-11-27. Nothing
 was written to a live database, nothing was deployed, and no secret was used.
 
