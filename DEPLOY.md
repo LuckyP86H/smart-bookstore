@@ -21,10 +21,10 @@ Every other `/api/*` path answers **501 until Act 2**. The Go backend and Python
    - Build command: `npm run build`
    - Deploy command: `npx wrangler deploy` (`npx`, not `npm`)
    - Version command: `npx wrangler versions upload` (non-production branches get a preview version that is not made live)
-   - Production branch: `main` (Settings → Build → Branch control). Until the move below is done it is still `feat/worker-native-route-b`.
-   - Two build triggers exist. **Production** builds `main` and runs the deploy command. **Non-production** builds every other branch except `main` and `legacy/*`, and runs the version command.
+   - Production branch: `main` (Settings → Build → Branch control), since 2026-11-28.
+   - Two build triggers exist. **Production** builds `main` and runs the deploy command. **Non-production** builds every other branch except `main` and `legacy/go-oracle`, and runs the version command. (Excludes take exact branch names; Cloudflare rejected `legacy/*`.)
 
-   **Moving production to `main` (one time, after the main-merge PR lands).** In Branch control, set the production branch to `main`. In the non-production trigger, replace the excluded branch `feat/worker-native-route-b` with `main`, and add `legacy/*`, so pushes to the Go branch don't attempt Worker builds. Then confirm that the next push to `main` produces a production deploy, with `GET /` answering 200.
+
 3. **Secrets** (Settings → Variables and Secrets, type **Secret**):
    - `PASSWORD_PEPPER` (required): a long random value used as the pepper for password records. It is not the database password. Never commit it.
    - `GOOGLE_BOOKS_API_KEY` (optional): raises the Google Books quota for ISBN lookup.

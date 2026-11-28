@@ -1,6 +1,6 @@
 # Main-merge phase build log: one stack on `main`, Go to a legacy branch
 
-**Status: in review as #105.** Branch `feat/p4-phase-main-merge`, cut from `feat/worker-native-route-b`
+**Status: merged as #105 (`70713c2`, 2026-11-28); then #107 and #106 put it on `main` (`d1af5a4`), and production deploys from `main`.** Branch `feat/p4-phase-main-merge`, cut from `feat/worker-native-route-b`
 @ `ee04ff6` (after #104). Built 2026-11-28. Nothing was written to a live database, nothing was
 deployed, no Cloudflare setting was changed, and no secret was used.
 
@@ -70,11 +70,15 @@ until Act 1 completes" (the note is in §15). This phase is the first of the thr
 - **Secrets left in the dashboard.** `DB_PASSWORD` and `OLLAMA_API_KEY` were never read by the
   Worker. The owner can delete them (DEPLOY.md, step 3).
 
-## Needs after merge
+## After merge (done 2026-11-28)
 
-- Open the PR from `feat/worker-native-route-b` into `main`, merged with a merge commit (not a
-  squash) on the owner's word.
-- The owner moves the production branch and edits the preview trigger's excludes (`main`,
-  `legacy/*`). Then confirm one production deploy from `main`.
-- A records pass on `main`: §16's merged list and baseline, the board's branch line, and the
-  `ci.yml` trigger for `feat/worker-native-route-b`, which can go once nothing targets it.
+- #107 (`22af517`): Pillow 10.2.0 → 13.0.0 cleared the 104 Trivy alerts #106 showed, and
+  dependabot gained the Worker (repo root) and scripts entries.
+- #106 merged `feat/worker-native-route-b` into `main` (`d1af5a4`) on the owner's word. Lean
+  READMEs went straight to `main` (`8a193b4`, a one-off with the owner's approval).
+- Workers Builds: the production trigger builds `main`. The preview trigger excludes `main` and
+  `legacy/go-oracle` (exact names; `legacy/*` was rejected). One production build from `main`
+  was run to confirm.
+- The `ci.yml` trigger for `feat/worker-native-route-b` was removed in the records PR.
+- The dashboard secrets `DB_PASSWORD` and `OLLAMA_API_KEY` turned out never to exist, so there
+  was nothing to delete. The Worker has no secrets at all yet; `PASSWORD_PEPPER` comes with L2.
