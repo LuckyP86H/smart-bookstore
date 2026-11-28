@@ -2,7 +2,7 @@
 
 A bookstore where merchants list books and customers browse, buy and review them, with a book-identity engine that works out which listings are the same work (English and Chinese editions included).
 
-The live app is one **Cloudflare Worker** (TypeScript) that serves the **React** frontend and the **ConnectRPC** API, backed by **Supabase Postgres + pgvector**. An earlier **Go** backend and **Python** AI service are kept in the repo as the reference implementation for Act 2, but they are not deployed.
+The live app is one **Cloudflare Worker** (TypeScript) that serves the **React** frontend and the **ConnectRPC** API, backed by **Supabase Postgres + pgvector**. The earlier **Go** backend and **Python** AI service, the reference implementation for Act 2, live on the `legacy/go-oracle` branch (tag `go-oracle-final`), not on `main`.
 
 The current build plan is [`docs/P4-BOOKS-FINAL-PLAN.md`](docs/P4-BOOKS-FINAL-PLAN.md), and [`docs/README.md`](docs/README.md) indexes the build logs. Deployment and live-database steps are in [`DEPLOY.md`](DEPLOY.md).
 
@@ -34,7 +34,7 @@ What is deployed (Route B, no containers):
 - Path B (proposing identity links for a person to confirm) and the work-page reversibility demo are switched off by default with Worker vars. See [`DEPLOY.md`](DEPLOY.md).
 - A diagram of the P4 system is in [`docs/p4-architecture.svg`](docs/p4-architecture.svg).
 
-**Not deployed (kept as Act 2's differential oracle):** `backend/` (Go + ConnectRPC) and `ai-service/` (Python + FastAPI + LiteLLM), run together with `docker-compose.yml`. The Worker matches the Go backend's behaviour for the original RPCs (frozen at the P3 surface), and `scripts/parity-harness.mjs` compares the two. The RPCs added in P4 exist only in the Worker. `backend/proto/bookstore.proto` is still the live API contract: the Worker and the frontend both generate their types from it.
+**The Go oracle (Act 2's differential oracle) is on another branch.** The Go backend (Go + ConnectRPC), the Python AI service (FastAPI + LiteLLM) and their Docker Compose stack were retired from `main` on 2026-11-28 and live on `legacy/go-oracle` (tag `go-oracle-final`): the last Go-deployed commit plus `main`'s dependency fixes. The Worker matches the Go backend's behaviour for the original RPCs (frozen at the P3 surface), and `scripts/parity-harness.mjs` compares the two. The RPCs added in P4 exist only in the Worker. Comments such as "Port of `backend/services/customer_service.go`" refer to files on that branch. The API contract is `proto/bookstore.proto`: the Worker and the frontend both generate their types from it.
 
 ### Technology stack
 
@@ -45,7 +45,7 @@ What is deployed (Route B, no containers):
 | **Database** | Supabase Postgres with pgvector and pg_trgm, reached through Hyperdrive (postgres.js) |
 | **AI** | Workers AI (bge-m3 embeddings); Jev and vision clients built but not wired yet |
 | **Offline data work** | Python, DuckDB, Parquet (Open Library catalogue, benchmarks, gates) |
-| **Preserved oracle** | Go, Python/FastAPI/LiteLLM, Docker Compose |
+| **Preserved oracle** | Go, Python/FastAPI/LiteLLM, Docker Compose, on the `legacy/go-oracle` branch only |
 
 ---
 
@@ -56,6 +56,7 @@ This is the one file tree for the repo; the other READMEs point here.
 ```
 .
 ├── README.md, DEPLOY.md, LICENSE
+├── proto/bookstore.proto    The API contract (Worker and frontend codegen)
 ├── package.json             Worker build, codegen, tests, deploy scripts
 ├── wrangler.jsonc           Worker config: Hyperdrive, Workers AI, rate limiter, assets, cron, vars
 ├── worker/src/              The deployed Worker
@@ -69,7 +70,7 @@ This is the one file tree for the repo; the other READMEs point here.
 │   ├── ai/                  Workers AI embeddings, ai_runs ledger, prompts, Jev and vision clients
 │   ├── photo/               POST /api/photos: JPEG checks, EXIF strip, retention, store seam
 │   ├── external/            Open Library and Google Books clients, ISBN helpers
-│   └── gen/                 Generated protobuf types (from backend/proto)
+│   └── gen/                 Generated protobuf types (from proto/)
 ├── frontend/                React + TypeScript + Vite app
 │   └── src/
 │       ├── api/             ConnectRPC transport and API base URL
@@ -90,18 +91,15 @@ This is the one file tree for the repo; the other READMEs point here.
 │   ├── residue/             Gate for Path C residue grouping
 │   ├── live-apply/          Owner runbook and scripts for applying P4 to the live database
 │   ├── docs/                Generators for the diagrams in docs/
-│   ├── parity-harness.mjs   Worker vs Go backend comparison
+│   ├── parity-harness.mjs   Worker vs Go backend comparison (Go side from legacy/go-oracle)
 │   ├── seed-cloud-accounts.ts  Creates the three cloud login accounts (npm run seed:cloud)
 │   ├── seed-cloud-accounts.test.ts  Unit tests for the seeder (env contract, refusal, upsert shape)
 │   ├── check-iteration-literals.mjs  PBKDF2 literal guard (part of npm test)
-│   └── setup-complete.sh, seed-data.sh, generate-embeddings.sh   Local oracle stack setup
+│   └── seed-data.sh         Seeds sample books through AddBook on any Connect endpoint
 ├── research/b-photo/        B-photo pre-registration
 ├── docs/                    P4 plan, build logs, diagrams
-├── backend/                 NOT DEPLOYED. Go + ConnectRPC oracle (proto/ is still the live contract)
-├── ai-service/              NOT DEPLOYED. Python + FastAPI + LiteLLM oracle
-├── docker-compose.yml       NOT DEPLOYED. Runs the oracle stack locally
-└── .github/workflows/       ci.yml: Worker tests + typecheck, frontend, Python, Trivy (Go and Docker on main/develop only);
-                             deploy.yml: manual Docker image push for the oracle stack (not the Worker deploy)
+└── .github/workflows/       ci.yml: Worker tests + typecheck, frontend lint + build, Trivy.
+                             Deploys are Cloudflare Workers Builds, not a workflow (see DEPLOY.md)
 ```
 
 Data for the offline scripts never enters the repo. It lives under `DATA_DIR` (default `~/workspace/review-scratch/smart-bookstore-p4-data/`):
@@ -151,30 +149,15 @@ The vitest suite uses stubbed databases. The SQL itself is proven by the gates u
 
 See [`frontend/README.md`](frontend/README.md).
 
-### Local oracle stack (Go + Python)
+### The Go oracle (legacy branch)
 
-The Docker Compose stack still runs the original architecture against a local Postgres. Use it for parity runs, not as a picture of production.
-
-```bash
-ollama serve & ollama pull llama3.2   # or set a hosted provider in ai-service/.env (see .env.example)
-./scripts/setup-complete.sh           # start, seed books, generate embeddings
-```
-
-Then open <http://localhost:3000>. Ports: frontend 3000, Go backend 8082, AI service 127.0.0.1:8000, Postgres 5434. The local database seeds these accounts on first start (the cloud accounts are created separately, see `DEPLOY.md`):
-
-| Username | Password | Role |
-|----------|----------|------|
-| `customer` | `password` | Customer |
-| `merchant1` | `password1` | Merchant |
-| `merchant2` | `password2` | Merchant |
-
-Oracle tests: `cd backend && go test ./...` (run the `protoc` step from `.github/workflows/ci.yml` first; `backend/gen/` is gitignored) and `cd ai-service && pip install -r requirements-dev.txt && pytest`.
+The original Go + Python stack runs from the `legacy/go-oracle` branch (tag `go-oracle-final`) with Docker Compose; its README has the steps and the local seed accounts. Use it for parity runs (`scripts/parity-harness.mjs` diff mode), not as a picture of production. That branch is frozen: its own CI runs the Go, Python and Docker jobs on pushes to it.
 
 ---
 
 ## 📚 API
 
-All RPCs are defined in `backend/proto/bookstore.proto` and served under `/bookstore.v1.*`. Every RPC needs Basic auth except `LookupBookByISBN`.
+All RPCs are defined in `proto/bookstore.proto` and served under `/bookstore.v1.*`. Every RPC needs Basic auth except `LookupBookByISBN`.
 
 - **CustomerService**: `GetAvailableBooks`, `GetBookDetails`, `PurchaseBook`, `CheckoutCart`, `AddReview`, `GetBookReviews`, `GetPurchaseHistory`; Worker only: `GetWork`, `CreateCreation`, `GetCreation`, `ListCreations`, `UpdateCreationMembers`, `DemoSplitWork`, `DemoRejoinWork`
 - **MerchantService**: `AddBook`, `RemoveBook`, `UpdateStock`, `GetMerchantBooks`, `GetSoldBooks`, `GetLowStockBooks`, `LookupBookByISBN`; Worker only: `SuggestIdentityCandidates`, `ListReviewBand`, `AssertIdentity`

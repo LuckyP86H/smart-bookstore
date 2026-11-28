@@ -11,7 +11,7 @@ The deployment is one Cloudflare Worker plus a Supabase Postgres database. There
 | Embeddings | **Workers AI** binding `AI`, model from the `EMBEDDING_MODEL` var (`@cf/baai/bge-m3`) |
 | Task sweep | **Cron trigger** `*/15 * * * *` → `scheduled()` in `worker/src/index.ts` |
 
-Every other `/api/*` path answers **501 until Act 2**. The Go backend and Python AI service are not deployed; they stay in the repo as Act 2's differential oracle.
+Every other `/api/*` path answers **501 until Act 2**. The Go backend and Python AI service are not deployed. They live on the `legacy/go-oracle` branch (tag `go-oracle-final`) as Act 2's differential oracle.
 
 ## One-time setup
 
@@ -21,11 +21,15 @@ Every other `/api/*` path answers **501 until Act 2**. The Go backend and Python
    - Build command: `npm run build`
    - Deploy command: `npx wrangler deploy` (`npx`, not `npm`)
    - Version command: `npx wrangler versions upload` (non-production branches get a preview version that is not made live)
-   - Production branch: `feat/worker-native-route-b` (Settings → Build → Branch control)
+   - Production branch: `main` (Settings → Build → Branch control). Until the move below is done it is still `feat/worker-native-route-b`.
+   - Two build triggers exist. **Production** builds `main` and runs the deploy command. **Non-production** builds every other branch except `main` and `legacy/*`, and runs the version command.
+
+   **Moving production to `main` (one time, after the main-merge PR lands).** In Branch control, set the production branch to `main`. In the non-production trigger, replace the excluded branch `feat/worker-native-route-b` with `main`, and add `legacy/*`, so pushes to the Go branch don't attempt Worker builds. Then confirm that the next push to `main` produces a production deploy, with `GET /` answering 200.
 3. **Secrets** (Settings → Variables and Secrets, type **Secret**):
    - `PASSWORD_PEPPER` (required): a long random value used as the pepper for password records. It is not the database password. Never commit it.
    - `GOOGLE_BOOKS_API_KEY` (optional): raises the Google Books quota for ISBN lookup.
    - `PASSWORD_PEPPER_V<n>`: only during a pepper rotation (see [Password records](#password-records)).
+   - `DB_PASSWORD` and `OLLAMA_API_KEY`, if still present, are container-era secrets the Worker never read. Delete them.
 4. **Seed the cloud accounts** (one time, from your machine). The cloud database has no `stores` rows until you run:
 
    ```bash
@@ -34,7 +38,7 @@ Every other `/api/*` path answers **501 until Act 2**. The Go backend and Python
    npm run seed:cloud
    ```
 
-   This creates `customer` / `merchant1` / `merchant2` with the same passwords as the local seed accounts, as PBKDF2 records. It is idempotent and refuses to run if either variable is missing. Change the passwords after first login. The local Docker database keeps bcrypt records made by the Go backend; that difference is by design, so don't try to sync them.
+   This creates `customer` / `merchant1` / `merchant2` with the same passwords as the local seed accounts, as PBKDF2 records. It is idempotent and refuses to run if either variable is missing. Change the passwords after first login. The Go oracle's local Docker database (on `legacy/go-oracle`) keeps bcrypt records made by the Go backend; that difference is by design, so don't try to sync them.
 
 Without `PASSWORD_PEPPER` the Worker deploys but no login can succeed.
 
@@ -47,8 +51,6 @@ These need no dashboard step; they deploy with the Worker.
 - **Cron:** `*/15 * * * *` runs the task-table sweep (`worker/src/db/sweep.ts`). There is no Cloudflare Queue.
 - **`PBKDF2_ITERATIONS`:** `10000`. See [Password records](#password-records).
 - **Static assets:** `frontend/dist`, single-page-app fallback; the Worker runs first only for `/bookstore.v1.*` and `/api/*`.
-
-The `DB_*`, `DB_INIT_SCHEMA`, `LLM_MODEL` and `LLM_API_BASE` vars are left over from the container setup. The Worker does not read them.
 
 ## Feature switches (Worker vars, set in the dashboard)
 
@@ -136,4 +138,4 @@ The Worker serves the original RPCs with the Go backend's behaviour, quirks incl
 - Database failures surface as `internal`. Where Go builds the message, the text matches; where Go passes a raw driver error through, the text is postgres.js's rather than lib/pq's.
 - Worker-only additions (Go parity is frozen at the P3 surface): `GetWork`, the creation RPCs, the demo RPCs, the three Path B RPCs, the additive proto fields (`Book.is_synthetic`, `Book.has_work`, `WorkReview.is_synthetic` and the PR 6 fields), Path A linking inside `AddBook`, and `LookupBookByISBN`'s lookup order (local ISBN index → Open Library → Google Books, with Google-sourced description and cover marked transient so they are never stored).
 
-**Still open:** the two-target parity run (`scripts/parity-harness.mjs` with the Go stack as `--a` and a Worker on a scratch database as `--b`, same seed in both, no `--only` filter). It is the only run that exercises the mutating write cases and the real-Postgres concurrency check against both implementations.
+**Still open:** the two-target parity run (`scripts/parity-harness.mjs` with the Go stack from `legacy/go-oracle` as `--a` and a Worker on a scratch database as `--b`, same seed in both, no `--only` filter). It is the only run that exercises the mutating write cases and the real-Postgres concurrency check against both implementations.

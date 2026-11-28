@@ -1,6 +1,6 @@
 # Decision 40 build log: mint a singleton for an unlinked `local_work` `same`
 
-**Status: branch open for review.** Branch `feat/p4-decision-40`, cut from
+**Status: merged as #98 (`03617ec`, 2026-11-27).** Branch `feat/p4-decision-40`, cut from
 `feat/worker-native-route-b` @ `fe43353`. Built 2026-11-27. Nothing was written to a live
 database, nothing was deployed, and no secret was used.
 

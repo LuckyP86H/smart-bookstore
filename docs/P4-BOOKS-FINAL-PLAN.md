@@ -835,7 +835,7 @@ produced. The semantic-search SQL port is still owed as Act 2's baseline (per T2
 bge-m3 vectors with a work-level recipe; `ai/embeddings.ts` is its shared half. The bake-off
 substrate is ready: B-* suites judge embedding challengers (e.g. qwen3-embedding-0.6b at the same
 1,075 neurons/M) and any Jev expansion; the preserved Go/Python branch remains the differential
-oracle, untouched. Langfuse dual-write (Decision 7) is revisited with a phase of `ai_runs` data
+oracle, untouched (`legacy/go-oracle`, tag `go-oracle-final`, since 2026-11-28). Langfuse dual-write (Decision 7) is revisited with a phase of `ai_runs` data
 in hand. The synthetic-data rule binds Act 2's eval exactly as it binds Act 1's fixtures.
 
 **Act 3 (Discovery & Librarian):** the librarian agent's substrate is the evidence/assertion
@@ -865,6 +865,16 @@ The build runs as a series of PRs, each one a safe place to pause. Every PR targ
 `feat/worker-native-route-b` as its base; `main` stays untouched until Act 1 completes.
 A PR is done when its §9 gate is met and the suite is green — pausing between PRs loses
 nothing, and no PR depends on work from a later one.
+
+**Superseded 2026-11-28 (owner): `main` takes the Worker before Act 1 completes.** The owner
+chose to make `main` the single-stack Worker branch now, so later work has one base and Cloudflare
+hosting follows `main`. The Go backend, the Python AI service and their Docker files left `main`
+for `legacy/go-oracle` (tag `go-oracle-final`: `51fe92e`, the last Go-deployed commit, plus `main`'s
+28 dependency commits). The main-merge phase did this in order: the records for #104, `main`
+merged into this branch, the proto contract moved to `proto/`, the Go/Python/Docker tree and its
+CI retired, then these docs (build log `docs/PHASE-MAIN-MERGE-BUILD-LOG.md`). After it lands, this
+branch merges into `main` and every later PR targets `main`. The owner moves the Workers Builds
+production branch to `main` (DEPLOY.md, "Moving production to `main`").
 
 **Step 0 status — pre-flight executed 2026-11-11.** Remote head of
 `feat/worker-native-route-b` re-verified at `5d0e5eab92c01d9b20e89093a5b7c0bb823c05cb`;
@@ -991,7 +1001,8 @@ Three follow-ups merged on 2026-11-26: #89 (§16.6's old item 1, the re-embed to
 **Wave 2 merged on 2026-11-27:** #92 (its prep, `d7788b4`), then H3 #94 (`6ebb057`) and H2 #93
 (`3211f4a`). Head `3211f4a`. From #94 on, `ci.yml` runs on this branch: the Worker job, the
 frontend, the AI service and the security scan. The Go backend and Docker jobs stay on
-`main`/`develop`, because the Go oracle does not implement the RPCs added since PR 5.
+`main`/`develop`, because the Go oracle does not implement the RPCs added since PR 5. (Both jobs
+left with the Go code in the main-merge phase; `legacy/go-oracle`'s own `ci.yml` still runs them.)
 **Wave 3 merged on 2026-11-27:** #95 (wave-2 docs, `fe43353`), then H4 #97 (`0fd0ab4`) and H5 #96
 (`23686ac`). Head `23686ac`. The 9A gate now also runs H3's routing and sweep checks (30/30).
 Then decision 40's unlinked half, #98 (`03617ec`, by the reviewer, on the owner's approval). Head `03617ec`;
@@ -1037,6 +1048,8 @@ listing-`same` mint (decision 40 extended to unlinked listing endpoints) with th
 failure-path fixes. The latest-wins phase merged as #104 (`ee04ff6`, build log
 `docs/PHASE-LATEST-WINS-BUILD-LOG.md`): item 42 (the newest bands per pair bind, plus a re-score
 pass), which L2 waited on, and item 41 (the latest assertion per ref/local pair wins).
+**Now:** the main-merge phase (§15's 2026-11-28 note), then this branch into `main`; it closes
+§16.6 items 21b and 21d.
 Owner-gated: **L2** as soon as the
 owner runs O8; **S1**'s run on O6; **8D** on O1 + O3 and the
 answers to 8A's questions; **9B** on O7. **8E** follows 8D. **9C runs last** and alone.
@@ -1110,9 +1123,9 @@ references to items 1–12 stay stable.)
 
 Paste this block, plus one WP row from §16.3, into each agent's brief. That is the whole brief.
 
-- **Base and branch:** branch from `feat/worker-native-route-b` at its current head (`ee04ff6` or
-  later); name it `feat/p4-wp-<id>` (for example `feat/p4-wp-8d`). Open the PR against
-  `feat/worker-native-route-b`. Merging is the owner's word.
+- **Base and branch:** branch from `main` at its current head; name it `feat/p4-wp-<id>` (for
+  example `feat/p4-wp-8d`). Open the PR against `main`. Merging is the owner's word. (Until the
+  main-merge phase reaches `main`, use `feat/worker-native-route-b` at `ee04ff6` or later.)
 - **Stay in your files.** Touch only the paths your WP owns. A needed change elsewhere is written up
   in the PR body under "Needs from other WPs", not made.
 - **Reuse before you write.** Before adding a helper, client, component or script, search the
@@ -1206,9 +1219,7 @@ here. Other sections point here instead of repeating it.
 | 17 | `ref_editions` has no OL `edition_name`, so flow (b)'s edition-statement question splits only when titles carry the statement. Needs a reference-schema migration | owner (migration nod) | 8C deviation 3 |
 | 18 | Once a deploy reports the `wrangler.jsonc` `exports` tombstones as stale, remove that block | owner checks the deploy log; the next PR that edits `wrangler.jsonc` (8E) removes it | #81 body |
 | 20 | Commit the 2026-11-10 live-test evidence, `research/jev-test-2026-11-10/` (`run.mjs`, `run2.mjs`, `results.json`). It exists only in the owner's clone, in the unpushed local stash commit `ec3f8c2` ("index on feat/supabase-and-cloudflare: 51fe92e"). 8C's API assumptions A1–A3 rest on it, and reviewers cannot fetch it | owner | 8C API assumptions |
-| 21b | `deploy.yml` is a container-era Docker push. The owner decides whether it goes. (The CI half closed with H3 #94: `ci.yml` runs the Worker tests and typecheck on this branch.) | owner | README/DEPLOY docs pass |
 | 21c | No live code path uses the Workers AI binding yet: `embedTexts`, the Jev client and the vision client have no caller. H3 (#94) wired the residue; the Jev/vision callers are 8E; an `embedTexts` caller has no package yet | 8E (Jev/vision) · owner (`embedTexts` caller) | README/DEPLOY docs pass |
-| 21d | `wrangler.jsonc` still carries the unused vars `DB_*`, `DB_INIT_SCHEMA`, `LLM_MODEL` and `LLM_API_BASE` (container-era; the Worker reads none of them). Remove them, and the matching dead fields in `worker/src/env.ts`, with the tombstone block (item 18) | the next PR that edits `wrangler.jsonc` (8E), after the owner confirms nothing outside the Worker reads them | README/DEPLOY docs pass |
 | 21e | 8C built Choice and Noul only, no Score (A6). 8A's pre-registration must say whether any §7.4 decision needs Score answers; if so, amend it before the first photo and add Score to 8C's clients in 8D | owner, then 8D | #85 review |
 | 43 | No listing-edit path exists (only `AddBook`, `RemoveBook`, `UpdateStock`), and each listing is resolved once, so a corrected title or author re-scores nothing by itself. When an edit path lands, it should re-resolve the edited listing and re-score its listing↔listing pairs. Until then, run `rescoreResiduePairs({ all: true })` after a correction | the PR that adds a listing-edit path (8E or later) | latest-wins phase build log |
 

@@ -1,6 +1,6 @@
 # Decision 40 build log, ref-linked half: route a ref-linked `local_work` `same` through the group check
 
-**Status: branch open for review.** Branch `feat/p4-d40-ref-linked`, cut from
+**Status: merged as #102 (`e1a5ed8`, 2026-11-28).** Branch `feat/p4-d40-ref-linked`, cut from
 `feat/worker-native-route-b` @ `bd113c6`. Built 2026-11-28. Nothing was written to a live
 database, nothing was deployed, and no secret was used. The unlinked half is #98; its log is
 `docs/DECISION-40-BUILD-LOG.md`.
