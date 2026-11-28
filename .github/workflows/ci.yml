@@ -1,10 +1,14 @@
 name: CI
 
+# This is the frozen Go-stack branch (legacy/go-oracle). main is the
+# Cloudflare Worker (Route B) and carries its own ci.yml; GitHub reads
+# each branch's own workflow file, so these triggers only govern pushes
+# and PRs on this branch.
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ legacy/go-oracle ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ legacy/go-oracle ]
 
 # Cancel previous runs if a new push occurs
 concurrency:

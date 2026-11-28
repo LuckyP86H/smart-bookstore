@@ -1,5 +1,10 @@
 # 📚 Smart Bookstore
 
+> **Legacy branch.** `legacy/go-oracle` keeps the Go + Python + Docker stack as it stood before
+> the Cloudflare Worker rewrite (Route B), plus `main`'s dependency fixes up to 2026-11-23. It is
+> frozen: `main` is the Worker, and the Worker's ports cite this code as their oracle. Tag:
+> `go-oracle-final`.
+
 A fullstack bookstore with an AI assistant: a **Go** backend serving type-safe **ConnectRPC** APIs, a **React** frontend, a **Python** AI service for chat and semantic search, and **PostgreSQL + pgvector** for storage.
 
 The AI assistant answers natural-language questions ("recommend books about entrepreneurship") by combining vector similarity search over the catalog with an LLM — and the LLM provider is swappable by configuration alone.
