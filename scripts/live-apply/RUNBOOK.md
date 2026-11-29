@@ -55,6 +55,13 @@ connection string in `DATABASE_URL`), except for the re-embed.
   sends it only to `api.cloudflare.com`. The dry run makes no Workers AI
   call, so it needs neither. Every other **[terminal]** step runs from
   your machine.
+- **Where each step runs.** S1, S3, S7 and S8 run in a browser. The Mac's
+  seed data dir (`temp/smart-bookstore-seed-data`, untracked) holds the
+  slice and Wikidata parquet, so S4 and all of S6 run on the Mac (the
+  harvest regenerates there with the expected 1,110 pinyin keys). S5
+  needs PR 4's `out/ref_work_embeddings.parquet`, which only the VM has,
+  so S5 and the re-embeds (S2, S6r) run on the VM. The pepper stays on
+  the Mac.
 - **Python scripts default to a dry run.** Run each one without `--apply`
   first. Compare its counts with the ones below, then re-run with
   `--apply`. `--apply` is one transaction, and a second `--apply` changes
@@ -181,6 +188,11 @@ them against. Generate one value and use it in both places:
    Secrets → add `PASSWORD_PEPPER`, type **Secret**, with that value
    (copy it from the file, never through chat). Or, from a machine logged
    in to Wrangler: `printf %s "$PASSWORD_PEPPER" | npx wrangler secret put PASSWORD_PEPPER`.
+   This fails (400) while a branch preview has uploaded a newer, undeployed
+   version. Re-run the latest production build of `main` first (Workers
+   Builds → Retry), so the newest version is the deployed one.
+   Close `secrets.env` in any editor before appending to it: an editor that
+   saves an older copy drops the new line.
 
 Then the commands in DEPLOY.md ("One-time setup", step 4) and
 `scripts/seed/README.md` ("Synthetic demo listings"), in this order:

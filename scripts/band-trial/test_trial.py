@@ -1,0 +1,175 @@
+"""Offline tests for WP-J1: no network, no database, no Jev spend."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import questions as Q  # noqa: E402
+import trial  # noqa: E402
+
+
+# ------------------------------------------------------------ decide()
+
+@pytest.mark.parametrize("nouls,any_p,verdict,pick", [
+    ({"w1": 0.95, "w2": 0.05}, 0.9, "settled_same", "w1"),
+    ({"w1": 0.95, "w2": 0.5}, 0.9, "unsettled", None),   # runner-up not clear
+    ({"w1": 0.95}, 0.5, "unsettled", None),              # "any" not settled
+    ({"w1": 0.6, "w2": 0.1}, 0.8, "unsettled", None),    # top not a clear yes
+    ({"w1": 0.1, "w2": 0.05}, 0.1, "settled_none", None),
+    ({"w1": 0.4}, 0.1, "unsettled", None),               # top in the gap
+])
+def test_decide_truth_table(nouls, any_p, verdict, pick):
+    d = trial.decide(nouls, any_p)
+    assert (d["verdict"], d["pick"]) == (verdict, pick)
+    assert d["top"] == max(nouls, key=nouls.get)
+
+
+def test_thresholds_are_inclusive():
+    assert trial.decide({"w1": Q.YES, "w2": Q.NO}, Q.YES)["verdict"] == "settled_same"
+    assert trial.decide({"w1": Q.NO}, Q.NO)["verdict"] == "settled_none"
+
+
+# ------------------------------------------------------------ fakes
+
+class FakeWorker(trial.Worker):
+    def __init__(self, candidates):
+        super().__init__("http://x", "m:p", "c:p")
+        self.candidates = candidates
+
+    def rpc(self, svc, method, body, auth):
+        if method == "SuggestIdentityCandidates":
+            return {"candidates": self.candidates}
+        if method == "GetBookDetails":
+            return {"book": {"id": str(body["bookId"]), "title": "T",
+                             "author": "A", "language": "en"}}
+        raise AssertionError(method)
+
+
+class FakeConn:
+    def execute(self, sql, params=None):
+        class R:
+            def fetchone(self_inner):
+                return ("Work title", 1970, ["s1", "s2"])
+
+            def fetchall(self_inner):
+                return [("Ed title", "Pub", 1970, "en")]
+        return R()
+
+
+def cand(work, edition, score, outcome="proposed", veto=None):
+    c = {"workId": work, "editionId": edition, "score": score,
+         "outcome": outcome, "authorDisplay": "A"}
+    if veto:
+        c["workVeto"] = veto
+    return c
+
+
+# ------------------------------------------------------------ veto-bound
+
+def test_rejected_and_vetoed_candidates_never_reach_jev():
+    w = FakeWorker([cand("1", "10", 9.0), cand("1", "11", 8.0),
+                    cand("2", "20", 7.0, outcome="rejected"),
+                    cand("3", "30", 6.0, veto=["author_conflict"])])
+    works = w.proposed_works({"title": "T"})
+    assert [wid for wid, _ in works] == ["1"]
+    assert works[0][1]["editions"] == ["10", "11"]
+    req = trial.build_request({"title": "T"}, trial.enrich(FakeConn(), works))
+    assert set(req["questions"]) == {"w1", "any_match"}
+    assert req["model"] == Q.MODEL
+
+
+def test_question_names_the_candidate_by_path():
+    q = Q.same_work("w42")
+    assert "`candidates.w42`" in q["instructions"]
+    assert set(q["criteria"]) == {"true", "false"}
+
+
+# ------------------------------------------------------------ run + spend
+
+def fake_jev(p_by_work, any_p, tokens=1000):
+    def ask(request):
+        answers = {k: {"type": "noul", "noul": p_by_work[k]}
+                   for k in request["questions"] if k != "any_match"}
+        answers["any_match"] = {"type": "noul", "noul": any_p}
+        return {"model": Q.MODEL, "answers": answers,
+                "usage": {"input_tokens": tokens, "output_tokens": 5}}
+    return ask
+
+
+def test_run_logs_decides_and_spends(tmp_path):
+    w = FakeWorker([cand("1", "10", 9.0), cand("2", "20", 8.0)])
+    ledger = trial.Ledger(tmp_path / "spend.json")
+    recs = trial.run(["7"], w, FakeConn(), fake_jev({"w1": 0.9, "w2": 0.1}, 0.9),
+                     ledger, tmp_path / "runs.jsonl", {"7": "w1"})
+    assert recs[0]["decision"]["verdict"] == "settled_same"
+    logged = json.loads((tmp_path / "runs.jsonl").read_text())
+    assert logged["label"] == "w1" and logged["questions_hash"]
+    assert logged["usd"] == pytest.approx(1000 * Q.USD_PER_INPUT_TOKEN)
+    assert json.loads((tmp_path / "spend.json").read_text())["usd"] > 0
+    s = trial.score(recs)
+    assert s["top1_agrees"][:2] == [1, 1]
+    assert s["settled_and_right"][:2] == [1, 1]
+
+
+def test_cap_stops_before_the_call(tmp_path):
+    (tmp_path / "spend.json").write_text(json.dumps({"usd": trial.CAP_USD}))
+    calls = []
+
+    def ask(request):
+        calls.append(request)
+        raise AssertionError("Jev must not be called over the cap")
+    w = FakeWorker([cand("1", "10", 9.0)])
+    with pytest.raises(SystemExit, match="spend cap"):
+        trial.run(["7"], w, FakeConn(), ask, trial.Ledger(tmp_path / "spend.json"),
+                  tmp_path / "runs.jsonl", {})
+    assert calls == []
+
+
+def test_listing_without_proposals_is_skipped(tmp_path):
+    w = FakeWorker([cand("1", "10", 9.0, outcome="rejected")])
+    recs = trial.run(["7"], w, FakeConn(), fake_jev({}, 0.1),
+                     trial.Ledger(tmp_path / "s.json"), tmp_path / "r.jsonl", {})
+    assert recs == []
+
+
+# ------------------------------------------------------------ scoring + labels
+
+def rec(verdict, pick, top, label):
+    return {"decision": {"verdict": verdict, "pick": pick, "top": top},
+            "label": label, "usd": 0.0}
+
+
+def test_settled_none_counts_as_right_against_an_owner_rejection():
+    s = trial.score([rec("settled_none", None, "w1", "none"),
+                     rec("settled_none", None, "w1", "w1"),
+                     rec("settled_same", "w2", "w2", "w2")])
+    assert s["settled"][:2] == [3, 3]
+    assert s["settled_and_right"][:2] == [2, 3]
+
+
+class RowsConn:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def execute(self, sql, params=None):
+        rows = self.rows
+
+        class R:
+            def fetchall(self_inner):
+                return rows
+        return R()
+
+
+def test_owner_labels_latest_assertion_wins():
+    labels = trial.owner_labels(RowsConn([
+        (1, "same", 10), (1, "not_same", 10),            # later rejection undoes
+        (2, "same", 20), (2, "not_same", 21),            # other work's no keeps it
+        (3, "not_same", 30), (3, "same", 31),            # a later yes wins
+        (4, "same", 40), (4, "same", 41),                # newest 'same' wins
+    ]))
+    assert labels == {"1": "none", "2": "w20", "3": "w31", "4": "w41"}
