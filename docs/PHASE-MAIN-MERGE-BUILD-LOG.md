@@ -34,8 +34,8 @@ until Act 1 completes" (the note is in §15). This phase is the first of the thr
 3. **After this PR, two steps:**
    - The PR from `feat/worker-native-route-b` into `main`. It is conflict-free, because chunk 1
      already contains `main`.
-   - The owner's dashboard move of the Workers Builds production branch (DEPLOY.md, "Moving
-     production to `main`").
+   - The move of the Workers Builds production branch to `main` (done through the API on
+     2026-11-28; see "After merge" below).
 
 ## What was kept, and why
 

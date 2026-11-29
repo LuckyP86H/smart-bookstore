@@ -187,7 +187,7 @@ def svg() -> str:
     out: list[str] = []
     add = out.append
     add(svg_open(W, H, "P4 Act 1 dispatch board",
-                 f"Status {STATUS_DATE}: PRs 1-7 and waves 1-3 (#81-#97) merged; remaining "
+                 f"Status {STATUS_DATE}: PRs 1-7, waves 1-3 and #81-#119 merged; main is the single Worker stack; remaining "
                  "work packages for PR 8 (photo flows), PR 9 (closeout), the live "
                  "apply and the follow-ups, with the owner inputs each one "
                  "waits on. Source: plan section 16."))
