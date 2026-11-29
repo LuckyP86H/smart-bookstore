@@ -1,0 +1,5 @@
+# WP-J1 band trial. Also needs scripts/catalogue/requirements.txt's packages
+# (score() imports enzh_eval.wilson, which imports pyarrow and numpy).
+psycopg[binary]==3.3.9
+langsmith==0.16.2
+pytest==9.2.0

@@ -1,0 +1,314 @@
+"""WP-J1: let Jev rank the live review band, offline, and score it against
+the owner's own band decisions (plan §16.3 J1, §16.4 item 14).
+
+Read-only against live: the band, the listings and their Path B candidates
+come from the Worker's API; edition and work details and the owner's
+decisions come from Postgres in a read-only session. Nothing is linked or
+written to the database. Jev only judges; ``decide`` holds the logic.
+
+Per band listing, one Jev request: one Noul per proposed candidate work
+plus one "any of them?" Noul. Rejected (vetoed or below-threshold)
+candidates are never sent, so Jev cannot break a veto.
+
+Every request, answer, verdict and cost goes to the run log
+(``$OUT/band_trial/runs.jsonl``, the record). With ``LANGSMITH_API_KEY``
+set, each Jev call is mirrored to LangSmith as a disposable copy.
+A spend ledger enforces the owner's cap ($5, 2026-11-29) across runs.
+
+Env: DATABASE_URL, TYPESAFE_API_KEY (both required unless --dry-run),
+LANGSMITH_API_KEY (optional), WORKER_URL, BAND_TRIAL_MERCHANT and
+BAND_TRIAL_CUSTOMER (user:password; default to the seeded demo accounts).
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import sys
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import questions as Q  # noqa: E402
+
+API = "https://api.typesafe.ai/v1/systemone"
+DEFAULT_WORKER = "https://smart-bookstore.paulxu155.workers.dev"
+CAP_USD = 5.00
+MAX_WORKS = 5          # candidate works per listing sent to Jev
+EDITIONS_PER_WORK = 3  # edition samples shown per candidate work
+
+
+# ---------------------------------------------------------------- the logic
+
+def decide(nouls: dict, any_match: float) -> dict:
+    """The truth table. ``nouls`` maps work id -> P(listing is that work).
+
+    settled_same: one work is a clear yes and every other is a clear no.
+    settled_none: Jev says no candidate fits and none is above NO.
+    unsettled:    anything else; the owner reads the band as usual.
+    Nothing here ever links: a verdict is a number for decision 6.
+    """
+    ranked = sorted(nouls.items(), key=lambda kv: kv[1], reverse=True)
+    top_id, top_p = ranked[0] if ranked else (None, 0.0)
+    rest_clear = all(p <= Q.NO for _, p in ranked[1:])
+    if top_p >= Q.YES and any_match >= Q.YES and rest_clear:
+        verdict, pick = "settled_same", top_id
+    elif any_match <= Q.NO and top_p <= Q.NO:
+        verdict, pick = "settled_none", None
+    else:
+        verdict, pick = "unsettled", None
+    return {"verdict": verdict, "pick": pick,
+            "ranking": [w for w, _ in ranked], "top": top_id}
+
+
+def score(records: list) -> dict:
+    """Agreement with the owner's decisions, for listings that have one."""
+    sys.path.insert(0, str(HERE.parent / "catalogue"))
+    from enzh_eval import wilson  # noqa: PLC0415  (the one interval helper)
+
+    labelled = [r for r in records if r.get("label") is not None]
+    n = len(labelled)
+    top1 = sum(1 for r in labelled if r["decision"]["top"] == r["label"])
+    settled = [r for r in labelled if r["decision"]["verdict"] != "unsettled"]
+    settled_ok = sum(1 for r in settled if r["decision"]["pick"] == r["label"])
+    return {
+        "listings": len(records), "labelled": n,
+        "top1_agrees": [top1, n, wilson(top1, n)],
+        "settled": [len(settled), n, wilson(len(settled), n)],
+        "settled_and_right": [settled_ok, len(settled),
+                              wilson(settled_ok, len(settled))],
+        "usd": round(sum(r["usd"] for r in records), 6),
+    }
+
+
+# ---------------------------------------------------------------- the data
+
+def _post(url: str, body: dict, auth: str | None = None,
+          bearer: str | None = None) -> dict:
+    req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json",
+                                          # Cloudflare 403s urllib's default UA
+                                          "User-Agent": "band-trial/1"})
+    if auth:
+        req.add_header("Authorization",
+                       "Basic " + base64.b64encode(auth.encode()).decode())
+    if bearer:
+        req.add_header("Authorization", f"Bearer {bearer}")
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.loads(resp.read())
+
+
+class Worker:
+    def __init__(self, base: str, merchant: str, customer: str):
+        self.base, self.merchant, self.customer = base, merchant, customer
+
+    def rpc(self, svc: str, method: str, body: dict, auth: str) -> dict:
+        return _post(f"{self.base}/bookstore.v1.{svc}/{method}", body, auth)
+
+    def band_listing_ids(self, limit: int) -> list:
+        band = self.rpc("MerchantService", "ListReviewBand",
+                        {"limit": limit}, self.merchant)
+        seen = []
+        for p in band.get("proposals", []):
+            if p["listingId"] not in seen:
+                seen.append(p["listingId"])
+        return seen
+
+    def listing(self, listing_id: str) -> dict:
+        return self.rpc("CustomerService", "GetBookDetails",
+                        {"bookId": int(listing_id)}, self.customer)["book"]
+
+    def proposed_works(self, book: dict) -> list:
+        fields = {k: book[k] for k in ("title", "author", "publisher",
+                                       "publicationYear", "pageCount",
+                                       "language") if book.get(k)}
+        cands = self.rpc("MerchantService", "SuggestIdentityCandidates",
+                         fields, self.merchant).get("candidates", [])
+        works: dict = {}
+        for c in cands:
+            if c.get("outcome") != "proposed" or c.get("workVeto"):
+                continue  # veto-bound: Jev never sees a rejected candidate
+            w = works.setdefault(c["workId"], {"author": c.get("authorDisplay"),
+                                               "score": c["score"],
+                                               "editions": []})
+            w["editions"].append(c["editionId"])
+        return sorted(works.items(), key=lambda kv: -kv[1]["score"])[:MAX_WORKS]
+
+
+def enrich(conn, works: list) -> dict:
+    """Candidate state from the reference tables (read-only)."""
+    out = {}
+    for work_id, w in works:
+        row = conn.execute(
+            "select title, first_publish_year, subjects from public.ref_works"
+            " where id = %s", (int(work_id),)).fetchone()
+        eds = conn.execute(
+            "select title, publisher, publish_year, language from"
+            " public.ref_editions where id = any(%s) order by publish_year"
+            " nulls last limit %s",
+            ([int(e) for e in w["editions"]], EDITIONS_PER_WORK)).fetchall()
+        out[f"w{work_id}"] = {
+            "title": row[0], "author": w["author"],
+            "first_published": row[1], "subjects": (row[2] or [])[:5],
+            "editions": [{"title": t, "publisher": p, "year": y,
+                          "language": lang} for t, p, y, lang in eds],
+        }
+    return out
+
+
+def owner_labels(conn) -> dict:
+    """listing id -> the work the owner said it is (latest 'same' wins),
+    or 'none' when the owner rejected every candidate without a 'same'."""
+    rows = conn.execute("""
+        select a.left_id, a.relation,
+               case a.right_kind when 'ref_work' then a.right_id
+                    else e.work_ref_id end as work_id
+          from public.assertions a
+          left join public.ref_editions e
+                 on a.right_kind = 'ref_edition' and e.id = a.right_id
+         where a.left_kind = 'listing'
+           and a.right_kind in ('ref_work', 'ref_edition')
+         order by a.created_at""").fetchall()
+    labels: dict = {}
+    for listing_id, relation, work_id in rows:
+        key = str(listing_id)
+        if relation == "same":
+            labels[key] = f"w{work_id}"
+        elif key not in labels:
+            labels[key] = "none"
+    return labels
+
+
+def listing_state(book: dict) -> dict:
+    keep = ("title", "author", "publisher", "publicationYear", "pageCount",
+            "language")
+    return {k: book[k] for k in keep if book.get(k)}
+
+
+def build_request(book: dict, candidates: dict) -> dict:
+    qs = {key: Q.same_work(key) for key in candidates}
+    qs["any_match"] = Q.ANY_MATCH
+    return {"model": Q.MODEL,
+            "state": {"listing": listing_state(book), "candidates": candidates},
+            "questions": qs}
+
+
+# ---------------------------------------------------------------- the run
+
+def questions_hash() -> str:
+    return hashlib.sha256((HERE / "questions.py").read_bytes()).hexdigest()[:12]
+
+
+class Ledger:
+    def __init__(self, path: Path):
+        self.path = path
+        self.spent = json.loads(path.read_text())["usd"] if path.exists() else 0.0
+
+    def check(self) -> None:
+        if self.spent >= CAP_USD:
+            raise SystemExit(f"spend cap reached: ${self.spent:.4f} of ${CAP_USD}")
+
+    def add(self, usd: float) -> None:
+        self.spent += usd
+        self.path.write_text(json.dumps({"usd": round(self.spent, 6)}))
+
+
+def make_jev(api_key: str, mirror=None):
+    def ask(request: dict) -> dict:
+        return _post(API, request, bearer=api_key)
+    return mirror(ask) if mirror else ask
+
+
+def langsmith_mirror(project: str):
+    """Wrap the Jev call so each one is copied to LangSmith (optional)."""
+    if not os.environ.get("LANGSMITH_API_KEY"):
+        return None, None
+    os.environ.setdefault("LANGSMITH_TRACING", "true")  # the SDK is off without it
+    from langsmith import Client, traceable  # noqa: PLC0415
+    client = Client()
+    return (lambda fn: traceable(run_type="llm", name="jev_band_trial",
+                                 client=client, project_name=project)(fn),
+            client)
+
+
+def run(listing_ids, worker, conn, ask, ledger, log_path: Path,
+        labels: dict) -> list:
+    records = []
+    qhash = questions_hash()
+    for lid in listing_ids:
+        book = worker.listing(lid)
+        works = worker.proposed_works(book)
+        if not works:
+            continue
+        request = build_request(book, enrich(conn, works))
+        ledger.check()
+        response = ask(request)
+        tokens = response.get("usage", {}).get("input_tokens", 0)
+        usd = tokens * Q.USD_PER_INPUT_TOKEN
+        ledger.add(usd)
+        answers = response["answers"]
+        nouls = {k: a["noul"] for k, a in answers.items() if k != "any_match"}
+        record = {
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "listing_id": lid, "questions_hash": qhash,
+            "model": response.get("model"), "request": request,
+            "answers": answers, "input_tokens": tokens, "usd": usd,
+            "decision": decide(nouls, answers["any_match"]["noul"]),
+            "label": labels.get(str(lid)),
+        }
+        with log_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        records.append(record)
+    return records
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--limit", type=int, default=50, help="band proposals to read")
+    ap.add_argument("--listing", action="append", default=[],
+                    help="only these listing ids (repeatable)")
+    ap.add_argument("--out-dir", type=Path,
+                    default=Path(os.environ.get("DATA_DIR", ".")) / "out")
+    ap.add_argument("--project", default="smart-bookstore-j1")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="build and print the requests; no Jev call, no spend")
+    args = ap.parse_args(argv)
+
+    import psycopg  # noqa: PLC0415
+
+    worker = Worker(os.environ.get("WORKER_URL", DEFAULT_WORKER),
+                    os.environ.get("BAND_TRIAL_MERCHANT", "merchant1:password1"),
+                    os.environ.get("BAND_TRIAL_CUSTOMER", "customer:password"))
+    out = args.out_dir / "band_trial"
+    out.mkdir(parents=True, exist_ok=True)
+    ids = args.listing or worker.band_listing_ids(args.limit)
+    with psycopg.connect(os.environ["DATABASE_URL"],
+                         options="-c default_transaction_read_only=on") as conn:
+        if args.dry_run:
+            for lid in ids:
+                book = worker.listing(lid)
+                req = build_request(book, enrich(conn, worker.proposed_works(book)))
+                print(json.dumps(req, ensure_ascii=False, indent=1))
+            return 0
+        labels = owner_labels(conn)
+        mirror, client = langsmith_mirror(args.project)
+        ask = make_jev(os.environ["TYPESAFE_API_KEY"], mirror)
+        records = run(ids, worker, conn, ask, Ledger(out / "spend.json"),
+                      out / "runs.jsonl", labels)
+        if client:
+            client.flush()
+    for r in records:
+        d = r["decision"]
+        print(f"listing {r['listing_id']}: {d['verdict']} top={d['top']} "
+              f"label={r['label']} tokens={r['input_tokens']}")
+    print(json.dumps(score(records)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

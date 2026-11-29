@@ -93,7 +93,7 @@ updates:
   # The catalogue pipeline and the schema gate's GIF renderer. Not deployed,
   # but Trivy scans them, so they get monthly grouped bumps.
   - package-ecosystem: "pip"
-    directories: ["/scripts/catalogue", "/scripts/schema"]
+    directories: ["/scripts/catalogue", "/scripts/schema", "/scripts/band-trial"]
     schedule:
       interval: "monthly"
     open-pull-requests-limit: 2
