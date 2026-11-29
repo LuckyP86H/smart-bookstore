@@ -13,7 +13,7 @@
 - Status: PLANNING ONLY. No code, no pushes, no DB changes were made for this document. Building
   starts only on the owner's nod on this plan.
 - **Status update (2026-11-25): BUILDING — PRs 1–7 are merged** (#62/#74, #63, #67, #75, #78,
-  #79, #80), **and so is wave 1 of §16's work packages** (#81–#88, then #89–#91), **and waves 2–3** (H2 #93, H3 #94, H4 #97, H5 #96, then #98–#104; branch head `ee04ff6`). What
+  #79, #80), **and so is wave 1 of §16's work packages** (#81–#88, then #89–#91), **and waves 2–3** (H2 #93, H3 #94, H4 #97, H5 #96, then #98–#104), **and the main-merge phase** (#105, #107, then `feat/worker-native-route-b` into `main` as #106; `main` @ `d1af5a4`). What
   remains of Act 1 — the rest of PR 8 and PR 9, the live apply, the open follow-ups and the owner
   inputs — is in **§16**, laid out as work packages that can be handed to several coding agents
   at once. The sections above §16 are the plan of record; dated annotations mark
@@ -872,9 +872,10 @@ hosting follows `main`. The Go backend, the Python AI service and their Docker f
 for `legacy/go-oracle` (tag `go-oracle-final`: `51fe92e`, the last Go-deployed commit, plus `main`'s
 28 dependency commits). The main-merge phase did this in order: the records for #104, `main`
 merged into this branch, the proto contract moved to `proto/`, the Go/Python/Docker tree and its
-CI retired, then these docs (#105, build log `docs/PHASE-MAIN-MERGE-BUILD-LOG.md`). After it lands, this
-branch merges into `main` and every later PR targets `main`. The owner moves the Workers Builds
-production branch to `main` (DEPLOY.md, "Moving production to `main`").
+CI retired, then these docs (#105, build log `docs/PHASE-MAIN-MERGE-BUILD-LOG.md`). #107 bumped
+Pillow to 13.0.0 (Trivy) and added dependabot entries for the Worker and the scripts. Then this
+branch merged into `main` as #106 (`d1af5a4`), and Workers Builds' production branch moved to
+`main` the same day. Every later PR targets `main`; `feat/worker-native-route-b` is frozen.
 
 **Step 0 status — pre-flight executed 2026-11-11.** Remote head of
 `feat/worker-native-route-b` re-verified at `5d0e5eab92c01d9b20e89093a5b7c0bb823c05cb`;
@@ -962,7 +963,7 @@ GIF.
 
 | What | Finding | How checked |
 |---|---|---|
-| Merged PRs | PR 1 #62 + v3 #74 · PR 2 #63 · PR 3 #67 · PR 4 #75 · PR 5 #78 · PR 6 #79 · PR 7 #80 (head `4cbbc31`); then #81 (§16 + container tombstone, `e09cfac`) and wave 1 #82–#88 (head `5831397`); then #89 (re-embed token total, `ae4bff6`), #91 (dev route removed, `7d9c655`) and #90 (docs pass, `0b0b2c2`); #92 (wave-2 prep, `d7788b4`); wave 2: H3 #94 (`6ebb057`), H2 #93 (`3211f4a`); #95 (docs, `fe43353`); wave 3: H4 #97 (`0fd0ab4`), H5 #96 (`23686ac`); decision 40 #98 (`03617ec`); #100 (decision-40 nits, `44fa40d`); #99 (docs, `ceca86d`); #101 (docs, `bd113c6`); decision 40 ref-linked #102 (`e1a5ed8`); items 11 + 38 #103 (`2ed3a93`); the latest-wins phase, items 42 + 41, #104 (`ee04ff6`). Head `ee04ff6`; npm 493/493 (35 files), 9A gate 50/50, worker typecheck clean, and CI (`ci.yml`) runs on this branch since #94 | `gh pr list`, `git log` |
+| Merged PRs | PR 1 #62 + v3 #74 · PR 2 #63 · PR 3 #67 · PR 4 #75 · PR 5 #78 · PR 6 #79 · PR 7 #80 (head `4cbbc31`); then #81 (§16 + container tombstone, `e09cfac`) and wave 1 #82–#88 (head `5831397`); then #89 (re-embed token total, `ae4bff6`), #91 (dev route removed, `7d9c655`) and #90 (docs pass, `0b0b2c2`); #92 (wave-2 prep, `d7788b4`); wave 2: H3 #94 (`6ebb057`), H2 #93 (`3211f4a`); #95 (docs, `fe43353`); wave 3: H4 #97 (`0fd0ab4`), H5 #96 (`23686ac`); decision 40 #98 (`03617ec`); #100 (decision-40 nits, `44fa40d`); #99 (docs, `ceca86d`); #101 (docs, `bd113c6`); decision 40 ref-linked #102 (`e1a5ed8`); items 11 + 38 #103 (`2ed3a93`); the latest-wins phase, items 42 + 41, #104 (`ee04ff6`); main-merge phase #105 (`70713c2`), #107 (`22af517`), #106 into `main` (`d1af5a4`). Base `main` @ `d1af5a4`; npm 493/493 (35 files), 9A gate 50/50, worker typecheck clean, and CI (`ci.yml`) runs on `main` | `gh pr list`, `git log` |
 | Live DB — applied | Base 3 migrations + `130000`–`130500` (reference tables, facets, identity store, works projection, AI platform, `review_aspects_queue` `security_invoker=true`). Reference slice loaded: `ref_works` 4,993 · `ref_editions` 20,000 · `ref_authors` 5,070 · `ref_author_aliases` 21,597 · `isbn_index` 13,940 · `works` 4,993 | Supabase table list + catalogue query. Note: `supabase_migrations` records only the 3 base files, because the P4 files went in through the SQL editor. The schema objects are the evidence, not the history table |
 | Live DB — **not** applied | `130600` (the `pathb_bands` / `pathb_title_band` functions + the `pathb-fs-round2` model row) · `130700` (F2: `books.embedding` is still `vector(384)`) · `130800` (no `creations` tables). L1's runbook (#88) applies all three, `130600` first | Same query |
 | Live DB — data | `stores`/`books`/`sales`/`reviews` 0 rows (no cloud accounts, no synthetic listings, no shelf store) · `ref_works.embedding` 0 vectors · `ref_authors.pinyin_key` 0 keys | Same query |
@@ -1013,7 +1014,10 @@ npm still 460/460. Then #101 (records, `bd113c6`) and decision 40's ref-linked h
 blocking: listing↔listing evidence and the review band's listing candidates, `2ed3a93`). Head
 `2ed3a93`; npm 475/475, 9A gate 46/46. Then the latest-wins phase, #104 (items 42 + 41: the newest
 listing↔listing row per pair binds, with a re-score pass; the latest assertion per ref/local pair
-wins; `ee04ff6`). Head `ee04ff6`; npm 493/493, 9A gate 50/50.
+wins; `ee04ff6`). Head `ee04ff6`; npm 493/493, 9A gate 50/50. Then the main-merge phase: #105
+(`70713c2`: `main` merged in, proto moved to `proto/`, Go/Python/Docker retired to
+`legacy/go-oracle`), #107 (`22af517`: Pillow 13, dependabot), and #106 (the branch into `main`,
+`d1af5a4`). From here the base is `main`; npm 493/493.
 Each package's build log is `docs/WP-<id>-BUILD-LOG.md`. What they left open is in §16.6, not
 repeated here.
 
@@ -1048,8 +1052,8 @@ listing-`same` mint (decision 40 extended to unlinked listing endpoints) with th
 failure-path fixes. The latest-wins phase merged as #104 (`ee04ff6`, build log
 `docs/PHASE-LATEST-WINS-BUILD-LOG.md`): item 42 (the newest bands per pair bind, plus a re-score
 pass), which L2 waited on, and item 41 (the latest assertion per ref/local pair wins).
-**Now:** the main-merge phase, #105 (§15's 2026-11-28 note), then this branch into `main`; it closes
-§16.6 items 21b and 21d.
+The main-merge phase is done (§15's 2026-11-28 note): `main` carries only the Worker, Go lives on
+`legacy/go-oracle`, production deploys from `main`, and §16.6 items 21b and 21d are closed.
 Owner-gated: **L2** as soon as the
 owner runs O8; **S1**'s run on O6; **8D** on O1 + O3 and the
 answers to 8A's questions; **9B** on O7. **8E** follows 8D. **9C runs last** and alone.
@@ -1124,8 +1128,7 @@ references to items 1–12 stay stable.)
 Paste this block, plus one WP row from §16.3, into each agent's brief. That is the whole brief.
 
 - **Base and branch:** branch from `main` at its current head; name it `feat/p4-wp-<id>` (for
-  example `feat/p4-wp-8d`). Open the PR against `main`. Merging is the owner's word. (Until the
-  main-merge phase reaches `main`, use `feat/worker-native-route-b` at `ee04ff6` or later.)
+  example `feat/p4-wp-8d`). Open the PR against `main`. Merging is the owner's word.
 - **Stay in your files.** Touch only the paths your WP owns. A needed change elsewhere is written up
   in the PR body under "Needs from other WPs", not made.
 - **Reuse before you write.** Before adding a helper, client, component or script, search the
@@ -1187,7 +1190,7 @@ Paste this block, plus one WP row from §16.3, into each agent's brief. That is 
   typecheck, root build with zero `localhost` strings, `test_pathb.py`, `test_benchmarks.py`,
   `test_reembed_books.py` (needs the VM's `dynamic_credentials`, or a local stub as H1 used), plus
   the PR 5/6/7 Postgres gates when SQL is touched, and the suites of any wave-1 package whose files
-  you import. Baseline at `ee04ff6`: npm 493/493 (35 files), `test_reembed_books.py` 23/23, `test_pathb.py` + `test_benchmarks.py` 36/36, 9A residue gate 50/50, `scripts/enzh` 24, `scripts/live-apply/tests` 38
+  you import. Baseline at `main` @ `d1af5a4`: npm 493/493 (35 files), `test_reembed_books.py` 23/23, `test_pathb.py` + `test_benchmarks.py` 36/36, 9A residue gate 50/50, `scripts/enzh` 24, `scripts/live-apply/tests` 38
   (with scratch PG), `scripts/photo` 57.
   Unchanged since `4cbbc31`: PR 7 gate 11/11, PR 6 19/19, PR 5 17/17, catalogue selftest 27 PASS /
   1 WARN / 0 FAIL.

@@ -136,7 +136,7 @@ DECISIONS_NOTE = ("8D waits on the 8A answers and L2 on the re-embed answer; the
 # GIF frames: (caption, highlighted ids). "DONE" = merged column,
 # "O:<ids>" = owner-input rows lit, "LANES" = everything.
 WAVES = [
-    ("Today: PRs 1–7, waves 1–3 and #98–#104 are merged; head ee04ff6.",
+    ("Today: PRs 1–7, waves 1–3, #98–#104 and the main merge are in main.",
      {"DONE", "8A", "8B", "8C", "9A", "L1", "H1", "S1", "D40", "N1"}),
     ("Now: L2 needs O8 (item 42, which it waited on, merged as #104).",
      {"L2", "O:O8"}),
@@ -192,7 +192,7 @@ def svg() -> str:
     add(f'<text x="16" y="38" font-size="21" font-weight="bold" fill="{TEXT}">'
         'P4 Act 1 — remaining work, dispatch board</text>')
     add(f'<text x="16" y="58" font-size="12.5" fill="{SUB}">Status {STATUS_DATE} · '
-        'branch feat/worker-native-route-b @ ee04ff6 · source of truth: '
+        'branch main @ d1af5a4 · source of truth: '
         'docs/P4-BOOKS-FINAL-PLAN.md §16</text>')
 
     # Done column
@@ -336,7 +336,7 @@ def _frame(step: int, caption: str, lit: set[str]):
                                        _font(12.5), _font(11), _font(10, True))
     d.text((16, 18), "P4 Act 1 — remaining work, dispatch sequence",
            font=f_title, fill=_rgb(TEXT))
-    d.text((16, 46), f"Status {STATUS_DATE} · head ee04ff6 · source of truth: "
+    d.text((16, 46), f"Status {STATUS_DATE} · main @ d1af5a4 · source of truth: "
            "docs/P4-BOOKS-FINAL-PLAN.md §16", font=f_s, fill=_rgb(SUB))
 
     done_lit = "DONE" in lit

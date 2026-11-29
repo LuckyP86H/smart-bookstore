@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main, feat/worker-native-route-b ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, feat/worker-native-route-b ]
+    branches: [ main ]
 
 # Cancel previous runs if a new push occurs
 concurrency:
