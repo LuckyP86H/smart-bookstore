@@ -188,6 +188,11 @@ them against. Generate one value and use it in both places:
    Secrets → add `PASSWORD_PEPPER`, type **Secret**, with that value
    (copy it from the file, never through chat). Or, from a machine logged
    in to Wrangler: `printf %s "$PASSWORD_PEPPER" | npx wrangler secret put PASSWORD_PEPPER`.
+   This fails (400) while a branch preview has uploaded a newer, undeployed
+   version. Re-run the latest production build of `main` first (Workers
+   Builds → Retry), so the newest version is the deployed one.
+   Close `secrets.env` in any editor before appending to it: an editor that
+   saves an older copy drops the new line.
 
 Then the commands in DEPLOY.md ("One-time setup", step 4) and
 `scripts/seed/README.md` ("Synthetic demo listings"), in this order:
