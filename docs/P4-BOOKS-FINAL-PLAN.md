@@ -859,6 +859,11 @@ bake-off spike in Act 2 or not at all). No domain pivot. No queue-as-backlog, an
 hosted tracer as system of record. No ISBN-keyed identity, in any new code path, ever again —
 that is the one-sentence summary of this plan.
 
+**Owner note (2026-11-29): LangSmith, for WP-J1 only.** The owner admits LangSmith as a
+disposable mirror of J1's offline Jev experiments (§16.4 item 14). The rest of the rule stands:
+the run log (and `ai_runs`, once calls run in the Worker) is the record, nothing in the Worker
+sends to LangSmith, and no B-photo item goes to it before 8D's scored run.
+
 ## 15. PR series and stopping points (kickoff addendum, 2026-11-11)
 
 The build runs as a series of PRs, each one a safe place to pause. Every PR targets
@@ -990,7 +995,8 @@ each with the package it blocks. Each input below unblocks named packages. No ag
 | **O5** | Photo storage: a private bucket (R2 or Supabase Storage) bound to the Worker | WP-8E *live* | **Not in §10 before.** §7.5 assumes a store for originals, but nothing provisions one. Until it is bound, `POST /api/photos` answers 503. The bucket also needs a lifecycle rule as the backstop for `delete_after_extract` |
 | **O6** | B-shelf data: ~150 hand-checked books (§10 item 6) | WP-S1 run | Carried from PR 7: Step 8's gate is met for B-enzh only |
 | **O7** | A newer OL monthly dump + a VM window for the refresh drill | WP-9B | The live rows carry `snapshot_id` `ol-2026-11-13` (manifest regenerated 2026-11-13; PR 3 log D3-1); the 9B drill keys on that id |
-| **O8** | Run the live-apply kit, `scripts/live-apply/RUNBOOK.md` (#88): migrations `130600` → `130700` → `130800`, backfills, store-side seed, flags, staging gate runs | WP-L2 | The Worker already runs `3211f4a`, so the runbook's redeploy step is needed only for the flags. Two owner answers come first (§16.6): the **re-embed timing** (before `130700`) and the 4,993-row parquet check (before S5) |
+| **O8** | Run the live-apply kit, `scripts/live-apply/RUNBOOK.md` (#88): migrations `130600` → `130700` → `130800`, backfills, store-side seed, flags, staging gate runs | WP-L2 | Production deploys from `main` on every merge, so the runbook's redeploy step is needed only for the flags. S0 re-run read-only on 2026-11-29: 25/25 rows still read `expect_now`. The Worker has **no secrets yet**, so S6 now starts by setting `PASSWORD_PEPPER`. Two owner answers come first (§16.6): the **re-embed timing** (before `130700`) and the 4,993-row parquet check (before S5; the parquet is not on the owner's Mac, so S4 and S5 run where the data dir is) |
+| **O9** | A LangSmith workspace, with `LANGSMITH_API_KEY` (and `TYPESAFE_API_KEY` for off-VM Jev calls) in the owner's local `secrets.env`, never in chat or the repo | WP-J1 | Owner decision of 2026-11-29: LangSmith is admitted for J1 only, under §14's note. J1 also draws on O1's Jev credit, under a fixed budget set in its pre-registration |
 
 ### 16.3 Work packages
 
@@ -1037,6 +1043,7 @@ reported back, not made. For a merged package, "Owns" records what it actually c
 | **9C** | PR 9 | LAST | DEPLOY.md Act 1 section (migration order, owner steps, measured neurons / Jev spend / sweep activity from `ai_runs`, final benchmark table); README Route B section with the UML + demo GIF (docs standard) | `DEPLOY.md`, `README.md`, `docs/PR8-*`, `docs/PR9-*` | all others | Docs-vs-code pass: every command executed or marked owner-dashboard |
 | **L1** | Live kit | **DONE #88** | Scripts the owner runs: `backfill_pinyin.py` (UPDATE `ref_authors.pinyin_key` WHERE NULL, from the PR 7 harvest); `write_ref_vectors.py` (the 4,993 bge-m3 vectors PR 4 already computed → `ref_works.embedding`, no new neurons); one ordered runbook with a read-only verification query after each step | `scripts/live-apply/**` | — · **reuse:** `load_slice.build_rows` (imported), the harvest and embedding parquet in the data dir | **Met** on scratch PG with a labelled pgvector replica: 28 tests; backfill 1,109 rows, then 0 on re-run; vectors 4,993, then 0 (synthetic parquet); `verify_live.sql` V01–V25 walked S0→S6r. pgvector parsing / HNSW and S6's Node seed steps were rehearsed only in part |
 | **L2** | Live kit | NEEDS O8 | The owner runs L1's `RUNBOOK.md` S0–S8 on live and staging | — (owner) | L1 ✓ · the re-embed timing answer and the parquet check (§16.6) · item 42 (veto permanence), merged as #104, since `130600` switches the item 11 writer on. The token fix it waited on merged as #89 | The runbook's gate: `verify_live.sql` V01–V14 read `expect_done` (V08 after S6r); staging POSTs with credentials return 200; Step 4/6/7 click-throughs pass on staging |
+| **J1** | Real-world band | NEEDS L2 + O6 + O9 · pre-registration first | §16.4 item 14's trial. **Before any Jev call:** a pre-registration (prompts frozen, metrics, Jev budget, minimum n). **Then:** the owner lists the B-shelf books ISBN-less through the real merchant flow on staging and works the review band as usual, **blind to Jev**. Offline and read-only against live, J1 asks Jev to rank and annotate each band's candidates, veto-bound, and to pose flow (b)'s one discriminating question. The owner's band decisions, checked against S1's hand-verified truth, are the labels. Every call goes to a local run log, the record, and is mirrored to LangSmith as an experiment. Prompt iteration happens on B-mask only, never on shelf items | `research/band-trial/**`, `scripts/band-trial/**` | L2 ✓, S1's capture (O6) · **reuse:** `second_opinion.py`'s request shape and veto rule (plus an off-VM `TYPESAFE_API_KEY` path, as H2 added for Workers AI); `enzh_eval.wilson`; 8C's flow (b) picker | 0 veto violations; agreement with the owner's decisions and the owner's pick's rank in Jev's order, with intervals; the reading saved per band; total Jev spend from the run log. The output is a number for decision 6 (§16.4 item 4), not a shipped behaviour |
 | **S1** | B-shelf | **FIRST HALF DONE #83** · run NEEDS O6 | Now: the absent-answer accounting that `scripts/enzh/README.md` recorded as owed (null-true-work cases scored B-open-style), plus a capture template (CSV) that serves B-shelf **and** B-photo in one pass. Later: the run | `scripts/catalogue/enzh_eval.py` (`account_variant` and the B-shelf branch's `register_listing_authors`), `scripts/enzh/**` | — / O6 · **reuse:** `enzh_eval`'s own variants and `wilson` | Now: **met** (21 tests; suites without absent cases score identically to the old path). Later: B-shelf reported separately with intervals (§9 Step 8) |
 | **H1** | Hygiene | **DONE #82** | Collapse the duplicates found on 2026-11-25: the Python ISBN-13 check digit and canonicalisation (three copies), the Workers AI REST client (two), and the dead `@cloudflare/containers` dependency. The TS `canonicalISBN13` stays: it is the sanctioned serving mirror, held equal by parity tests | `scripts/catalogue/isbn.py` (new: the one ISBN module) and the re-exports in `build_isbn_map.py`; the ISBN helpers in `scripts/seed/load_slice.py` and `generate_synthetic.py`; the client in `scripts/pathb-online/reembed_books.py` and `embed_works.embed_batch`'s optional arguments; `package.json`, `package-lock.json` | — | **Met** by direct old-vs-new comparison: 627,861 ISBN calls, 0 mismatches; `build_rows` identical on the slice; client 5/5 identical (mocked); `test_reembed_books.py` 9/9 (stub); npm 293/293 without the dependency. The seed gate and the data-dependent selftest were not run. The seeds keep their pre-NFKC behaviour through `nfkc=False` (owner decision, §16.6) |
 | **H2** | Hygiene | **DONE #93** | Offline follow-ups from wave 1 (§16.6 items 2–5; item 1, the token total, merged as #89): a network-free dry run and an off-VM token path (`CLOUDFLARE_API_TOKEN`, sent only to `api.cloudflare.com`) for `reembed_books.py`; `embed_works.py`'s credential import moved into the call path; three helpers exposed by `load_slice.py` and imported by L1's kit; `isbn_masked` carried through `pathb.Catalogue.case_record`, so B-shelf reports per stratum. Seed NFKC not adopted, so not done | `scripts/pathb-online/reembed_books.py` (+ test), `scripts/catalogue/embed_works.py`, `scripts/seed/load_slice.py`, `scripts/live-apply/**`, `scripts/catalogue/pathb.py` (`case_record` only), `scripts/catalogue/enzh_eval.py` (B-shelf strata only) | — | **Met:** `test_reembed_books.py` 23 (11 → 23, also without the credential stub); `test_pathb.py` + `test_benchmarks.py` 36; `scripts/live-apply/tests` 38 against scratch PG, `scripts/enzh` 21, `scripts/photo` 57. B-enzh output byte-identical before and after on a synthetic data dir; **not run** on the VM data |
@@ -1055,7 +1062,8 @@ pass), which L2 waited on, and item 41 (the latest assertion per ref/local pair 
 The main-merge phase is done (§15's 2026-11-28 note): `main` carries only the Worker, Go lives on
 `legacy/go-oracle`, production deploys from `main`, and §16.6 items 21b and 21d are closed.
 Owner-gated: **L2** as soon as the
-owner runs O8; **S1**'s run on O6; **8D** on O1 + O3 and the
+owner runs O8 (the owner's next move, 2026-11-29; S0 re-checked clean that day); **J1** after
+L2, on O6 and O9, and its pre-registration can be written now; **S1**'s run on O6; **8D** on O1 + O3 and the
 answers to 8A's questions; **9B** on O7. **8E** follows 8D. **9C runs last** and alone.
 
 ### 16.4 Overlooked items, investigation leads, and innovations
@@ -1122,6 +1130,26 @@ references to items 1–12 stay stable.)
     client is `embed_works.embed_batch` / `cf_call`; `@cloudflare/containers` is gone. 8A's
     self-grader delegates to `canonicalise` instead of adding a fourth copy. H1 found that the seed
     copies had already drifted (no NFKC): the failure mode this item predicted.
+14. **The next three, and one trial that joins them (owner's choice, 2026-11-29).** The three
+    most useful open moves are **L2** (O8: logins, Path B serving and the parked staging gates),
+    a **Jev-sorted review band** (item 4) and **one shelf pass** (O3 + O6, item 5). They clash
+    on more than usefulness:
+    - **Benchmark integrity.** 8D scores Jev's first attempt on pre-registered B-photo items.
+      Prompt iteration (the usual LangSmith loop) on those items would spoil it, so it happens
+      on B-mask only.
+    - **Order.** 8A's answers (§16.6 item 22) must land before the first photo, and a shelf
+      pass that also takes photos waits on them.
+    - **Jev credit.** The band trial and 8D share O1's balance, so the trial gets a fixed
+      budget in its pre-registration.
+    - **§14's tracer rule.** It is kept in spirit: LangSmith mirrors, the run log is the record.
+    - **Owner time.** L2 and the shelf pass both need the owner hands-on.
+
+    **The trial (WP-J1)** makes the real review band score Jev. After L2, the owner lists the
+    shelf books ISBN-less through the real merchant flow, so the band is real rather than
+    seeded. The owner works it blind to Jev, and those decisions, checked against S1's truth,
+    become the labels. Jev ranks and annotates offline and never links, so the no-auto-link
+    rule holds. One labour session yields B-shelf, real band labels and, once 8A is answered,
+    B-photo. If the numbers hold, they are decision 6's evidence (item 4).
 
 ### 16.5 Dispatch protocol — what every agent inherits
 
@@ -1239,7 +1267,8 @@ here. Other sections point here instead of repeating it.
 | 28 | S1: keep printed ISBNs with a bad check digit as truth (with a note flag), or reject them? Count orphan OL editions (no work) as "no reference work", or reject them? | S1 run | #83 |
 | 29 | H1: should the seeds adopt NFKC? It means deleting `nfkc=False` in two places, and changes 0 of the 17,479 slice ISBNs | a new PR, if adopted | #82 |
 | 30 | Flow (b) in assisted entry (§16.4 item 6): a UI change | — (new UI work) | 8C parked items |
-| 31 | Decision 6 revisit (§16.4 item 4), Path B round 3 (item 8), embedding ~1k completion works (item 9), a ZH refit under §11, and the VOLUME_RE / 分册 question | — | §16.4 |
+| 31 | Decision 6 revisit (§16.4 item 4), Path B round 3 (item 8), embedding ~1k completion works (item 9), a ZH refit under §11, and the VOLUME_RE / 分册 question. J1 (item 14) supplies decision 6's numbers | — | §16.4 |
+| 44 | J1's pre-registration, before its first Jev call: the Jev budget, the minimum n of bands, which metrics decide, and whether the shelf pass also takes the B-photo photos (only after item 22) | J1 | §16.4 item 14 |
 
 **Carried from before wave 1** (owner unless noted): the P3 parity harness's real-Postgres
 concurrency check (DEPLOY.md "Parity with the Go backend → Still open"); the selftest's standing WARN
