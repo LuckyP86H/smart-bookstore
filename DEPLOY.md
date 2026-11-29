@@ -29,7 +29,7 @@ Every other `/api/*` path answers **501 until Act 2**. The Go backend and Python
    - `PASSWORD_PEPPER` (required): a long random value used as the pepper for password records. It is not the database password. Never commit it.
    - `GOOGLE_BOOKS_API_KEY` (optional): raises the Google Books quota for ISBN lookup.
    - `PASSWORD_PEPPER_V<n>`: only during a pepper rotation (see [Password records](#password-records)).
-   - `DB_PASSWORD` and `OLLAMA_API_KEY`, if still present, are container-era secrets the Worker never read. Delete them.
+   - None is set yet (checked 2026-11-28). The runbook's S6 sets `PASSWORD_PEPPER`. Keep local copies in `~/Library/Application Support/bookstore/secrets.env` (mode 600), never in the repo.
 4. **Seed the cloud accounts** (one time, from your machine). The cloud database has no `stores` rows until you run:
 
    ```bash
@@ -68,7 +68,7 @@ All are off or at their default when unset.
 
 The schema is 12 migrations in `supabase/migrations/`: 3 base files and 9 P4 files (`20261111130000` to `20261111130800`). They are applied by the owner in the Supabase SQL editor, one file at a time, in filename order. The Worker never creates tables.
 
-Live state as recorded on 2026-11-25: the 3 base migrations and P4 `130000`–`130500` are applied and the reference slice is loaded. `130600`, `130700` and `130800` are not applied, the cloud accounts are not seeded, and `stores`, `books`, `sales` and `reviews` are empty. The `supabase_migrations` history table lists only the 3 base files, because the P4 files went in through the SQL editor, so check schema objects rather than that table.
+Live state as recorded on 2026-11-25: the 3 base migrations and P4 `130000`–`130500` are applied and the reference slice is loaded. `130600`, `130700` and `130800` are not applied, the cloud accounts are not seeded, and `stores`, `books`, `sales` and `reviews` are empty. The `supabase_migrations` history table lists only the 3 base files, because the P4 files went in through the SQL editor, so check schema objects rather than that table. A read-only re-run of `verify_live.sql` on 2026-11-29 found the same state (25/25 rows).
 
 **The ordered steps from here are in [`scripts/live-apply/RUNBOOK.md`](scripts/live-apply/RUNBOOK.md)**, with a read-only check (`verify_live.sql`) after each step.
 

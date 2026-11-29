@@ -62,7 +62,7 @@ LANES = [
     ("PR 8 · photo flows (Step 9)", 70, 232),
     ("PR 9 · closeout (Step 10)", 312, 124),
     ("Live-apply kit + B-shelf (carried from PRs 5–7)", 446, 124),
-    ("Hygiene + follow-ups · one implementation per job", 580, 114),
+    ("Follow-ups done · and the real-world band trial", 580, 114),
 ]
 
 COLS = (224, 482, 740)
@@ -104,16 +104,17 @@ WORK_PACKAGES = [
     WP("H1", "Hygiene, waves 1–3",
        ("H1 #82 · H2 #93 · H3 #94", "H4 #97 · H5 #96 · gate 30/30"),
        "done", "DONE", COLS[0], 604),
-    WP("D40", "Decision 40 + blocking",
-       ("decision 40: #98 · #102", "items 11 + 38: #103"),
+    WP("D40", "Decision 40 → latest-wins",
+       ("decision 40: #98 · #102 · #103", "latest-wins (42 + 41): #104"),
        "done", "DONE", COLS[1], 604),
-    WP("N1", "Latest-wins phase",
-       ("veto: newest bands + re-score (42)", "stretch: not_same unlinks (41)"),
-       "done", "DONE #104", COLS[2], 604),
+    WP("J1", "Jev-sorted band trial",
+       ("real shelf band · owner blind", "LangSmith mirror · pre-reg first"),
+       "gated", "NEEDS L2 O6 O9", COLS[2], 604),
 ]
 
 EDGES = [("8A", "8D"), ("8C", "8D"), ("8B", "8E"), ("8C", "8E"),
-         ("8D", "8E"), ("9A", "9B"), ("9B", "9C"), ("L1", "L2")]
+         ("8D", "8E"), ("9A", "9B"), ("9B", "9C"), ("L1", "L2"),
+         ("L2", "J1")]
 
 OWNER_INPUTS = [
     ("O1", "TypeSafe prepaid top-up", "8D"),
@@ -124,22 +125,25 @@ OWNER_INPUTS = [
     ("O6", "B-shelf data (~150)", "S1 run"),
     ("O7", "Newer OL dump + VM", "9B"),
     ("O8", "Run the live-apply kit", "L2"),
+    ("O9", "LangSmith + local keys", "J1"),
 ]
 
 DECISIONS = (
     "Owner decisions open (plan §16.6): 8A pre-reg numbers (8D) · re-embed timing (L2) · "
-    "8C reserve + fallback · seed NFKC · 9A veto rules · HEIC · decision 6 · round 3 · 分册"
+    "J1 pre-reg · 8C reserve · NFKC · 9A rules · HEIC · decision 6 · round 3 · 分册"
 )
 DECISIONS_NOTE = ("8D waits on the 8A answers and L2 on the re-embed answer; the rest block "
-                  "no READY package. Agent work now: none without owner input.")
+                  "no READY package. Agent work now: J1's pre-registration.")
 
 # GIF frames: (caption, highlighted ids). "DONE" = merged column,
 # "O:<ids>" = owner-input rows lit, "LANES" = everything.
 WAVES = [
     ("Today: PRs 1–7, waves 1–3, #98–#104 and the main merge are in main.",
-     {"DONE", "8A", "8B", "8C", "9A", "L1", "H1", "S1", "D40", "N1"}),
-    ("Now: L2 needs O8 (item 42, which it waited on, merged as #104).",
+     {"DONE", "8A", "8B", "8C", "9A", "L1", "H1", "S1", "D40"}),
+    ("Now: the owner runs L2 (O8); S0 re-checked clean on 2026-11-29.",
      {"L2", "O:O8"}),
+    ("Then J1: the owner lists the shelf books, works the band blind; Jev ranks.",
+     {"J1", "O:O6", "O:O9"}),
     ("Owner sends O1 + O3 and answers 8A's questions: 8D runs the benchmark.",
      {"8D", "O:O1", "O:O3"}),
     ("Verdict → 8E wires only the kept flows (iOS Safari first); live needs O2 O4 O5.",
@@ -161,7 +165,7 @@ BADGE_STYLE = {
 
 DONE_X, DONE_W, DONE_Y0, DONE_H, DONE_GAP = 16, 180, 98, 58, 8
 OI_X, OI_W = 1014, 250
-OI_Y0, OI_ROW = 120, 54
+OI_Y0, OI_ROW = 120, 49
 
 
 def wp_by_id() -> dict[str, WP]:
@@ -192,7 +196,7 @@ def svg() -> str:
     add(f'<text x="16" y="38" font-size="21" font-weight="bold" fill="{TEXT}">'
         'P4 Act 1 — remaining work, dispatch board</text>')
     add(f'<text x="16" y="58" font-size="12.5" fill="{SUB}">Status {STATUS_DATE} · '
-        'branch main @ d1af5a4 · source of truth: '
+        'branch main @ d42d6f6 · source of truth: '
         'docs/P4-BOOKS-FINAL-PLAN.md §16</text>')
 
     # Done column
@@ -246,7 +250,7 @@ def svg() -> str:
     add(f'<text x="{OI_X + 14}" y="92" font-size="12.5" font-weight="bold" '
         f'fill="{AMBER}">OWNER INPUTS (only the owner)</text>')
     add(f'<text x="{OI_X + 14}" y="109" font-size="10.5" fill="{SUB}">'
-        'PR 8\'s four = O1–O4 · O5–O8 also open</text>')
+        'PR 8\'s four = O1–O4 · O5–O9 also open</text>')
     for i, (oid, what, unblocks) in enumerate(OWNER_INPUTS):
         y = OI_Y0 + i * OI_ROW
         add(f'<rect x="{OI_X + 12}" y="{y}" width="{OI_W - 24}" height="{OI_ROW - 8}" '
@@ -336,7 +340,7 @@ def _frame(step: int, caption: str, lit: set[str]):
                                        _font(12.5), _font(11), _font(10, True))
     d.text((16, 18), "P4 Act 1 — remaining work, dispatch sequence",
            font=f_title, fill=_rgb(TEXT))
-    d.text((16, 46), f"Status {STATUS_DATE} · main @ d1af5a4 · source of truth: "
+    d.text((16, 46), f"Status {STATUS_DATE} · main @ d42d6f6 · source of truth: "
            "docs/P4-BOOKS-FINAL-PLAN.md §16", font=f_s, fill=_rgb(SUB))
 
     done_lit = "DONE" in lit
@@ -388,7 +392,7 @@ def _frame(step: int, caption: str, lit: set[str]):
                         outline=_rgb(AMBER))
     d.text((OI_X + 14, 80), "OWNER INPUTS (only the owner)",
            font=_font(12.5, True), fill=_rgb(AMBER))
-    d.text((OI_X + 14, 98), "PR 8's four = O1–O4 · O5–O8 also open",
+    d.text((OI_X + 14, 98), "PR 8's four = O1–O4 · O5–O9 also open",
            font=_font(10.5), fill=_rgb(SUB))
     for i, (oid, what, unblocks) in enumerate(OWNER_INPUTS):
         on = f"O:{oid}" in lit

@@ -27,10 +27,21 @@ connection string in `DATABASE_URL`), except for the re-embed.
   `expect_done`, and every other row `expect_now`.
 - **Run it once now (S0).** All 25 rows should show `actual = expect_now`.
   If any row differs, stop: the live state is not what plan §16.1 recorded,
-  and the counts below no longer apply.
-- **Connection string:** export `DATABASE_URL` in your own shell (Supabase
-  dashboard → Connect → Session pooler). The scripts read it from the
-  environment only and never print it. Do not paste it into chat or files.
+  and the counts below no longer apply. (Last re-run read-only on
+  2026-11-29: 25/25.)
+- **Secrets live in one local file,**
+  `~/Library/Application Support/bookstore/secrets.env` (folder mode 700,
+  file mode 600), never in the repo or in chat. Add `DATABASE_URL`
+  (Supabase dashboard → Connect → Session pooler), `PASSWORD_PEPPER` (S6)
+  and, for an off-VM re-embed, `CLOUDFLARE_API_TOKEN` and
+  `CLOUDFLARE_ACCOUNT_ID`. Load them into the shell you run the steps in:
+
+  ```sh
+  set -a; source "$HOME/Library/Application Support/bookstore/secrets.env"; set +a
+  ```
+
+  The scripts read them from the environment only and never print them.
+  The `DATABASE_URL=...` prefixes below can then be dropped.
 - **Python:** the PR 1 data venv (`pyarrow`, `psycopg[binary]`, `pypinyin`,
   `opencc-python-reimplemented`, per `scripts/catalogue/requirements.txt`).
   Below, `PY` is that venv's `python`, and `DATA_DIR` is the data dir that
@@ -159,7 +170,19 @@ DATA_DIR=... DATABASE_URL=... PY scripts/live-apply/write_ref_vectors.py --apply
 
 ## S6 — seed accounts, synthetic listings, link them **[terminal]**
 
-The commands are the ones in DEPLOY.md ("One-time setup", step 4) and
+**First, the pepper [dashboard].** The Worker has no secrets yet, and
+`seed:cloud` hashes the passwords with the same pepper the Worker checks
+them against. Generate one value and use it in both places:
+
+1. Append a fresh value to `secrets.env`, without printing it:
+   `printf 'PASSWORD_PEPPER=%s\n' "$(openssl rand -base64 48)" >> "$HOME/Library/Application Support/bookstore/secrets.env"`,
+   then load the file again.
+2. Cloudflare → Worker `smart-bookstore` → Settings → Variables and
+   Secrets → add `PASSWORD_PEPPER`, type **Secret**, with that value
+   (copy it from the file, never through chat). Or, from a machine logged
+   in to Wrangler: `printf %s "$PASSWORD_PEPPER" | npx wrangler secret put PASSWORD_PEPPER`.
+
+Then the commands in DEPLOY.md ("One-time setup", step 4) and
 `scripts/seed/README.md` ("Synthetic demo listings"), in this order:
 
 ```sh
@@ -189,13 +212,9 @@ DATABASE_URL=... node scripts/seed/.link_seed.bundle.mjs
 
 ## S7 — redeploy staging + flags **[dashboard]**
 
-1. Deploy the merged `feat/worker-native-route-b` head to the
-   `smart-bookstore` Worker. Use Workers Builds (Cloudflare dashboard →
-   Workers & Pages → smart-bookstore → Deployments), or run
-   `npm run build && npm run deploy` from a machine logged in to Wrangler.
-   The container Durable Object namespaces were already deleted by the
-   production deploy of merge `e09cfac` (#81) on 2026-11-25, so this
-   deploy only has to bring the live version up to the merged head.
+1. No code deploy is needed: since 2026-11-28 Workers Builds deploys
+   `main` on every merge. Check that Deployments shows the latest `main`
+   commit as live.
 2. Settings → Variables and Secrets: set `PATHB_ONLINE_ENABLED=true` (PR 5
    Path B serving) and `WORK_DEMO_ENABLED=true` (PR 6 demo). Both are off
    by default. The `*/15 * * * *` cron ships in `wrangler.jsonc`.
@@ -203,8 +222,9 @@ DATABASE_URL=... node scripts/seed/.link_seed.bundle.mjs
    opencc-js against the 1 s startup limit).
 
 - **Check (no SQL):** `curl -s -o /dev/null -w '%{http_code}' https://smart-bookstore.paulxu155.workers.dev/`
-  returns `200`. A read-only Connect POST, for example `GetAvailableBooks`,
-  returns `200` instead of the old 500 "no container application assigned".
+  returns `200`. A read-only Connect POST with a seeded account's
+  credentials, for example `GetAvailableBooks`, returns `200` (without
+  credentials it returns `401`).
   `verify_live.sql` is unchanged by this step. Run it once more to confirm.
 - **Rollback:** unset the two vars (each is a kill switch), or roll back to
   the previous deployment in the Deployments tab.

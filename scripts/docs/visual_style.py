@@ -24,7 +24,7 @@ __all__ = [
 
 # Bump this (and plan §16) together whenever the visuals are re-rendered
 # against a new state of the branch.
-STATUS_DATE = "2026-11-28"
+STATUS_DATE = "2026-11-29"
 
 # Date the live-database rows in plan §16.1 were last queried. Kept apart
 # from STATUS_DATE: re-rendering against a new branch head does not
