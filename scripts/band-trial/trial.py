@@ -75,7 +75,9 @@ def score(records: list) -> dict:
     n = len(labelled)
     top1 = sum(1 for r in labelled if r["decision"]["top"] == r["label"])
     settled = [r for r in labelled if r["decision"]["verdict"] != "unsettled"]
-    settled_ok = sum(1 for r in settled if r["decision"]["pick"] == r["label"])
+    # settled_none picks None; the owner's rejection label is "none"
+    settled_ok = sum(1 for r in settled
+                     if (r["decision"]["pick"] or "none") == r["label"])
     return {
         "listings": len(records), "labelled": n,
         "top1_agrees": [top1, n, wilson(top1, n)],
@@ -162,8 +164,12 @@ def enrich(conn, works: list) -> dict:
 
 
 def owner_labels(conn) -> dict:
-    """listing id -> the work the owner said it is (latest 'same' wins),
-    or 'none' when the owner rejected every candidate without a 'same'."""
+    """listing id -> the work the owner says it is, or 'none'.
+
+    Latest assertion wins per (listing, work), as decision 40 reads them: a
+    later rejection undoes an earlier 'same'. The label is the most recent
+    work still standing as 'same'; with none standing, it is 'none'.
+    """
     rows = conn.execute("""
         select a.left_id, a.relation,
                case a.right_kind when 'ref_work' then a.right_id
@@ -173,14 +179,16 @@ def owner_labels(conn) -> dict:
                  on a.right_kind = 'ref_edition' and e.id = a.right_id
          where a.left_kind = 'listing'
            and a.right_kind in ('ref_work', 'ref_edition')
-         order by a.created_at""").fetchall()
-    labels: dict = {}
+         order by a.created_at, a.id""").fetchall()
+    latest: dict = {}  # listing -> {work: relation}, in assertion order
     for listing_id, relation, work_id in rows:
-        key = str(listing_id)
-        if relation == "same":
-            labels[key] = f"w{work_id}"
-        elif key not in labels:
-            labels[key] = "none"
+        works = latest.setdefault(str(listing_id), {})
+        works.pop(work_id, None)  # re-insert so order tracks the latest
+        works[work_id] = relation
+    labels: dict = {}
+    for key, works in latest.items():
+        same = [w for w, rel in works.items() if rel == "same"]
+        labels[key] = f"w{same[-1]}" if same else "none"
     return labels
 
 

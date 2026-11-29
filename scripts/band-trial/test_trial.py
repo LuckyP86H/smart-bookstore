@@ -135,3 +135,41 @@ def test_listing_without_proposals_is_skipped(tmp_path):
     recs = trial.run(["7"], w, FakeConn(), fake_jev({}, 0.1),
                      trial.Ledger(tmp_path / "s.json"), tmp_path / "r.jsonl", {})
     assert recs == []
+
+
+# ------------------------------------------------------------ scoring + labels
+
+def rec(verdict, pick, top, label):
+    return {"decision": {"verdict": verdict, "pick": pick, "top": top},
+            "label": label, "usd": 0.0}
+
+
+def test_settled_none_counts_as_right_against_an_owner_rejection():
+    s = trial.score([rec("settled_none", None, "w1", "none"),
+                     rec("settled_none", None, "w1", "w1"),
+                     rec("settled_same", "w2", "w2", "w2")])
+    assert s["settled"][:2] == [3, 3]
+    assert s["settled_and_right"][:2] == [2, 3]
+
+
+class RowsConn:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def execute(self, sql, params=None):
+        rows = self.rows
+
+        class R:
+            def fetchall(self_inner):
+                return rows
+        return R()
+
+
+def test_owner_labels_latest_assertion_wins():
+    labels = trial.owner_labels(RowsConn([
+        (1, "same", 10), (1, "not_same", 10),            # later rejection undoes
+        (2, "same", 20), (2, "not_same", 21),            # other work's no keeps it
+        (3, "not_same", 30), (3, "same", 31),            # a later yes wins
+        (4, "same", 40), (4, "same", 41),                # newest 'same' wins
+    ]))
+    assert labels == {"1": "none", "2": "w20", "3": "w31", "4": "w41"}
