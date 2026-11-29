@@ -55,6 +55,13 @@ connection string in `DATABASE_URL`), except for the re-embed.
   sends it only to `api.cloudflare.com`. The dry run makes no Workers AI
   call, so it needs neither. Every other **[terminal]** step runs from
   your machine.
+- **Where each step runs.** S1, S3, S7 and S8 run in a browser. The Mac's
+  seed data dir (`temp/smart-bookstore-seed-data`, untracked) holds the
+  slice and Wikidata parquet, so S4 and all of S6 run on the Mac (the
+  harvest regenerates there with the expected 1,110 pinyin keys). S5
+  needs PR 4's `out/ref_work_embeddings.parquet`, which only the VM has,
+  so S5 and the re-embeds (S2, S6r) run on the VM. The pepper stays on
+  the Mac.
 - **Python scripts default to a dry run.** Run each one without `--apply`
   first. Compare its counts with the ones below, then re-run with
   `--apply`. `--apply` is one transaction, and a second `--apply` changes
