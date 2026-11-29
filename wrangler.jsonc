@@ -76,9 +76,10 @@
   // Non-secret settings. Secrets are NOT here: set PASSWORD_PEPPER (and
   // optionally GOOGLE_BOOKS_API_KEY) in the Cloudflare dashboard
   // (Settings → Variables and Secrets), see DEPLOY.md.
-  // DB_*, DB_INIT_SCHEMA, LLM_MODEL and LLM_API_BASE are left over from the
-  // container setup: the Worker reads none of them (it connects through
-  // Hyperdrive and makes no LLM calls in Act 1).
+  // The feature switches (PATHB_ONLINE_ENABLED, WORK_DEMO_ENABLED,
+  // PHOTO_RETENTION) are set in the dashboard too. keep_vars stops each
+  // `wrangler deploy` from deleting them; the vars below still win.
+  "keep_vars": true,
   "vars": {
     // PBKDF2 iterations for password records (Route B P2). Settled
     // 2026-11-05 at the design's minimum defensible count (owner
