@@ -54,7 +54,7 @@ These need no dashboard step; they deploy with the Worker.
 
 ## Feature switches (Worker vars, set in the dashboard)
 
-All are off or at their default when unset.
+All are off or at their default when unset. Set them under Production (type Text); `keep_vars` in `wrangler.jsonc` keeps them across deploys from `main`.
 
 | Var | Effect |
 |-----|--------|
