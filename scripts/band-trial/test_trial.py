@@ -109,6 +109,8 @@ def test_run_logs_decides_and_spends(tmp_path):
     assert recs[0]["decision"]["verdict"] == "settled_same"
     logged = json.loads((tmp_path / "runs.jsonl").read_text())
     assert logged["label"] == "w1" and logged["questions_hash"]
+    assert logged["state_recipe"] == {"order": "ranked", "max_works": trial.MAX_WORKS,
+                                      "editions_per_work": trial.EDITIONS_PER_WORK}
     assert logged["usd"] == pytest.approx(1000 * Q.USD_PER_INPUT_TOKEN)
     assert json.loads((tmp_path / "spend.json").read_text())["usd"] > 0
     s = trial.score(recs)
@@ -226,3 +228,41 @@ def test_variants_share_one_request_and_v1_is_live():
                                      "v1__w1", "v1__w2", "v1__any_match"}
     assert Q.VARIANTS["v1"] == (Q.same_work, Q.ANY_MATCH)
     assert req["questions"]["v1__w1"] == Q.same_work("w1")
+
+
+def test_enrich_rejects_an_unknown_order_and_takes_an_emptied_work():
+    with pytest.raises(ValueError, match="order"):
+        trial.enrich(EditionsConn(), [], "rankde")
+    case = {"edition_id": 10, "works": [("1", {"author": "A", "editions": ["10"]})]}
+    state = trial.enrich(FakeConn(), tune.masked(case))
+    assert state["w1"]["editions"] == [] and state["w1"]["title"] == "Work title"
+
+
+def test_later_sets_split_by_work():
+    # every edition of one book lands on the same side
+    assert tune.split_of(4536, "j1-r2") == tune.split_of(4536, "j1-r2")
+    sides = {tune.split_of(w, "j1-r2") for w in range(200)}
+    assert sides == {"tune", "holdout"}
+
+
+def _answer(ed, suite, label, p_top, top="w9"):
+    return {"edition_id": ed, "suite": suite, "shape": "full", "label": label,
+            "variants": ["v1@ranked"],
+            "answers": {f"v1__{top}": p_top, "v1__any_match": p_top}}
+
+
+def test_report_keeps_raw_and_adjudicated_wrong_apart(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    cases = [{"edition_id": e, "work_id": e, "split": "holdout", "suite": s,
+              "shape": "full", "label": lab, "works": []}
+             for e, s, lab in ((1, "open", "none"), (2, "open", "none"),
+                               (3, "mask", "w3"))]
+    tune.cases_path("tune").write_text("".join(json.dumps(c) + "\n" for c in cases))
+    tune.answers_path("tune", "holdout").write_text("".join(json.dumps(a) + "\n" for a in (
+        _answer(1, "open", "none", 0.9),           # picks w9: adjudicated a twin
+        _answer(2, "open", "none", 0.9),           # picks w9: a real error
+        _answer(3, "mask", "w3", 0.05, "w3"))))    # wrong "none": never noise
+    monkeypatch.setattr(tune, "label_noise", lambda: {("tune", 1, "open"): "w9"})
+    b = tune.report("holdout", None)["v1@ranked"]["all"]
+    assert (b["settled"], b["wrong"], b["noise"]) == (3, 3, 1)
+    assert "adjudicated=  2" in capsys.readouterr().out

@@ -1,0 +1,8 @@
+[
+  {"set": "tune", "edition_id": 15938, "suite": "open", "pick": "w2751",
+   "reason": "Homer's Odyssey: OL keeps it as w4311 'Ὀδύσσεια' and w2751 'Odyssey', both by Ὅμηρος; the listing (Odyssee, 1856) is an edition of both"},
+  {"set": "tune", "edition_id": 15953, "suite": "open", "pick": "w2751",
+   "reason": "Same Odyssey twin (w4311/w2751); the listing is Random House 1972 'Odyssey'"},
+  {"set": "tune", "edition_id": 12345, "suite": "open", "pick": "w430",
+   "reason": "Jane Eyre: listing work w3269 'Jane Eyre' (Brontë, with Naunerle C. Farr) and w430 'Jane Eyre' (Brontë) are one novel to a merchant"}
+]

@@ -142,6 +142,16 @@ class Worker:
         return sorted(works.items(), key=lambda kv: -kv[1]["score"])[:MAX_WORKS]
 
 
+ORDERS = ("ranked", "oldest")
+
+
+def state_recipe(order: str = "ranked") -> dict:
+    """How the candidate state was built; logged beside questions_hash, since
+    a run is comparable only with runs that built the state the same way."""
+    return {"order": order, "max_works": MAX_WORKS,
+            "editions_per_work": EDITIONS_PER_WORK}
+
+
 def enrich(conn, works: list, order: str = "ranked") -> dict:
     """Candidate state from the reference tables (read-only).
 
@@ -149,6 +159,8 @@ def enrich(conn, works: list, order: str = "ranked") -> dict:
     (closest to the listing first); ``"oldest"`` is the first recipe, which
     could hide the very edition that matched.
     """
+    if order not in ORDERS:
+        raise ValueError(f"order must be one of {ORDERS}, not {order!r}")
     out = {}
     for work_id, w in works:
         row = conn.execute(
@@ -159,7 +171,8 @@ def enrich(conn, works: list, order: str = "ranked") -> dict:
             "select id, title, publisher, publish_year, language from"
             " public.ref_editions where id = any(%s)", (ids,)).fetchall()
         if order == "ranked":
-            eds.sort(key=lambda e: ids.index(e[0]))
+            pos = {e: i for i, e in enumerate(ids)}
+            eds.sort(key=lambda e: pos[e[0]])
         else:
             eds.sort(key=lambda e: (e[3] is None, e[3] or 0))
         out[f"w{work_id}"] = {
@@ -273,6 +286,7 @@ def run(listing_ids, worker, conn, ask, ledger, log_path: Path,
         record = {
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "listing_id": lid, "questions_hash": qhash,
+            "state_recipe": state_recipe(),
             "model": response.get("model"), "request": request,
             "answers": answers, "input_tokens": tokens, "usd": usd,
             "decision": decide(nouls, answers["any_match"]["noul"]),
