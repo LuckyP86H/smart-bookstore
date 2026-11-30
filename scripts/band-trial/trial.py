@@ -142,23 +142,45 @@ class Worker:
         return sorted(works.items(), key=lambda kv: -kv[1]["score"])[:MAX_WORKS]
 
 
-def enrich(conn, works: list) -> dict:
-    """Candidate state from the reference tables (read-only)."""
+ORDERS = ("ranked", "oldest")
+
+
+def state_recipe(order: str = "ranked") -> dict:
+    """How the candidate state was built; logged beside questions_hash, since
+    a run is comparable only with runs that built the state the same way."""
+    return {"order": order, "max_works": MAX_WORKS,
+            "editions_per_work": EDITIONS_PER_WORK}
+
+
+def enrich(conn, works: list, order: str = "ranked") -> dict:
+    """Candidate state from the reference tables (read-only).
+
+    ``order="ranked"`` shows each work's editions in Path B's own order
+    (closest to the listing first); ``"oldest"`` is the first recipe, which
+    could hide the very edition that matched.
+    """
+    if order not in ORDERS:
+        raise ValueError(f"order must be one of {ORDERS}, not {order!r}")
     out = {}
     for work_id, w in works:
         row = conn.execute(
             "select title, first_publish_year, subjects from public.ref_works"
             " where id = %s", (int(work_id),)).fetchone()
+        ids = [int(e) for e in w["editions"]]
         eds = conn.execute(
-            "select title, publisher, publish_year, language from"
-            " public.ref_editions where id = any(%s) order by publish_year"
-            " nulls last limit %s",
-            ([int(e) for e in w["editions"]], EDITIONS_PER_WORK)).fetchall()
+            "select id, title, publisher, publish_year, language from"
+            " public.ref_editions where id = any(%s)", (ids,)).fetchall()
+        if order == "ranked":
+            pos = {e: i for i, e in enumerate(ids)}
+            eds.sort(key=lambda e: pos[e[0]])
+        else:
+            eds.sort(key=lambda e: (e[3] is None, e[3] or 0))
         out[f"w{work_id}"] = {
             "title": row[0], "author": w["author"],
             "first_published": row[1], "subjects": (row[2] or [])[:5],
             "editions": [{"title": t, "publisher": p, "year": y,
-                          "language": lang} for t, p, y, lang in eds],
+                          "language": lang}
+                         for _, t, p, y, lang in eds[:EDITIONS_PER_WORK]],
         }
     return out
 
@@ -264,6 +286,7 @@ def run(listing_ids, worker, conn, ask, ledger, log_path: Path,
         record = {
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "listing_id": lid, "questions_hash": qhash,
+            "state_recipe": state_recipe(),
             "model": response.get("model"), "request": request,
             "answers": answers, "input_tokens": tokens, "usd": usd,
             "decision": decide(nouls, answers["any_match"]["noul"]),

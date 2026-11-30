@@ -57,7 +57,7 @@ class FakeConn:
                 return ("Work title", 1970, ["s1", "s2"])
 
             def fetchall(self_inner):
-                return [("Ed title", "Pub", 1970, "en")]
+                return [(i, "Ed title", "Pub", 1970, "en") for i in params[0]]
         return R()
 
 
@@ -109,6 +109,8 @@ def test_run_logs_decides_and_spends(tmp_path):
     assert recs[0]["decision"]["verdict"] == "settled_same"
     logged = json.loads((tmp_path / "runs.jsonl").read_text())
     assert logged["label"] == "w1" and logged["questions_hash"]
+    assert logged["state_recipe"] == {"order": "ranked", "max_works": trial.MAX_WORKS,
+                                      "editions_per_work": trial.EDITIONS_PER_WORK}
     assert logged["usd"] == pytest.approx(1000 * Q.USD_PER_INPUT_TOKEN)
     assert json.loads((tmp_path / "spend.json").read_text())["usd"] > 0
     s = trial.score(recs)
@@ -173,3 +175,94 @@ def test_owner_labels_latest_assertion_wins():
         (4, "same", 40), (4, "same", 41),                # newest 'same' wins
     ]))
     assert labels == {"1": "none", "2": "w20", "3": "w31", "4": "w41"}
+
+
+# ------------------------------------------------------------ tuning harness
+
+import tune  # noqa: E402
+
+
+class EditionsConn:
+    """ref_editions rows returned out of order, as Postgres may."""
+
+    def execute(self, sql, params=None):
+        class R:
+            def fetchone(self_inner):
+                return ("Work title", 1970, [])
+
+            def fetchall(self_inner):
+                return [(12, "C", "P", 1990, "en"), (10, "A", "P", 2001, "en"),
+                        (11, "B", "P", 1950, "en"), (13, "D", "P", None, "en")]
+        return R()
+
+
+def test_enrich_ranked_keeps_path_b_order_and_oldest_sorts_by_year():
+    works = [("1", {"author": "A", "editions": ["10", "11", "12", "13"]})]
+    ranked = trial.enrich(EditionsConn(), works)["w1"]["editions"]
+    oldest = trial.enrich(EditionsConn(), works, "oldest")["w1"]["editions"]
+    assert [e["title"] for e in ranked] == ["A", "B", "C"]
+    assert [e["title"] for e in oldest] == ["B", "C", "A"]
+
+
+def test_mask_hides_the_listings_own_edition_everywhere():
+    case = {"edition_id": 10, "works": [("1", {"editions": ["10", "11"]}),
+                                        ("2", {"editions": ["10"]})]}
+    assert tune.masked(case) == [("1", {"editions": ["11"]}), ("2", {"editions": []})]
+
+
+@pytest.mark.parametrize("tk,author,twin", [
+    ("the arabian nights", "Andrew Lang", True),   # leading article
+    ("shuo yuan", "Liu, Xiang", True),             # inverted name
+    ("shuo yuan", "Liang Chen", False),            # other author
+    ("arabian nights tales", "Andrew Lang", False),
+])
+def test_twin_rule(tk, author, twin):
+    true_tk = "shuo yuan" if tk.startswith("shuo") else "arabian nights"
+    true_author = "Xiang Liu" if tk.startswith("shuo") else "Andrew Lang"
+    assert tune.is_twin(tk, author, true_tk, true_author) is twin
+
+
+def test_variants_share_one_request_and_v1_is_live():
+    req = tune.request_for({"listing": {"title": "T"}}, {"w1": {}, "w2": {}}, ["v0", "v1"])
+    assert set(req["questions"]) == {"v0__w1", "v0__w2", "v0__any_match",
+                                     "v1__w1", "v1__w2", "v1__any_match"}
+    assert Q.VARIANTS["v1"] == (Q.same_work, Q.ANY_MATCH)
+    assert req["questions"]["v1__w1"] == Q.same_work("w1")
+
+
+def test_enrich_rejects_an_unknown_order_and_takes_an_emptied_work():
+    with pytest.raises(ValueError, match="order"):
+        trial.enrich(EditionsConn(), [], "rankde")
+    case = {"edition_id": 10, "works": [("1", {"author": "A", "editions": ["10"]})]}
+    state = trial.enrich(FakeConn(), tune.masked(case))
+    assert state["w1"]["editions"] == [] and state["w1"]["title"] == "Work title"
+
+
+def test_later_sets_split_by_work():
+    # every edition of one book lands on the same side
+    assert tune.split_of(4536, "j1-r2") == tune.split_of(4536, "j1-r2")
+    sides = {tune.split_of(w, "j1-r2") for w in range(200)}
+    assert sides == {"tune", "holdout"}
+
+
+def _answer(ed, suite, label, p_top, top="w9"):
+    return {"edition_id": ed, "suite": suite, "shape": "full", "label": label,
+            "variants": ["v1@ranked"],
+            "answers": {f"v1__{top}": p_top, "v1__any_match": p_top}}
+
+
+def test_report_keeps_raw_and_adjudicated_wrong_apart(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    cases = [{"edition_id": e, "work_id": e, "split": "holdout", "suite": s,
+              "shape": "full", "label": lab, "works": []}
+             for e, s, lab in ((1, "open", "none"), (2, "open", "none"),
+                               (3, "mask", "w3"))]
+    tune.cases_path("tune").write_text("".join(json.dumps(c) + "\n" for c in cases))
+    tune.answers_path("tune", "holdout").write_text("".join(json.dumps(a) + "\n" for a in (
+        _answer(1, "open", "none", 0.9),           # picks w9: adjudicated a twin
+        _answer(2, "open", "none", 0.9),           # picks w9: a real error
+        _answer(3, "mask", "w3", 0.05, "w3"))))    # wrong "none": never noise
+    monkeypatch.setattr(tune, "label_noise", lambda: {("tune", 1, "open"): "w9"})
+    b = tune.report("holdout", None)["v1@ranked"]["all"]
+    assert (b["settled"], b["wrong"], b["noise"]) == (3, 3, 1)
+    assert "adjudicated=  2" in capsys.readouterr().out
