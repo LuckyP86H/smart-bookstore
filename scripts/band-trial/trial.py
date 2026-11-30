@@ -142,23 +142,32 @@ class Worker:
         return sorted(works.items(), key=lambda kv: -kv[1]["score"])[:MAX_WORKS]
 
 
-def enrich(conn, works: list) -> dict:
-    """Candidate state from the reference tables (read-only)."""
+def enrich(conn, works: list, order: str = "ranked") -> dict:
+    """Candidate state from the reference tables (read-only).
+
+    ``order="ranked"`` shows each work's editions in Path B's own order
+    (closest to the listing first); ``"oldest"`` is the first recipe, which
+    could hide the very edition that matched.
+    """
     out = {}
     for work_id, w in works:
         row = conn.execute(
             "select title, first_publish_year, subjects from public.ref_works"
             " where id = %s", (int(work_id),)).fetchone()
+        ids = [int(e) for e in w["editions"]]
         eds = conn.execute(
-            "select title, publisher, publish_year, language from"
-            " public.ref_editions where id = any(%s) order by publish_year"
-            " nulls last limit %s",
-            ([int(e) for e in w["editions"]], EDITIONS_PER_WORK)).fetchall()
+            "select id, title, publisher, publish_year, language from"
+            " public.ref_editions where id = any(%s)", (ids,)).fetchall()
+        if order == "ranked":
+            eds.sort(key=lambda e: ids.index(e[0]))
+        else:
+            eds.sort(key=lambda e: (e[3] is None, e[3] or 0))
         out[f"w{work_id}"] = {
             "title": row[0], "author": w["author"],
             "first_published": row[1], "subjects": (row[2] or [])[:5],
             "editions": [{"title": t, "publisher": p, "year": y,
-                          "language": lang} for t, p, y, lang in eds],
+                          "language": lang}
+                         for _, t, p, y, lang in eds[:EDITIONS_PER_WORK]],
         }
     return out
 

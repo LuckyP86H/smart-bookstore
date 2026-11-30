@@ -57,7 +57,7 @@ class FakeConn:
                 return ("Work title", 1970, ["s1", "s2"])
 
             def fetchall(self_inner):
-                return [("Ed title", "Pub", 1970, "en")]
+                return [(i, "Ed title", "Pub", 1970, "en") for i in params[0]]
         return R()
 
 
@@ -173,3 +173,56 @@ def test_owner_labels_latest_assertion_wins():
         (4, "same", 40), (4, "same", 41),                # newest 'same' wins
     ]))
     assert labels == {"1": "none", "2": "w20", "3": "w31", "4": "w41"}
+
+
+# ------------------------------------------------------------ tuning harness
+
+import tune  # noqa: E402
+
+
+class EditionsConn:
+    """ref_editions rows returned out of order, as Postgres may."""
+
+    def execute(self, sql, params=None):
+        class R:
+            def fetchone(self_inner):
+                return ("Work title", 1970, [])
+
+            def fetchall(self_inner):
+                return [(12, "C", "P", 1990, "en"), (10, "A", "P", 2001, "en"),
+                        (11, "B", "P", 1950, "en"), (13, "D", "P", None, "en")]
+        return R()
+
+
+def test_enrich_ranked_keeps_path_b_order_and_oldest_sorts_by_year():
+    works = [("1", {"author": "A", "editions": ["10", "11", "12", "13"]})]
+    ranked = trial.enrich(EditionsConn(), works)["w1"]["editions"]
+    oldest = trial.enrich(EditionsConn(), works, "oldest")["w1"]["editions"]
+    assert [e["title"] for e in ranked] == ["A", "B", "C"]
+    assert [e["title"] for e in oldest] == ["B", "C", "A"]
+
+
+def test_mask_hides_the_listings_own_edition_everywhere():
+    case = {"edition_id": 10, "works": [("1", {"editions": ["10", "11"]}),
+                                        ("2", {"editions": ["10"]})]}
+    assert tune.masked(case) == [("1", {"editions": ["11"]}), ("2", {"editions": []})]
+
+
+@pytest.mark.parametrize("tk,author,twin", [
+    ("the arabian nights", "Andrew Lang", True),   # leading article
+    ("shuo yuan", "Liu, Xiang", True),             # inverted name
+    ("shuo yuan", "Liang Chen", False),            # other author
+    ("arabian nights tales", "Andrew Lang", False),
+])
+def test_twin_rule(tk, author, twin):
+    true_tk = "shuo yuan" if tk.startswith("shuo") else "arabian nights"
+    true_author = "Xiang Liu" if tk.startswith("shuo") else "Andrew Lang"
+    assert tune.is_twin(tk, author, true_tk, true_author) is twin
+
+
+def test_variants_share_one_request_and_v1_is_live():
+    req = tune.request_for({"listing": {"title": "T"}}, {"w1": {}, "w2": {}}, ["v0", "v1"])
+    assert set(req["questions"]) == {"v0__w1", "v0__w2", "v0__any_match",
+                                     "v1__w1", "v1__w2", "v1__any_match"}
+    assert Q.VARIANTS["v1"] == (Q.same_work, Q.ANY_MATCH)
+    assert req["questions"]["v1__w1"] == Q.same_work("w1")
