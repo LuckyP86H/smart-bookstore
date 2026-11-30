@@ -139,6 +139,39 @@ def test_listing_without_proposals_is_skipped(tmp_path):
     assert recs == []
 
 
+def test_run_skips_already_answered_listing(tmp_path):
+    w = FakeWorker([cand("1", "10", 9.0), cand("2", "20", 8.0)])
+    log = tmp_path / "runs.jsonl"
+    trial.run(["7"], w, FakeConn(), fake_jev({"w1": 0.9, "w2": 0.1}, 0.9),
+              trial.Ledger(tmp_path / "spend.json"), log, {"7": "w1"})
+
+    def ask(request):
+        raise AssertionError("first answer stands: Jev must not be re-asked")
+
+    recs = trial.run(["7"], w, FakeConn(), ask,
+                     trial.Ledger(tmp_path / "spend.json"), log, {"7": "w1"})
+    assert recs == []
+    scored = trial.scored_records(log)
+    assert len(scored) == 1 and scored[0]["decision"]["verdict"] == "settled_same"
+
+
+def test_scored_records_filters_to_frozen_first_answers(tmp_path):
+    base = {"listing_id": "7", "questions_hash": trial.questions_hash(),
+            "state_recipe": trial.state_recipe(),
+            "request": {"model": Q.MODEL, "questions": {}},
+            "decision": {"verdict": "settled_same", "pick": "w1", "top": "w1"}}
+    rows = [base,
+            {**base, "decision": {"verdict": "unsettled", "pick": None, "top": "w1"}},
+            {**base, "listing_id": "8", "questions_hash": "other"},
+            {**base, "listing_id": "9", "state_recipe": {"order": "oldest"}},
+            {**base, "listing_id": "10", "request": {"model": "other", "questions": {}}}]
+    log = tmp_path / "runs.jsonl"
+    log.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    scored = trial.scored_records(log)
+    assert [r["listing_id"] for r in scored] == ["7"]
+    assert scored[0]["decision"]["verdict"] == "settled_same"
+
+
 # ------------------------------------------------------------ scoring + labels
 
 def rec(verdict, pick, top, label, truth=None, nouls=None, blocked=()):
@@ -281,9 +314,21 @@ def test_score_reports_truth_rank_and_veto_violations():
         rec("settled_same", "w5", "w5", "w9", nouls={"w5": 0.9}, blocked=["w5"]),
     ])
     assert s["owner_pick_rank"] == {"1": 1, "2": 1, "not_sent": 1}
+    assert s["top1_agrees"][:2] == [1, 3]  # "none" labels have no top work
+    assert s["vs_truth"]["top1_agrees"][:2] == [1, 2]
     assert s["vs_truth"]["settled_and_right"][:2] == [2, 2]
     assert s["owner_agrees_with_truth"][:2] == [2, 3]
     assert s["veto_violations"] == 1
+    assert s["decision6"]["supported"] is None  # below the 40-band minimum
+
+
+def test_score_decision6_verdict_rule():
+    settled = [rec("settled_same", "w1", "w1", "w1") for _ in range(35)]
+    unsettled = [rec("unsettled", None, "w1", "w1") for _ in range(5)]
+    s = trial.score(settled + unsettled)
+    assert s["decision6"]["supported"] is True
+    s = trial.score(settled[:20] + unsettled * 4)
+    assert s["decision6"]["supported"] is False  # lower bound below 0.90
 
 
 def test_proposed_works_remembers_what_was_blocked():
@@ -315,6 +360,11 @@ def test_truth_labels_join_on_title_and_first_author(tmp_path):
         {"case_id": "b2", "title": "Rare", "authors": "Nobody", "true_work_key": ""},
         {"case_id": "b3", "title": "Twice", "authors": "A", "true_work_key": "OL1W"},
         {"case_id": "b4", "title": "Twice", "authors": "A", "true_work_key": "OL1W"},
+        {"case_id": "b5", "title": "古文觀止", "authors": "吳乘權",
+         "true_work_key": "OL1W"},
+        {"case_id": "b6", "title": "Bad", "authors": "A", "true_work_key": "OL1"},
+        {"case_id": "b7", "title": "Dune", "subtitle": "A Novel",
+         "authors": "Frank Herbert", "true_work_key": "OL1W"},
     ]
     f = tmp_path / "capture.csv"
     with f.open("w", newline="", encoding="utf-8") as fh:
@@ -324,7 +374,10 @@ def test_truth_labels_join_on_title_and_first_author(tmp_path):
     books = {"7": {"title": " dune ", "author": "Frank Herbert"},
              "8": {"title": "Rare", "author": "Nobody"},
              "9": {"title": "Twice", "author": "A"},
-             "10": {"title": "Missing", "author": "B"}}
+             "10": {"title": "Missing", "author": "B"},
+             "11": {"title": "古文观止", "author": "吴乘权"},
+             "12": {"title": "Bad", "author": "A"},
+             "13": {"title": "Dune: A Novel", "author": "Frank Herbert"}}
     labels, unjoined = trial.truth_labels(RefConn(), books, f)
-    assert labels == {"7": "w101", "8": "none"}
-    assert [(u[0], u[2]) for u in unjoined] == [("9", 2), ("10", 0)]
+    assert labels == {"7": "w101", "8": "none", "11": "w101", "13": "w101"}
+    assert [(u[0], u[2]) for u in unjoined] == [("9", 2), ("10", 0), ("12", 1)]

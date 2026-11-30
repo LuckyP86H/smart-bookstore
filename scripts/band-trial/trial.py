@@ -24,11 +24,10 @@ from __future__ import annotations
 
 import argparse
 import base64
+import csv
 import hashlib
 import json
-import csv
 import os
-import re
 import sys
 import urllib.request
 from datetime import datetime, timezone
@@ -40,7 +39,6 @@ import questions as Q  # noqa: E402
 
 API = "https://api.typesafe.ai/v1/systemone"
 DEFAULT_WORKER = "https://smart-bookstore.paulxu155.workers.dev"
-RESHOOT = re.compile(r"^.+-R[1-9]\d?$")
 CAP_USD = 5.00
 MAX_WORKS = 5          # candidate works per listing sent to Jev
 EDITIONS_PER_WORK = 3  # edition samples shown per candidate work
@@ -72,13 +70,17 @@ def decide(nouls: dict, any_match: float) -> dict:
 def _agreement(records: list, key: str, wilson) -> dict:
     labelled = [r for r in records if r.get(key) is not None]
     n = len(labelled)
-    top1 = sum(1 for r in labelled if r["decision"]["top"] == r[key])
+    # Top-1 is a ranking metric over labels that name a work; a "none"
+    # label has no work to rank first and is covered by the settled rows.
+    work_labelled = [r for r in labelled if r[key] != "none"]
+    top1 = sum(1 for r in work_labelled if r["decision"]["top"] == r[key])
     settled = [r for r in labelled if r["decision"]["verdict"] != "unsettled"]
     # settled_none picks None; a rejection label is "none"
     settled_ok = sum(1 for r in settled
                      if (r["decision"]["pick"] or "none") == r[key])
     return {"labelled": n,
-            "top1_agrees": [top1, n, wilson(top1, n)],
+            "top1_agrees": [top1, len(work_labelled),
+                            wilson(top1, len(work_labelled))],
             "settled": [len(settled), n, wilson(len(settled), n)],
             "settled_and_right": [settled_ok, len(settled),
                                   wilson(settled_ok, len(settled))]}
@@ -107,14 +109,32 @@ def score(records: list) -> dict:
             ranks[k] = ranks.get(k, 0) + 1
     both = [r for r in records if r.get("label") is not None and r.get("truth") is not None]
     owner_right = sum(1 for r in both if r["label"] == r["truth"])
+    label_agreement = _agreement(records, "label", wilson)
+    veto_violations = sum(1 for r in records
+                          if set(r["request"]["questions"]) & set(r.get("blocked_works", [])))
+    labelled_n = label_agreement["labelled"]
+    settled_n = label_agreement["settled"][0]
+    settled_share = settled_n / labelled_n if labelled_n else None
+    settled_right_lower = label_agreement["settled_and_right"][2][0]
+    supported = None
+    if labelled_n >= 40:
+        supported = bool(settled_right_lower is not None
+                         and settled_right_lower >= 0.90
+                         and settled_share is not None and settled_share >= 0.50
+                         and veto_violations == 0)
     return {
         "listings": len(records),
-        **_agreement(records, "label", wilson),
+        **label_agreement,
+        "unlabelled": len(records) - labelled_n,
         "vs_truth": _agreement(records, "truth", wilson),
         "owner_agrees_with_truth": [owner_right, len(both), wilson(owner_right, len(both))],
         "owner_pick_rank": ranks,
-        "veto_violations": sum(1 for r in records
-                               if set(r["request"]["questions"]) & set(r.get("blocked_works", []))),
+        "veto_violations": veto_violations,
+        "decision6": {"minimum_labelled": 40, "labelled": labelled_n,
+                      "settled_share": settled_share,
+                      "settled_and_right_lower": settled_right_lower,
+                      "veto_violations": veto_violations,
+                      "supported": supported},
         "usd": round(sum(r["usd"] for r in records), 6),
     }
 
@@ -248,37 +268,51 @@ def owner_labels(conn) -> dict:
     return labels
 
 
-def _key(title, authors) -> tuple:
-    first = re.split(r"[;；,，]", authors or "")[0]
-    return (" ".join(str(title or "").lower().split()),
-            " ".join(first.lower().replace(".", " ").split()))
-
-
 def truth_labels(conn, books: dict, capture_csv: Path) -> tuple:
     """listing id -> S1's hand-verified truth as a label ('w<id>' or 'none').
 
     The capture CSV has no listing id, so a listing joins its row on title
-    and first author, normalised. Unmatched and ambiguous listings get no
-    truth and are returned for the owner to fix in the CSV."""
+    and first author, normalised with Path B's canonical keys (NFKC,
+    traditional->simplified, punctuation folded). Unmatched, ambiguous and
+    malformed-key listings get no truth and are returned for the owner to
+    fix in the CSV."""
     sys.path.insert(0, str(HERE.parent / "enzh"))
-    from capture_to_cases import is_example_case_id, ol_key  # noqa: PLC0415
+    sys.path.insert(0, str(HERE.parent / "catalogue"))
+    from capture_to_cases import RESHOOT_RE, is_example_case_id, ol_key, split_list  # noqa: PLC0415
+    import facets  # noqa: PLC0415
+
+    def key(title, authors, subtitle=None) -> tuple:
+        first = split_list(authors)[0] if split_list(authors) else ""
+        return (facets.canonical_title_key(title, subtitle),
+                facets.author_name_key(first))
+
     rows: dict = {}
     with capture_csv.open(encoding="utf-8-sig", newline="") as fh:
-        for row in csv.DictReader(fh):
-            if is_example_case_id(row["case_id"]) or RESHOOT.match(row["case_id"]):
+        reader = csv.DictReader(fh)
+        required = {"case_id", "title", "authors", "true_work_key"}
+        if not required.issubset(set(reader.fieldnames or [])):
+            raise ValueError(f"capture CSV is missing columns: "
+                             f"{sorted(required - set(reader.fieldnames or []))}")
+        for row in reader:
+            if is_example_case_id(row["case_id"]) or RESHOOT_RE.match(row["case_id"]):
                 continue  # template rows; a re-shoot repeats its base row
-            rows.setdefault(_key(row["title"], row["authors"]), []).append(row)
+            rows.setdefault(key(row["title"], row["authors"], row.get("subtitle")),
+                            []).append(row)
     keys = {}
     for row in (r[0] for r in rows.values() if len(r) == 1):
-        wk = ol_key(row["true_work_key"], "work") if row["true_work_key"].strip() else None
-        keys[_key(row["title"], row["authors"])] = wk
+        raw = row["true_work_key"].strip()
+        k = key(row["title"], row["authors"], row.get("subtitle"))
+        # False marks a malformed non-empty key: no truth, never "none".
+        keys[k] = ol_key(raw, "work") if raw else None
+        if raw and keys[k] is None:
+            keys[k] = False
     ref = dict(conn.execute(
         "select source_key, id from public.ref_works where source_key = any(%s)",
         ([k for k in keys.values() if k],)).fetchall())
     labels, unjoined = {}, []
     for lid, book in books.items():
-        k = _key(book.get("title"), book.get("author"))
-        if len(rows.get(k, [])) != 1:
+        k = key(book.get("title"), book.get("author"), book.get("subtitle"))
+        if len(rows.get(k, [])) != 1 or keys.get(k) is False:
             unjoined.append((lid, book.get("title"), len(rows.get(k, []))))
             continue
         wk = keys[k]
@@ -305,6 +339,27 @@ def build_request(book: dict, candidates: dict) -> dict:
 
 def questions_hash() -> str:
     return hashlib.sha256((HERE / "questions.py").read_bytes()).hexdigest()[:12]
+
+
+def scored_records(log_path: Path) -> list:
+    """The scored run's records from a run log: first answer per listing,
+    only records carrying the frozen wording hash, state recipe and model."""
+    if not log_path.exists():
+        return []
+    qhash, recipe = questions_hash(), state_recipe()
+    seen, out = set(), []
+    for line in log_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        model = (r.get("request") or {}).get("model") or r.get("model")
+        lid = str(r.get("listing_id"))
+        if (r.get("questions_hash") != qhash or r.get("state_recipe") != recipe
+                or model != Q.MODEL or lid in seen):
+            continue
+        seen.add(lid)
+        out.append(r)
+    return out
 
 
 class Ledger:
@@ -343,7 +398,10 @@ def run(listing_ids, worker, conn, ask, ledger, log_path: Path,
         labels: dict, truth: dict | None = None) -> list:
     records = []
     qhash = questions_hash()
+    answered = {str(r.get("listing_id")) for r in scored_records(log_path)}
     for lid in listing_ids:
+        if str(lid) in answered:
+            continue  # first answer stands; a failed call leaves no record
         book = worker.listing(lid)
         works = worker.proposed_works(book)
         if not works:
@@ -403,6 +461,11 @@ def main(argv=None) -> int:
                 req = build_request(book, enrich(conn, worker.proposed_works(book)))
                 print(json.dumps(req, ensure_ascii=False, indent=1))
             return 0
+        if args.capture and not args.listing:
+            raise SystemExit(
+                "scored run needs --listing for each shelf listing id recorded "
+                "during the pass; ListReviewBand only enumerates still-proposed "
+                "evidence and would miss decided listings")
         labels = owner_labels(conn)
         truth = {}
         if args.capture:
@@ -420,7 +483,7 @@ def main(argv=None) -> int:
         d = r["decision"]
         print(f"listing {r['listing_id']}: {d['verdict']} top={d['top']} "
               f"label={r['label']} tokens={r['input_tokens']}")
-    print(json.dumps(score(records)))
+    print(json.dumps(score(scored_records(out / "runs.jsonl"))))
     return 0
 
 
