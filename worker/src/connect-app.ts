@@ -78,14 +78,15 @@ export interface ServeConnectOptions {
   fetchFn?: typeof fetch;
   /**
    * P4 PR 5 Path B online: feature flag (env PATHB_ONLINE_ENABLED).
-   * Ships dark — handleConnectRequest passes the env value; tests may
-   * inject. When false/absent the merchant service still wires the
-   * begin runner but reports Path B disabled.
+   * handleConnectRequest passes the env value (wrangler.jsonc
+   * currently sets "true"); tests may inject. When false/absent the
+   * merchant service still wires the begin runner but reports Path B
+   * disabled.
    */
   pathbEnabled?: boolean;
   /**
-   * P4 PR 6 reversibility demo: feature flag (env WORK_DEMO_ENABLED).
-   * Ships dark, same pattern as pathbEnabled.
+   * P4 PR 6 reversibility demo: feature flag (env WORK_DEMO_ENABLED),
+   * same pattern as pathbEnabled.
    */
   demoEnabled?: boolean;
 }

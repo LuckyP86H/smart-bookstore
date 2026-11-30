@@ -57,8 +57,9 @@ function enumName(table: Record<number, string>, value: number): string {
 
 export interface CustomerServiceOptions {
   /**
-   * PR 6 reversibility demo gate (env WORK_DEMO_ENABLED). Ships off;
-   * connect-app.ts passes the env value. When off, GetWork reports
+   * PR 6 reversibility demo gate (env WORK_DEMO_ENABLED). Defaults
+   * off when absent; connect-app.ts passes the env value (production
+   * config currently enables it). When off, GetWork reports
    * demo_enabled=false and the demo RPCs answer enabled=false having
    * written nothing.
    */

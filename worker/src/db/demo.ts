@@ -1,9 +1,10 @@
 // The gated reversibility demo (plan §9 Step 7 gate, PR 6).
 //
 // THE GATE, stated plainly: this module is reachable only when the
-// Worker env WORK_DEMO_ENABLED is exactly "true" (it ships unset =
-// off, and GetWork's demo_enabled flag tells the page whether to
-// render the surface at all). The service layer checks the flag
+// Worker env WORK_DEMO_ENABLED is exactly "true" (unset = off;
+// wrangler.jsonc currently sets "true", and GetWork's demo_enabled
+// flag tells the page whether to render the surface at all). The
+// service layer checks the flag
 // before calling in; split/rejoin additionally re-check it here.
 // Even when enabled, the demo is fenced to fixture data:
 //   * every listing it moves must be a synthetic fixture
