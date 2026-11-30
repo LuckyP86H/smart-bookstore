@@ -141,9 +141,14 @@ def test_listing_without_proposals_is_skipped(tmp_path):
 
 # ------------------------------------------------------------ scoring + labels
 
-def rec(verdict, pick, top, label):
+def rec(verdict, pick, top, label, truth=None, nouls=None, blocked=()):
+    nouls = nouls or {top: 0.9}
     return {"decision": {"verdict": verdict, "pick": pick, "top": top},
-            "label": label, "usd": 0.0}
+            "label": label, "truth": truth, "usd": 0.0,
+            "answers": {**{k: {"noul": p} for k, p in nouls.items()},
+                        "any_match": {"noul": 0.9}},
+            "request": {"questions": {**{k: {} for k in nouls}, "any_match": {}}},
+            "blocked_works": list(blocked)}
 
 
 def test_settled_none_counts_as_right_against_an_owner_rejection():
@@ -266,3 +271,60 @@ def test_report_keeps_raw_and_adjudicated_wrong_apart(tmp_path, monkeypatch, cap
     b = tune.report("holdout", None)["v1@ranked"]["all"]
     assert (b["settled"], b["wrong"], b["noise"]) == (3, 3, 1)
     assert "adjudicated=  2" in capsys.readouterr().out
+
+
+def test_score_reports_truth_rank_and_veto_violations():
+    s = trial.score([
+        rec("settled_same", "w1", "w1", "w1", truth="w1", nouls={"w1": 0.9, "w2": 0.1}),
+        rec("unsettled", None, "w2", "w1", truth="w3", nouls={"w1": 0.5, "w2": 0.6}),
+        rec("settled_none", None, "w4", "none", truth="none", nouls={"w4": 0.1}),
+        rec("settled_same", "w5", "w5", "w9", nouls={"w5": 0.9}, blocked=["w5"]),
+    ])
+    assert s["owner_pick_rank"] == {"1": 1, "2": 1, "not_sent": 1}
+    assert s["vs_truth"]["settled_and_right"][:2] == [2, 2]
+    assert s["owner_agrees_with_truth"][:2] == [2, 3]
+    assert s["veto_violations"] == 1
+
+
+def test_proposed_works_remembers_what_was_blocked():
+    w = FakeWorker([cand("1", "10", 9.0), cand("2", "20", 7.0, outcome="rejected"),
+                    cand("3", "30", 6.0, veto=["author_conflict"])])
+    w.proposed_works({"title": "T"})
+    assert w.last_blocked == ["w2", "w3"]
+
+
+class RefConn:
+    def execute(self, sql, params=None):
+        class R:
+            def fetchall(self_inner):
+                return [("/works/OL1W", 101)]
+        return R()
+
+
+def test_truth_labels_join_on_title_and_first_author(tmp_path):
+    import csv as _csv
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "enzh"))
+    from capture_to_cases import COLUMNS
+    rows = [
+        {"case_id": "EXAMPLE-1", "title": "Dune", "authors": "Frank Herbert",
+         "true_work_key": "OL1W"},                                  # template row
+        {"case_id": "b1", "title": "Dune", "authors": "Frank Herbert; X",
+         "true_work_key": "OL1W"},
+        {"case_id": "b1-R1", "title": "Dune", "authors": "Frank Herbert; X",
+         "true_work_key": "OL1W"},                                  # re-shoot
+        {"case_id": "b2", "title": "Rare", "authors": "Nobody", "true_work_key": ""},
+        {"case_id": "b3", "title": "Twice", "authors": "A", "true_work_key": "OL1W"},
+        {"case_id": "b4", "title": "Twice", "authors": "A", "true_work_key": "OL1W"},
+    ]
+    f = tmp_path / "capture.csv"
+    with f.open("w", newline="", encoding="utf-8") as fh:
+        wr = _csv.DictWriter(fh, fieldnames=COLUMNS, restval="")
+        wr.writeheader()
+        wr.writerows(rows)
+    books = {"7": {"title": " dune ", "author": "Frank Herbert"},
+             "8": {"title": "Rare", "author": "Nobody"},
+             "9": {"title": "Twice", "author": "A"},
+             "10": {"title": "Missing", "author": "B"}}
+    labels, unjoined = trial.truth_labels(RefConn(), books, f)
+    assert labels == {"7": "w101", "8": "none"}
+    assert [(u[0], u[2]) for u in unjoined] == [("9", 2), ("10", 0)]

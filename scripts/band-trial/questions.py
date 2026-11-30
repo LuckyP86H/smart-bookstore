@@ -62,6 +62,19 @@ ANY_MATCH = {
 }
 
 
+def same_work_v3(key: str) -> dict:
+    """v3 candidate: v1 with translation from any language, not only ZH<->EN."""
+    q = same_work(key)
+    q["criteria"] = {**q["criteria"], "true": q["criteria"]["true"].replace(
+        "or translated between Chinese and English.", "or translated from another language.")}
+    return q
+
+
+ANY_MATCH_V3 = {**ANY_MATCH, "criteria": {**ANY_MATCH["criteria"], "true": (
+    "One of the candidates is the work the listing sells, in any edition, "
+    "translation into any language, or retitling.")}}
+
+
 # The first wording (#121), kept so tune.py can rerun the comparison.
 def same_work_v0(key: str) -> dict:
     return {
@@ -95,4 +108,5 @@ ANY_MATCH_V0 = {
 VARIANTS = {
     "v0": (same_work_v0, ANY_MATCH_V0),
     "v1": (same_work, ANY_MATCH),  # live
+    "v3": (same_work_v3, ANY_MATCH_V3),  # tried 2026-11-30: no measurable gain
 }
