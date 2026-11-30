@@ -4,8 +4,7 @@ Plan: `docs/P4-BOOKS-FINAL-PLAN.md` §16.3 J1, §16.4 items 4 and 14, §16.6 ite
 Written 2026-11-30, **before any shelf listing exists**. The commit that adds this
 file is the timestamp. Runner: `scripts/band-trial/trial.py`.
 
-Numbers marked _(proposed)_ need the owner's nod before the scored run. Silence is
-not consent (plan §12). Anything else changes only through a dated amendment at
+The owner approved every number in §4 as proposed on 2026-11-30 (A1). Anything else changes only through a dated amendment at
 the end of this file, committed before the shelf pass starts.
 
 ## 1. What is frozen
@@ -47,7 +46,7 @@ record with any other value is not part of the scored run.
   owner's agreement with the truth; where the owner's pick sits in Jev's order;
   veto violations; total spend.
 
-## 4. Numbers _(proposed)_
+## 4. Numbers (approved 2026-11-30)
 
 - **Minimum n:** 40 labelled bands. Below that, the result is reported with its
   intervals and no verdict.
@@ -64,4 +63,8 @@ record with any other value is not part of the scored run.
 
 ## 5. Amendments
 
-None yet.
+### A1: 2026-11-30, owner's approval (before any shelf listing exists)
+
+The owner approved §4 as proposed: a minimum of 40 labelled bands; the decision-6
+verdict rule (lower bound ≥ 0.90, settled share ≥ 0.50, 0 veto violations); flow
+(b)'s question left out of this run. Nothing else changed.
