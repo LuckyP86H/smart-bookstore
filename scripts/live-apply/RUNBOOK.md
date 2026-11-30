@@ -227,9 +227,10 @@ DATABASE_URL=... node scripts/seed/.link_seed.bundle.mjs
 1. No code deploy is needed: since 2026-11-28 Workers Builds deploys
    `main` on every merge. Check that Deployments shows the latest `main`
    commit as live.
-2. Settings → Variables and Secrets: set `PATHB_ONLINE_ENABLED=true` (PR 5
-   Path B serving) and `WORK_DEMO_ENABLED=true` (PR 6 demo). Both are off
-   by default. The `*/15 * * * *` cron ships in `wrangler.jsonc`.
+2. Flags: `PATHB_ONLINE_ENABLED=true` (PR 5 Path B serving) and
+   `WORK_DEMO_ENABLED=true` (PR 6 demo) now ship in `wrangler.jsonc`
+   (2026-11-30), so nothing to set. Flags set only in the dashboard were
+   dropped by a later merge after a preview upload. The `*/15 * * * *` cron ships in `wrangler.jsonc`.
 3. **Measure cold start** on the first request (plan §16.4 item 10:
    opencc-js against the 1 s startup limit).
 

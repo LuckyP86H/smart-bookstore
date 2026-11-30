@@ -52,9 +52,9 @@ These need no dashboard step; they deploy with the Worker.
 - **`PBKDF2_ITERATIONS`:** `10000`. See [Password records](#password-records).
 - **Static assets:** `frontend/dist`, single-page-app fallback; the Worker runs first only for `/bookstore.v1.*` and `/api/*`.
 
-## Feature switches (Worker vars, set in the dashboard)
+## Feature switches (Worker vars in `wrangler.jsonc`)
 
-All are off or at their default when unset. Set them under Production (type Text); `keep_vars` in `wrangler.jsonc` keeps them across deploys from `main`.
+All are off or at their default when unset. `PATHB_ONLINE_ENABLED` and `WORK_DEMO_ENABLED` are `"true"` in `wrangler.jsonc`, so every deploy and preview carries them; change them there, by PR. A value set only in the dashboard does not last: a deploy keeps the vars of the newest uploaded version, and each preview upload is made from `wrangler.jsonc` alone, so the next merge after a preview drops it (seen 2026-11-30). A dashboard edit still works as a quick switch until the next deploy. `PHOTO_RETENTION` is unset, so `store`.
 
 | Var | Effect |
 |-----|--------|
