@@ -76,9 +76,10 @@
   // Non-secret settings. Secrets are NOT here: set PASSWORD_PEPPER (and
   // optionally GOOGLE_BOOKS_API_KEY) in the Cloudflare dashboard
   // (Settings → Variables and Secrets), see DEPLOY.md.
-  // The feature switches (PATHB_ONLINE_ENABLED, WORK_DEMO_ENABLED,
-  // PHOTO_RETENTION) are set in the dashboard too. keep_vars stops each
-  // `wrangler deploy` from deleting them; the vars below still win.
+  // Feature switches live in the vars below (DEPLOY.md "Feature
+  // switches"). Dashboard-only vars did not survive: a deploy keeps the
+  // vars of the newest uploaded version, and a preview upload made from
+  // this file has none, so the next merge dropped them (2026-11-30).
   "keep_vars": true,
   "vars": {
     // PBKDF2 iterations for password records (Route B P2). Settled
@@ -93,6 +94,11 @@
     "PBKDF2_ITERATIONS": "10000",
     // Workers AI embedding model (Route B P4, plan §6): read by
     // worker/src/ai/embeddings.ts via env.EMBEDDING_MODEL.
-    "EMBEDDING_MODEL": "@cf/baai/bge-m3"
+    "EMBEDDING_MODEL": "@cf/baai/bge-m3",
+    // Path B serving (PR 5): candidate suggestions, the review band,
+    // assertions, Path B sweep tasks. Propose-only; never auto-links.
+    "PATHB_ONLINE_ENABLED": "true",
+    // The work-page split/rejoin demo (PR 6); moves synthetic listings only.
+    "WORK_DEMO_ENABLED": "true"
   }
 }

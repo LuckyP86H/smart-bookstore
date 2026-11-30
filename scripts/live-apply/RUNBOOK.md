@@ -82,7 +82,9 @@ cannot serve against live without it.
 - **Rollback (only if needed):** `drop function public.pathb_bands(text, double precision, double precision, text, integer, integer, text, text, text, integer, integer, text, text, boolean, boolean, boolean, boolean, text, text); drop function public.pathb_title_band(double precision, double precision); delete from public.model_versions where name = 'pathb-fs-round2'; drop index public.idx_tasks_status_priority; drop index public.idx_evidence_listing_outcome;`
   Then restore the two `assertions_*_kind_check` constraints without
   `'listing'`. That restore fails once any `listing` assertion exists. The
-  rollback needs `PATHB_ONLINE_ENABLED` to be off.
+  rollback needs `PATHB_ONLINE_ENABLED` to be off first (set it to
+  `"false"` in `wrangler.jsonc` and deploy; a dashboard-only edit lasts
+  only until the next deploy).
 
 ## S2 — decide re-embed timing, then 130700 + `reembed_books.py` **[decision] → [dashboard] → [terminal]**
 
@@ -227,9 +229,10 @@ DATABASE_URL=... node scripts/seed/.link_seed.bundle.mjs
 1. No code deploy is needed: since 2026-11-28 Workers Builds deploys
    `main` on every merge. Check that Deployments shows the latest `main`
    commit as live.
-2. Settings → Variables and Secrets: set `PATHB_ONLINE_ENABLED=true` (PR 5
-   Path B serving) and `WORK_DEMO_ENABLED=true` (PR 6 demo). Both are off
-   by default. The `*/15 * * * *` cron ships in `wrangler.jsonc`.
+2. Flags: `PATHB_ONLINE_ENABLED=true` (PR 5 Path B serving) and
+   `WORK_DEMO_ENABLED=true` (PR 6 demo) now ship in `wrangler.jsonc`
+   (2026-11-30), so nothing to set. Flags set only in the dashboard were
+   dropped by a later merge after a preview upload. The `*/15 * * * *` cron ships in `wrangler.jsonc`.
 3. **Measure cold start** on the first request (plan §16.4 item 10:
    opencc-js against the 1 s startup limit).
 
@@ -238,8 +241,10 @@ DATABASE_URL=... node scripts/seed/.link_seed.bundle.mjs
   credentials, for example `GetAvailableBooks`, returns `200` (without
   credentials it returns `401`).
   `verify_live.sql` is unchanged by this step. Run it once more to confirm.
-- **Rollback:** unset the two vars (each is a kill switch), or roll back to
-  the previous deployment in the Deployments tab.
+- **Rollback:** set both vars to `"false"` in `wrangler.jsonc` and deploy
+  (the durable kill switch; a dashboard-only edit lasts only until the
+  next deploy), or roll back to the previous deployment in the
+  Deployments tab.
 
 ## S8 — staging gates parked since PRs 3/5/6 **[dashboard / browser]**
 

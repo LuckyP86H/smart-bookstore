@@ -28,14 +28,15 @@ export interface Env {
   EMBEDDING_MODEL?: string;
 
   // Optional plain setting: Path B online serving feature flag
-  // (PR 5). Ships DARK: unset or anything but "true" disables Path B
-  // serving (candidates, review band, assertions) — enabling is a
-  // deliberate operator action, never a default.
+  // (PR 5). The code treats unset or anything but "true" as off;
+  // wrangler.jsonc currently ships "true" (2026-11-30), so a durable
+  // off means changing the config value.
   PATHB_ONLINE_ENABLED?: string;
 
-  // Optional plain setting: PR 6 reversibility-demo gate. Ships DARK:
-  // unset or anything but "true" keeps the demo RPCs inert
-  // (enabled=false, no writes) and hides the demo surface on the work
+  // Optional plain setting: PR 6 reversibility-demo gate. The code
+  // treats unset or anything but "true" as off; wrangler.jsonc
+  // currently ships "true" (2026-11-30). When off, the demo RPCs stay
+  // inert (enabled=false, no writes) and hide the demo surface on the work
   // page. Even when enabled, the demo only moves synthetic fixture
   // listings that carry no assertions (worker/src/db/demo.ts).
   WORK_DEMO_ENABLED?: string;
