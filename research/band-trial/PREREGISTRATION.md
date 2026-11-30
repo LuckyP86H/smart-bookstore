@@ -50,8 +50,9 @@ variants, is a different wording for this run.
 - **Truth:** S1's `true_work_key`, joined on title and first author with Path
   B's canonical keys (`trial.truth_labels`); an empty key or a work missing
   from the reference reads as "none", meaning no candidate can be right.
-  Listings that join no row, more than one row, or a malformed non-empty key
-  are listed and left without truth.
+  Listings that join no row or more than one row are listed and left without
+  truth; a malformed non-empty key, duplicate `case_id`, or a re-shoot that
+  disagrees with its base row fails the run before any Jev spend.
 - **Reported, all with Wilson 95% intervals:** top-1 agreement (over labels
   naming a work; "none" labels enter the settled rows), settled share and
   settled-and-right, each against the owner's labels and against the truth; the
@@ -90,6 +91,7 @@ No §4 number changed. The scored run enumerates the recorded shelf listing ids
 with `--listing`, not `ListReviewBand`; the runner enforces the first-answer rule
 by skipping listings already recorded with the frozen hash, recipe and model and
 scores only those filtered records; top-1 agreement is over labels naming a
-work; the settled-share term in the verdict rule is the point estimate; and the
-truth join uses Path B's canonical title/author keys, with malformed non-empty
-keys left without truth rather than read as "none".
+work; the settled-share term in the verdict rule is the point estimate; the
+truth join uses Path B's canonical title/author keys and fails before spend on
+malformed capture truth; and veto violations count only works with no proposed,
+non-vetoed candidate.
