@@ -72,24 +72,7 @@ def used_works() -> set:
     return seen
 
 
-def _norm(s) -> str:
-    return " ".join(str(s or "").lower().split())
-
-
-def _title(tk) -> str:
-    """Title key without a leading article ("the arabian nights")."""
-    words = _norm(tk).split()
-    return " ".join(words[1:] if words[:1] in (["the"], ["a"], ["an"]) else words)
-
-
-def _author(s) -> tuple:
-    """Author name as a set of words, so "Liu, Xiang" == "Xiang Liu"."""
-    return tuple(sorted(_norm(str(s or "").replace(",", " ")).split()))
-
-
-def is_twin(tk, author, true_tk, true_author) -> bool:
-    """OL keeps duplicate works for one book; such a twin is no fair "other"."""
-    return _title(tk) == _title(true_tk) and _author(author) == _author(true_author)
+_norm, is_twin = trial._norm, trial.is_twin  # one twin rule, kept in trial.py
 
 
 # ------------------------------------------------------------------ build

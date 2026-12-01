@@ -466,3 +466,33 @@ def test_run_summary_accounts_for_every_supplied_id(tmp_path):
     assert (s["listing_ids_supplied"], s["records_scored"]) == (4, 2)
     assert s["no_proposals"] == ["5"] and s["missing"] == ["6"]
     assert s["listings"] == 2  # listing 99, logged by another run, is not scored
+
+
+class TwinConn:
+    """ref_works title keys and the truth work's author, keyed by SQL."""
+
+    def execute(self, sql, params=None):
+        class R:
+            def fetchall(self_inner):
+                return [(1, "the arabian nights"), (2, "arabian nights"),
+                        (3, "arabian nights")]
+
+            def fetchone(self_inner):
+                return ("Andrew Lang",)
+        return R()
+
+
+def test_truth_twins_by_rule_only():
+    works = [("1", {"author": "Andrew Lang"}), ("2", {"author": "Lang, Andrew"}),
+             ("3", {"author": "Someone Else"})]
+    assert trial.truth_twins(TwinConn(), "w1", works) == ["w2"]
+    assert trial.truth_twins(TwinConn(), "none", works) == []
+
+
+def test_twin_adjusted_score_sits_beside_raw():
+    r = rec("settled_same", "w2", "w2", "w2", truth="w1", nouls={"w2": 0.9, "w1": 0.1})
+    r["truth_twins"] = ["w2"]
+    s = trial.score([r])
+    assert s["vs_truth"]["settled_and_right"][:2] == [0, 1]
+    assert s["vs_truth_twin_adjusted"]["settled_and_right"][:2] == [1, 1]
+    assert s["decision6"]["settled_and_right_lower"] == s["settled_and_right"][2][0]
