@@ -5,8 +5,10 @@
 -- editor (the editor shows this one result grid) or to run with psql in
 -- a read-only session:
 --
---   PGOPTIONS='-c default_transaction_read_only=on' \
---     psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/live-apply/verify_live.sql
+--   psql "$DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 \
+--     -c 'SET TRANSACTION READ ONLY' -f scripts/live-apply/verify_live.sql
+--
+-- (Not PGOPTIONS: the Supabase pooler drops startup options silently.)
 --
 -- It never references an object that may not exist yet: optional
 -- objects are probed through to_regclass / to_regprocedure /

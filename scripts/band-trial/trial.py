@@ -473,6 +473,19 @@ def scored_records(log_path: Path) -> list:
     return out
 
 
+def connect_read_only(url: str):
+    """A psycopg connection whose every transaction is BEGIN READ ONLY.
+
+    Never rely on a startup option (`options="-c ..."` or PGOPTIONS) for this:
+    the Supabase pooler drops them silently and the session stays writable
+    (found 2026-12-01; plan §16.5). `read_only` is sent per transaction.
+    """
+    import psycopg  # noqa: PLC0415
+    conn = psycopg.connect(url)
+    conn.read_only = True
+    return conn
+
+
 class Ledger:
     def __init__(self, path: Path):
         self.path = path
@@ -561,16 +574,13 @@ def main(argv=None) -> int:
                     help="build and print the requests; no Jev call, no spend")
     args = ap.parse_args(argv)
 
-    import psycopg  # noqa: PLC0415
-
     worker = Worker(os.environ.get("WORKER_URL", DEFAULT_WORKER),
                     os.environ.get("BAND_TRIAL_MERCHANT", "merchant1:password1"),
                     os.environ.get("BAND_TRIAL_CUSTOMER", "customer:password"))
     out = args.out_dir / "band_trial"
     out.mkdir(parents=True, exist_ok=True)
     ids = args.listing or worker.band_listing_ids(args.limit)
-    with psycopg.connect(os.environ["DATABASE_URL"],
-                         options="-c default_transaction_read_only=on") as conn:
+    with connect_read_only(os.environ["DATABASE_URL"]) as conn:
         if args.dry_run:
             for lid in ids:
                 book = worker.listing(lid)

@@ -468,6 +468,25 @@ def test_run_summary_accounts_for_every_supplied_id(tmp_path):
     assert s["listings"] == 2  # listing 99, logged by another run, is not scored
 
 
+def test_connect_read_only_sets_read_only_on_the_connection(monkeypatch):
+    # The pooler drops startup options; the guard must be on the connection
+    # itself, so psycopg sends BEGIN READ ONLY with every transaction.
+    import psycopg
+
+    class Conn:
+        read_only = False
+
+    seen = {}
+
+    def fake_connect(url, **kw):
+        seen.update(url=url, kw=kw)
+        return Conn()
+
+    monkeypatch.setattr(psycopg, "connect", fake_connect)
+    conn = trial.connect_read_only("postgresql://x")
+    assert conn.read_only is True
+    assert seen["kw"] == {}  # no startup options relied on
+
 class TwinConn:
     """ref_works title keys and the truth work's author, keyed by SQL."""
 

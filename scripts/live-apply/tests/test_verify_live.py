@@ -44,12 +44,12 @@ REPLICA = {
 
 
 def verify(url) -> dict[str, dict]:
-    """Run verify_live.sql via psql in a read-only session."""
-    env = dict(os.environ, PGOPTIONS="-c default_transaction_read_only=on")
+    """Run verify_live.sql via psql in a read-only transaction (RUNBOOK form)."""
     out = subprocess.run(
-        [PSQL, url, "-X", "-q", "-A", "-F", "\x1f", "-t",
-         "-v", "ON_ERROR_STOP=1", "-f", str(VERIFY)],
-        capture_output=True, text=True, env=env, check=True).stdout
+        [PSQL, url, "-X", "-q", "-A", "-F", "\x1f", "-t", "-1",
+         "-v", "ON_ERROR_STOP=1", "-c", "SET TRANSACTION READ ONLY",
+         "-f", str(VERIFY)],
+        capture_output=True, text=True, check=True).stdout
     rows = {}
     for line in out.strip().splitlines():
         i, name, actual, now, flips, done = line.split("\x1f")

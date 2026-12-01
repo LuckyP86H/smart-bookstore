@@ -17,9 +17,14 @@ connection string in `DATABASE_URL`), except for the re-embed.
   or run it from a terminal in a read-only session:
 
   ```sh
-  PGOPTIONS='-c default_transaction_read_only=on' \
-    psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/live-apply/verify_live.sql
+  psql "$DATABASE_URL" -X -1 -v ON_ERROR_STOP=1 \
+    -c 'SET TRANSACTION READ ONLY' -f scripts/live-apply/verify_live.sql
   ```
+
+  `-1` wraps both in one transaction, and `SET TRANSACTION READ ONLY` makes
+  it refuse writes. Don't use `PGOPTIONS` for this: the Supabase pooler drops
+  startup options silently, so the session stays writable (checked
+  2026-12-01).
 
   Every row shows `actual`, `expect_now` (the 2026-11-25 state),
   `flips_at` (the step below that changes it) and `expect_done`. After step
