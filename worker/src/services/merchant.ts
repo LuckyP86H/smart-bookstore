@@ -34,6 +34,13 @@ import {
 } from "../external/open-library";
 import { canonicalISBN13 } from "../identity/isbn13";
 import {
+  type CopyrightAnswer,
+  type CopyrightField,
+  isCopyrightField,
+  narrowByAnswers,
+  pickDiscriminatingQuestion,
+} from "../identity/shortlist";
+import {
   AddBookResponseSchema,
   AssertIdentityResponseSchema,
   Genre,
@@ -47,6 +54,8 @@ import {
   RemoveBookResponseSchema,
   ReviewProposalSchema,
   SuggestIdentityCandidatesResponseSchema,
+  CopyrightOptionSchema,
+  CopyrightQuestionSchema,
   UpdateStockResponseSchema,
 } from "../gen/bookstore_pb";
 
@@ -414,12 +423,51 @@ export function createMerchantService(
           isbn13: req.isbn13 === "" ? null : req.isbn13,
         };
         const depsB = { run, begin: pathb.begin, enabled: true };
-        const ranked =
-          req.listingId === 0n
-            ? await rankCandidates(depsB, listing)
-            : (await resolveListingPathB(depsB, listing)).ranked;
+        const preview = req.listingId === 0n;
+        const all = preview
+          ? await rankCandidates(depsB, listing)
+          : (await resolveListingPathB(depsB, listing)).ranked;
+        // Flow (b) in assisted entry (§16.4 item 6): narrow the preview by
+        // the merchant's copyright-page answers, then ask the one question
+        // that best splits what is left. Fields already answered, the ISBN
+        // (the form offers candidates only without one) and the facets the
+        // merchant typed are never asked.
+        const answers: CopyrightAnswer[] = preview
+          ? req.answers
+              .filter((a) => isCopyrightField(a.field))
+              .map((a) => ({ field: a.field as CopyrightField, valueKey: a.valueKey }))
+          : [];
+        const ranked = narrowByAnswers(all, answers);
+        const known: CopyrightField[] = ["isbn", ...answers.map((a) => a.field)];
+        if (listing.publisher !== null) known.push("publisher");
+        if (listing.publicationYear !== null) known.push("publish_year");
+        if (listing.pageCount !== null) known.push("pages");
+        const question = preview
+          ? pickDiscriminatingQuestion(
+              ranked.filter((c) => c.outcome === "proposed"),
+              { exclude: known },
+            )
+          : null;
         return create(SuggestIdentityCandidatesResponseSchema, {
           enabled: true,
+          question:
+            question === null
+              ? undefined
+              : create(CopyrightQuestionSchema, {
+                  field: question.field,
+                  questionEn: question.question.en,
+                  questionZh: question.question.zh,
+                  candidateCount: question.candidateCount,
+                  expectedRemaining: question.expectedRemaining,
+                  options: question.options.map((o) =>
+                    create(CopyrightOptionSchema, {
+                      valueKey: o.value,
+                      en: o.en,
+                      zh: o.zh,
+                      editionIds: o.editionIds,
+                    }),
+                  ),
+                }),
           candidates: ranked.map((c) =>
             create(IdentityCandidateSchema, {
               editionId: c.editionId,

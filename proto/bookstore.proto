@@ -447,11 +447,44 @@ message SuggestIdentityCandidatesRequest {
   string language = 7;
   // Canonical ISBN-13 from the listing's facet, when one is known.
   string isbn13 = 8;
+  // Flow (b) in assisted entry (§16.4 item 6): the merchant's answers to
+  // earlier copyright-page questions. Candidates are narrowed to the
+  // editions consistent with every answer before the next question.
+  repeated CopyrightAnswer answers = 9;
+}
+
+// One answer to a flow (b) question. value_key is the chosen option's
+// value_key; empty means "not printed / can't tell", which narrows
+// nothing and only stops the field being asked again.
+message CopyrightAnswer {
+  string field = 1;
+  string value_key = 2;
+}
+
+message CopyrightOption {
+  string value_key = 1;
+  string en = 2;
+  string zh = 3;
+  repeated int64 edition_ids = 4;
+}
+
+// The one copyright-page question that best splits the proposed
+// editions (worker/src/identity/shortlist.ts pickDiscriminatingQuestion).
+message CopyrightQuestion {
+  string field = 1;
+  string question_en = 2;
+  string question_zh = 3;
+  repeated CopyrightOption options = 4;
+  int32 candidate_count = 5;
+  double expected_remaining = 6;
 }
 
 message SuggestIdentityCandidatesResponse {
   bool enabled = 1;
   repeated IdentityCandidate candidates = 2;
+  // Set when two or more proposed editions remain and some copyright-page
+  // field can tell them apart; otherwise the merchant just picks.
+  CopyrightQuestion question = 3;
 }
 
 // One proposed evidence row in the review band.

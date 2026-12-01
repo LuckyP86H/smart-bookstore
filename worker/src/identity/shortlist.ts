@@ -411,6 +411,38 @@ export function pickDiscriminatingQuestion(
   };
 }
 
+/** One merchant answer to a flow (b) question (§16.4 item 6). `valueKey`
+ * is the chosen option's `value`; "" means "not printed / can't tell". */
+export interface CopyrightAnswer {
+  field: CopyrightField;
+  valueKey: string;
+}
+
+export function isCopyrightField(field: string): field is CopyrightField {
+  return (FIELD_PRIORITY as readonly string[]).includes(field);
+}
+
+/**
+ * Flow (b) in assisted entry: keep the editions consistent with every
+ * answer. An edition whose value for the field is unknown survives (it
+ * may be the one in the merchant's hand); "can't tell" narrows nothing.
+ * Order-preserving, so a ranked list stays ranked.
+ */
+export function narrowByAnswers<E extends ShortlistEdition>(
+  candidates: readonly E[],
+  answers: readonly CopyrightAnswer[],
+): E[] {
+  let kept = [...candidates];
+  for (const a of answers) {
+    if (a.valueKey === "") continue;
+    const split = scoreField(kept, a.field);
+    const keep = new Set<bigint>(split.unknownEditionIds);
+    for (const id of split.partitions.find((p) => p.key === a.valueKey)?.editionIds ?? []) keep.add(id);
+    kept = kept.filter((e) => keep.has(e.editionId));
+  }
+  return kept;
+}
+
 // ---------------------------------------------------------------------------
 // Wording (EN + ZH), all in one place
 // ---------------------------------------------------------------------------
