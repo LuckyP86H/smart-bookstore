@@ -450,3 +450,19 @@ def test_truth_labels_duplicate_reference_key_is_unjoined(tmp_path):
         conn, {"7": {"title": "Dune", "author": "Frank Herbert"}}, f)
     assert labels == {}
     assert [(u[0], u[2]) for u in unjoined] == [("7", 1)]
+
+
+def test_run_summary_accounts_for_every_supplied_id(tmp_path):
+    log = tmp_path / "runs.jsonl"
+    w = FakeWorker([cand("1", "10", 9.0)])
+    trial.run(["7", "8"], w, FakeConn(), fake_jev({"w1": 0.9}, 0.9),
+              trial.Ledger(tmp_path / "s.json"), log, {"7": "w1", "8": "w1"})
+    trial.run(["99"], w, FakeConn(), fake_jev({"w1": 0.9}, 0.9),  # another run's id
+              trial.Ledger(tmp_path / "s.json"), log, {})
+    empty: list = []
+    trial.run(["5"], FakeWorker([]), FakeConn(), fake_jev({}, 0.1),
+              trial.Ledger(tmp_path / "s.json"), log, {}, None, empty)
+    s = trial.run_summary(log, ["7", "8", "5", "6"], empty)
+    assert (s["listing_ids_supplied"], s["records_scored"]) == (4, 2)
+    assert s["no_proposals"] == ["5"] and s["missing"] == ["6"]
+    assert s["listings"] == 2  # listing 99, logged by another run, is not scored

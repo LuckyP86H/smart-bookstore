@@ -280,9 +280,11 @@ def truth_labels(conn, books: dict, capture_csv: Path) -> tuple:
 
     The capture CSV has no listing id, so a listing joins its row on title
     and first author, normalised with Path B's canonical keys (NFKC,
-    traditional->simplified, punctuation folded). Unmatched, ambiguous and
-    malformed-key listings get no truth and are returned for the owner to
-    fix in the CSV."""
+    traditional->simplified, punctuation folded). Unmatched and ambiguous
+    listings get no truth and are returned for the owner to fix in the CSV.
+    A malformed capture (a non-empty key that does not parse, a duplicate
+    ``case_id``, extra fields, or a re-shoot that disagrees with its base
+    row) raises ``ValueError`` before any Jev spend."""
     sys.path.insert(0, str(HERE.parent / "enzh"))
     sys.path.insert(0, str(HERE.parent / "catalogue"))
     from capture_to_cases import RESHOOT_RE, is_example_case_id, ol_key, read_capture, split_list  # noqa: PLC0415
@@ -385,6 +387,22 @@ def questions_hash() -> str:
     return hashlib.sha256((HERE / "questions.py").read_bytes()).hexdigest()[:12]
 
 
+def run_summary(log_path: Path, listing_ids: list, no_proposals: list) -> dict:
+    """The scored run's numbers over exactly the supplied listing ids, with
+    the counts that account for every id (pre-registration §3): supplied,
+    scored, never asked because Path B proposed nothing, and missing (asked
+    but no record, e.g. a failed call)."""
+    supplied = [str(i) for i in listing_ids]
+    records = [r for r in scored_records(log_path) if str(r["listing_id"]) in set(supplied)]
+    scored = {str(r["listing_id"]) for r in records}
+    empty = set(no_proposals)
+    return {"listing_ids_supplied": len(supplied),
+            "records_scored": len(records),
+            "no_proposals": sorted(empty - scored),
+            "missing": sorted(set(supplied) - scored - empty),
+            **score(records)}
+
+
 def scored_records(log_path: Path) -> list:
     """The scored run's records from a run log: first answer per listing,
     only records carrying the frozen wording hash, state recipe and model."""
@@ -439,7 +457,8 @@ def langsmith_mirror(project: str):
 
 
 def run(listing_ids, worker, conn, ask, ledger, log_path: Path,
-        labels: dict, truth: dict | None = None) -> list:
+        labels: dict, truth: dict | None = None,
+        no_proposals: list | None = None) -> list:
     records = []
     qhash = questions_hash()
     answered = {str(r.get("listing_id")) for r in scored_records(log_path)}
@@ -450,6 +469,8 @@ def run(listing_ids, worker, conn, ask, ledger, log_path: Path,
         works = worker.proposed_works(book)
         blocked = list(worker.last_blocked)
         if not works:
+            if no_proposals is not None:
+                no_proposals.append(str(lid))  # nothing to ask; no record
             continue
         request = build_request(book, enrich(conn, works))
         ledger.check()
@@ -520,15 +541,16 @@ def main(argv=None) -> int:
                 print(f"listing {lid} {title!r}: {hits} capture rows match; no truth")
         mirror, client = langsmith_mirror(args.project)
         ask = make_jev(os.environ["TYPESAFE_API_KEY"], mirror)
+        empty: list = []
         records = run(ids, worker, conn, ask, Ledger(out / "spend.json"),
-                      out / "runs.jsonl", labels, truth)
+                      out / "runs.jsonl", labels, truth, empty)
         if client:
             client.flush()
     for r in records:
         d = r["decision"]
         print(f"listing {r['listing_id']}: {d['verdict']} top={d['top']} "
               f"label={r['label']} tokens={r['input_tokens']}")
-    print(json.dumps(score(scored_records(out / "runs.jsonl"))))
+    print(json.dumps(run_summary(out / "runs.jsonl", ids, empty)))
     return 0
 
 

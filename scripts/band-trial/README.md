@@ -14,7 +14,7 @@ python -m pytest scripts/band-trial              # offline tests
 - **Wording** lives only in `questions.py`. Its hash goes into every log line. Tune it on B-mask, never on shelf items.
 - **Decisions** are in `trial.decide`: settled-same when the top work and "any match" are clear yes (≥ 0.7) and every other work is clear no (≤ 0.3); settled-none when "any match" and the top work are both clear no; otherwise unsettled.
 - **Record:** `$DATA_DIR/out/band_trial/runs.jsonl`. With `LANGSMITH_API_KEY` set, each Jev call is mirrored to the LangSmith project `smart-bookstore-j1`.
-- **Scored run:** follows `research/band-trial/PREREGISTRATION.md`: pass `--capture` with `--listing` for each shelf listing id recorded during the pass. The runner skips listings already recorded with the frozen hash, recipe and model, and `score` reports agreement with the owner's labels and with S1's truth, where the owner's pick sits in Jev's order, veto violations (records keep the works Suggest blocked), and the decision-6 verdict.
+- **Scored run:** follows `research/band-trial/PREREGISTRATION.md`: pass `--capture` with `--listing` for each shelf listing id recorded during the pass. The runner skips listings already recorded with the frozen hash, recipe and model, and `score` reports agreement with the owner's labels and with S1's truth, where the owner's pick sits in Jev's order, veto violations (records keep the works Suggest blocked), and the decision-6 verdict, over exactly the supplied ids (`run_summary` lists any with no record).
 - **Spend cap:** $5 across runs (owner, 2026-11-29), kept in `spend.json`. The run stops before a call that would start over the cap.
 
 ## Tuning the wording (`tune.py`)

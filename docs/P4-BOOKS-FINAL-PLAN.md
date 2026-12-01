@@ -1226,6 +1226,23 @@ Paste this block, plus one WP row from §16.3, into each agent's brief. That is 
   exactly. Anything not run is "not run", never "passed".
 - **Visuals:** a user-visible surface gets a visual (SVG or GIF) whose method is disclosed — a replay
   or recording, never presented as live. Machinery-only WPs say so instead (the PR 7 precedent).
+- **Pitfalls become checks.** When a review or an incident finds a mistake that could happen
+  again, the PR that fixes it adds a row here, plus a test or scan that fails on the mistake. If
+  no test can catch it, the row names the review step that does. Before opening a PR, run the
+  checks below that touch your files.
+
+  | Pitfall | Where it bit | Check |
+  |---|---|---|
+  | A Worker var set only in the dashboard vanishes on the next deploy | #125 | `scripts/wrangler-config.test.ts` (`npm test`) |
+  | A second hand-typed PBKDF2 iteration literal | SetTimes incident | `scripts/check-iteration-literals.mjs` (`npm test`) |
+  | `None` and `"none"` compared as different labels, or a missing key matching a `None` pick | #121, #126 | `test_settled_none_counts_as_right_against_an_owner_rejection`, `test_report_keeps_raw_and_adjudicated_wrong_apart` |
+  | The answer leaks into the state (the listing's own reference edition shown to Jev) | #126 | `test_mask_hides_the_listings_own_edition_everywhere` |
+  | A holdout that shares books with the tuning half | #126 | `test_later_sets_split_by_work`; `tune.py report --work-disjoint` |
+  | Open Library twins (one book, two works) scored as model errors | #126 | `test_twin_rule`; reasons in `label_noise.json`, read by `report` |
+  | An earlier `same` outliving a later rejection | #121 | `test_owner_labels_latest_assertion_wins` |
+  | A score over a different set than the one claimed (a reused log, unaccounted ids) | #128 | `test_scored_records_filters_to_frozen_first_answers`, `test_run_summary_accounts_for_every_supplied_id` |
+  | Merging a head newer than the one reviewed or tested | #128 | Review step: `gh pr merge --match-head-commit <the reviewed sha>` only |
+  | Docstrings or the PR body left describing the code before a fix | #128 | Review step: a behaviour change updates its docstring in the same commit; refresh the PR body before merge |
 - **This plan:** do not edit §1–§15. Report state changes for §16 and the
   `make_dispatch_visuals.py` tables in the PR body; one docs pass applies them after merges, so
   parallel agents never edit the same plan lines.

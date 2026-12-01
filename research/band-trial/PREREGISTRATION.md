@@ -58,7 +58,8 @@ variants, is a different wording for this run.
   settled-and-right, each against the owner's labels and against the truth; the
   owner's agreement with the truth; where the owner's pick sits in Jev's order;
   veto violations; total spend; and the counts of listing ids supplied, records
-  scored, labelled and unlabelled.
+  scored, labelled and unlabelled, and the supplied ids with no record (no
+  proposals, or missing).
 
 ## 4. Numbers (approved 2026-11-30)
 
@@ -95,3 +96,10 @@ work; the settled-share term in the verdict rule is the point estimate; the
 truth join uses Path B's canonical title/author keys and fails before spend on
 malformed capture truth; and veto violations count only works with no proposed,
 non-vetoed candidate.
+
+### A3: 2026-12-01, the scored set is exactly the supplied ids (before any shelf listing exists)
+
+No §4 number changed. The scored run's numbers cover only the listing ids
+supplied with `--listing` (`trial.run_summary`), so records from other runs in
+the same log never enter them. Supplied ids with no record are listed: those
+where Path B proposed nothing, and those missing (asked, no answer recorded).
