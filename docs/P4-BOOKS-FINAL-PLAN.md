@@ -1095,8 +1095,11 @@ references to items 1–12 stay stable.)
 6. **The text band can use flow (b) today, without photos or Jev.** The discriminating-question
    generator (8C, #85) works on any candidate set. In assisted entry it can ask the *merchant* the
    one question that splits the shortlist ("Does the copyright page say 第2版?"). That cuts band
-   reading before PR 8's verdict exists. The picker is ready; wiring it is a UI change that needs
-   the owner's nod.
+   reading before PR 8's verdict exists. **Wired** (owner's nod 2026-12-01, `feat/p4-flowb-entry`):
+   `SuggestIdentityCandidates` takes the merchant's `answers` and returns one `question`; the
+   server narrows statelessly (`narrowByAnswers`, unknowns kept) and asks only in the preview, never
+   on a saved listing. The Add book form shows the question in EN and zh, with "Not printed / can't
+   tell" and "Start over".
 7. **The photo flow is the natural UBN and printing-level writer.** PR 7 left the 统一书号 witness
    data-empty on both sides, and §12 lists printing-level identity as a candidate. Flow (a) reads
    both off the copyright page, so 8E's facet write closes the UBN gap and starts the printing
@@ -1282,7 +1285,7 @@ here. Other sections point here instead of repeating it.
 | 27 | L1: apply `130700` at S2 and re-run `reembed_books.py --apply` after the synthetic listings are seeded (S6r)? Before S5, confirm that `out/ref_work_embeddings.parquet` holds 4,993 rows | L2 | #88 |
 | 28 | S1: keep printed ISBNs with a bad check digit as truth (with a note flag), or reject them? Count orphan OL editions (no work) as "no reference work", or reject them? | S1 run | #83 |
 | 29 | H1: should the seeds adopt NFKC? It means deleting `nfkc=False` in two places, and changes 0 of the 17,479 slice ISBNs | a new PR, if adopted | #82 |
-| 30 | Flow (b) in assisted entry (§16.4 item 6): a UI change | — (new UI work) | 8C parked items |
+| 30 | ~~Flow (b) in assisted entry (§16.4 item 6): a UI change~~ **Done** (`feat/p4-flowb-entry`, 2026-12-01) | — | 8C parked items |
 | 31 | Decision 6 revisit (§16.4 item 4), Path B round 3 (item 8), embedding ~1k completion works (item 9), a ZH refit under §11, and the VOLUME_RE / 分册 question. J1 (item 14) supplies decision 6's numbers | — | §16.4 |
 | 44 | J1, before the scored run: the minimum n of bands, and whether the shelf pass also takes the B-photo photos (only after item 22). Settled 2026-11-29: a $5 Jev cap; the metrics are top-1 agreement, the settled share and settled-and-right, with Wilson intervals (`trial.score`). Settled 2026-11-30: minimum 40 labelled bands and the decision-6 verdict rule, approved as proposed (`research/band-trial/PREREGISTRATION.md` A1); the photo question stays open on item 22 | J1 | §16.4 item 14 |
 

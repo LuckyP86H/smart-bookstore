@@ -37,7 +37,7 @@ const WEIGHTS = {
 
 function makeRun(
   calls: { text: string; values: QueryValue[] }[],
-  opts: { editionWorkRefId?: bigint | null } = {},
+  opts: { editionWorkRefId?: bigint | null; editions?: Record<string, unknown>[] } = {},
 ) {
   const run: QueryRunner = async (text, values) => {
     calls.push({ text, values });
@@ -47,6 +47,7 @@ function makeRun(
       ] as never;
     }
     if (text.includes("FROM public.ref_editions e")) {
+      if (opts.editions) return opts.editions as never;
       return [
         {
           edition_id: 11n,
@@ -454,5 +455,82 @@ describe("AssertIdentity — candidate_kind 'listing' (WP-H3)", () => {
     expect(response.status).toBe(400);
     const json = (await response.json()) as { [key: string]: any };
     expect(json.message).toContain("local_work or listing");
+  });
+});
+
+
+// Flow (b) in assisted entry (§16.4 item 6): three editions of one work
+// that differ by publisher and year, and the merchant typed neither.
+const THREE = [
+  [11n, "Penguin", 2010],
+  [12n, "Vintage", 2015],
+  [13n, "Penguin", 2018],
+].map(([id, publisher, year]) => ({
+  edition_id: id,
+  work_id: 21n,
+  edition_title: "Effective Java",
+  work_title: "Effective Java",
+  author_display: "Joshua Bloch",
+  isbn13: null,
+  publisher,
+  publish_year: year,
+  language: "eng",
+  page_count: null,
+  title_trgm: 0.95,
+}));
+
+async function suggest(body: Record<string, unknown>) {
+  const calls: { text: string; values: QueryValue[] }[] = [];
+  const run = makeRun(calls, { editions: THREE });
+  const response = await serveConnectRequest(rpc("SuggestIdentityCandidates", body), ENV, run, {
+    checker: createTestDoubleCredentialChecker(),
+    begin: async (fn) => fn(run),
+    pathbEnabled: true,
+  });
+  expect(response.status).toBe(200);
+  return { json: (await response.json()) as { [key: string]: any }, calls };
+}
+
+const BARE = { listingId: "0", title: "Effective Java", author: "Joshua Bloch", language: "en" };
+
+describe("Suggest — flow (b) question in assisted entry", () => {
+  it("asks the field that best splits the proposed editions (year: E = 1)", async () => {
+    const { json, calls } = await suggest(BARE);
+    expect(json.candidates).toHaveLength(3);
+    expect(json.question).toMatchObject({ field: "publish_year", candidateCount: 3 });
+    expect(json.question.options.map((o: any) => o.valueKey)).toEqual(["2010", "2015", "2018"]);
+    expect(json.question.questionZh).toContain("出版年份");
+    expect(calls.some((c) => c.text.includes("INSERT INTO public.evidence"))).toBe(false);
+  });
+
+  it("never asks a facet the merchant already typed", async () => {
+    const { json } = await suggest({ ...BARE, publicationYear: 2018 });
+    expect(json.question.field).toBe("publisher");
+  });
+
+  it("an answer narrows the candidates; one left means no question", async () => {
+    const { json } = await suggest({
+      ...BARE,
+      answers: [{ field: "publish_year", valueKey: "2015" }],
+    });
+    expect(json.candidates.map((c: any) => c.editionId)).toEqual(["12"]);
+    expect(json.question).toBeUndefined();
+  });
+
+  it("\"can't tell\" narrows nothing and moves to the next field", async () => {
+    const { json } = await suggest({ ...BARE, answers: [{ field: "publish_year", valueKey: "" }] });
+    expect(json.candidates).toHaveLength(3);
+    expect(json.question.field).toBe("publisher");
+  });
+
+  it("ignores answers naming no copyright field", async () => {
+    const { json } = await suggest({ ...BARE, answers: [{ field: "price", valueKey: "9" }] });
+    expect(json.candidates).toHaveLength(3);
+    expect(json.question.field).toBe("publish_year");
+  });
+
+  it("a resolve with a listing id asks nothing (the question is for the form only)", async () => {
+    const { json } = await suggest({ ...BARE, listingId: "55" });
+    expect(json.question).toBeUndefined();
   });
 });
