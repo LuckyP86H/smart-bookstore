@@ -10,10 +10,13 @@ import {
   buildIdentificationQuestions,
   capShortlist,
   discriminatingQuestionsFor,
+  isCopyrightField,
+  narrowByAnswers,
   pickDiscriminatingQuestion,
   requestCount,
   scoreField,
   worstCaseSubrequests,
+  type CopyrightField,
   type ShortlistBudget,
   type ShortlistEdition,
 } from "./shortlist";
@@ -279,5 +282,44 @@ describe("pickDiscriminatingQuestion — flow (b)", () => {
       expect(which.instructions).toContain("`copyright_page`");
     }
     expect(qs.has_publisher.type).toBe("noul");
+  });
+});
+
+describe("narrowByAnswers — flow (b) in assisted entry (§16.4 item 6)", () => {
+  it("keeps the answered partition plus editions whose value is unknown", () => {
+    const eds = group("light_that_failed");
+    const q = pickDiscriminatingQuestion(eds)!;
+    const opt = q.options[0];
+    const kept = narrowByAnswers(eds, [{ field: q.field, valueKey: opt.value }]);
+    expect(kept.map((e) => e.editionId).sort()).toEqual(
+      [...opt.editionIds, ...q.unknownEditionIds].sort(),
+    );
+    // order-preserving: still in the ranked order it came in
+    expect(kept).toEqual(eds.filter((e) => kept.includes(e)));
+  });
+
+  it("\"can't tell\" narrows nothing; the field is then excluded from the next pick", () => {
+    const eds = group("hong_lou_meng");
+    const first = pickDiscriminatingQuestion(eds)!;
+    expect(narrowByAnswers(eds, [{ field: first.field, valueKey: "" }])).toEqual(eds);
+    const next = pickDiscriminatingQuestion(eds, { exclude: [first.field] });
+    expect(next?.field).not.toBe(first.field);
+  });
+
+  it("answers chain until one edition is left, and then nothing is asked", () => {
+    let eds = group("light_that_failed");
+    const asked: CopyrightField[] = [];
+    for (let q = pickDiscriminatingQuestion(eds); q !== null && eds.length > 1;
+      q = pickDiscriminatingQuestion(eds, { exclude: asked })) {
+      asked.push(q.field);
+      eds = narrowByAnswers(eds, [{ field: q.field, valueKey: q.options[0].value }]);
+    }
+    expect(eds.length).toBeGreaterThanOrEqual(1);
+    expect(pickDiscriminatingQuestion(eds, { exclude: asked })).toBeNull();
+  });
+
+  it("recognises only the picker's own field names", () => {
+    expect(isCopyrightField("publish_year")).toBe(true);
+    expect(isCopyrightField("price")).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { createMerchantClient } from '../api/client';
-import { Genre, type IdentityCandidate } from '../gen/bookstore_pb';
+import { Genre, type CopyrightQuestion, type IdentityCandidate } from '../gen/bookstore_pb';
 import './AddBookForm.css';
 
 // Assisted entry (P4 PR 5, plan §3.5): the add-book form is one of
@@ -13,6 +13,20 @@ import './AddBookForm.css';
 // Picking a candidate recovers the omitted ISBN into the listing's
 // canonical facet only; the stored ISBN / upsert key is untouched
 // (the form submits exactly the ISBN the merchant typed: blank).
+//
+// Flow (b) (plan §16.4 item 6): when two or more candidates remain, the
+// Worker returns the one copyright-page question that best splits them
+// ("Which edition statement is printed…?"). Each answer re-runs the same
+// preview with the answers so far, so the list narrows on the server
+// (one picker, worker/src/identity/shortlist.ts). "Not printed / can't
+// tell" narrows nothing. The merchant still picks; nothing is linked by
+// an answer alone.
+
+interface Answer {
+  field: string;
+  valueKey: string;
+  label: string;
+}
 
 type MerchantClient = ReturnType<typeof createMerchantClient>;
 
@@ -34,6 +48,8 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
   const [price, setPrice] = useState('');
   const [stockQuantity, setStockQuantity] = useState('1');
   const [candidates, setCandidates] = useState<IdentityCandidate[] | null>(null);
+  const [question, setQuestion] = useState<CopyrightQuestion | null>(null);
+  const [answers, setAnswers] = useState<Answer[]>([]);
   const [pathbEnabled, setPathbEnabled] = useState(true);
   const [pickedEditionId, setPickedEditionId] = useState<string>('');
   const [message, setMessage] = useState<string | null>(null);
@@ -69,20 +85,25 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
       );
     }
   };
+  const clearCandidates = () => {
+    setCandidates(null);
+    setQuestion(null);
+    setAnswers([]);
+  };
   const editTitle = (value: string) => {
     setTitle(value);
-    setCandidates(null);
+    clearCandidates();
     setPickedEditionId('');
     discardPendingIfEdited();
   };
   const editAuthor = (value: string) => {
     setAuthor(value);
-    setCandidates(null);
+    clearCandidates();
     setPickedEditionId('');
     discardPendingIfEdited();
   };
 
-  const findCandidates = async () => {
+  const findCandidates = async (given: Answer[] = []) => {
     setBusy(true);
     setError(null);
     try {
@@ -95,9 +116,12 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
         pageCount: Number(pageCount) || 0,
         language,
         isbn13: '',
+        answers: given.map(({ field, valueKey }) => ({ field, valueKey })),
       });
       setPathbEnabled(response.enabled);
       setCandidates(response.candidates);
+      setQuestion(response.question ?? null);
+      setAnswers(given);
       setPickedEditionId('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Candidate lookup failed');
@@ -105,6 +129,9 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
       setBusy(false);
     }
   };
+
+  const answer = (q: CopyrightQuestion, valueKey: string, label: string) =>
+    findCandidates([...answers, { field: q.field, valueKey, label }]);
 
   const submit = async () => {
     setBusy(true);
@@ -157,7 +184,7 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
         setMessage('Added. It rests as its own work until evidence or a reviewer links it.');
       }
       setCreatedBookId(null);
-      setCandidates(null);
+      clearCandidates();
       setPendingNote(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Add book failed');
@@ -250,7 +277,7 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
       </label>
 
       {isbn.trim() === '' && candidates === null && (
-        <button type="button" onClick={findCandidates} disabled={busy || title === ''}>
+        <button type="button" onClick={() => findCandidates()} disabled={busy || title === ''}>
           {busy ? 'Looking…' : 'Is it one of these? — find candidates'}
         </button>
       )}
@@ -263,6 +290,49 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
           )}
           {pathbEnabled && candidates.length === 0 && (
             <p>No candidates found. The book will rest as its own work.</p>
+          )}
+          {answers.length > 0 && (
+            <p className="flowb-answers">
+              Narrowed by:{' '}
+              {answers.map((a) => a.label).join(' · ')}{' '}
+              <button type="button" onClick={() => findCandidates()} disabled={busy}>
+                Start over
+              </button>
+            </p>
+          )}
+          {pathbEnabled && question && (
+            <div className="flowb-question" role="group" aria-label="Narrow the candidates">
+              <p>
+                <strong>Check the copyright page:</strong> {question.questionEn}
+                {question.questionZh !== question.questionEn && (
+                  <>
+                    <br />
+                    <span lang="zh">{question.questionZh}</span>
+                  </>
+                )}
+              </p>
+              <div className="flowb-options">
+                {question.options.map((o) => (
+                  <button
+                    key={o.valueKey}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => answer(question, o.valueKey, o.en)}
+                  >
+                    {o.en}
+                    {o.zh !== o.en && <span lang="zh"> · {o.zh}</span>}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="flowb-cant-tell"
+                  disabled={busy}
+                  onClick={() => answer(question, '', `${question.field.replace(/_/g, ' ')}: can't tell`)}
+                >
+                  Not printed / can't tell
+                </button>
+              </div>
+            </div>
           )}
           <label className="candidate-option">
             <input

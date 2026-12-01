@@ -130,6 +130,12 @@ def score(records: list) -> dict:
         "unlabelled": len(records) - labelled_n,
         "vs_truth": _agreement([r for r in records if r.get("label") is not None],
                                "truth", wilson),
+        # A4: a pick that is a rule-based twin of the truth counts as right.
+        # Reported beside the raw numbers; the decision-6 verdict stays raw.
+        "vs_truth_twin_adjusted": _agreement(
+            [{**r, "truth": r["decision"]["top"]
+              if r["decision"]["top"] in r.get("truth_twins", []) else r.get("truth")}
+             for r in records if r.get("label") is not None], "truth", wilson),
         "owner_agrees_with_truth": [owner_right, len(both), wilson(owner_right, len(both))],
         "owner_pick_rank": ranks,
         "veto_violations": veto_violations,
@@ -273,6 +279,49 @@ def owner_labels(conn) -> dict:
         same = [w for w, rel in works.items() if rel == "same"]
         labels[key] = f"w{same[-1]}" if same else "none"
     return labels
+
+
+def _norm(s) -> str:
+    return " ".join(str(s or "").lower().split())
+
+
+def _title(tk) -> str:
+    """Title key without a leading article ("the arabian nights")."""
+    words = _norm(tk).split()
+    return " ".join(words[1:] if words[:1] in (["the"], ["a"], ["an"]) else words)
+
+
+def _author(s) -> tuple:
+    """Author name as a set of words, so "Liu, Xiang" == "Xiang Liu"."""
+    return tuple(sorted(_norm(str(s or "").replace(",", " ")).split()))
+
+
+def is_twin(tk, author, true_tk, true_author) -> bool:
+    """OL keeps duplicate works for one book; such a twin is no fair "other"."""
+    return _title(tk) == _title(true_tk) and _author(author) == _author(true_author)
+
+
+def truth_twins(conn, truth: str | None, works: list) -> list:
+    """Candidate works that are Open Library twins of the truth work, by
+    ``is_twin`` alone (pre-registration A4). Computed from the state before
+    Jev answers, so the adjustment never depends on reading an answer."""
+    if not truth or truth == "none":
+        return []
+    true_id = int(truth[1:])
+    ids = [int(w) for w, _ in works if int(w) != true_id]
+    if not ids:
+        return []
+    rows = dict(conn.execute(
+        "select w.id, w.title_key from public.ref_works w"
+        " where w.id = any(%s)", ([true_id] + ids,)).fetchall())
+    true_author = conn.execute(
+        "select author_display from public.works where work_ref_id = %s",
+        (true_id,)).fetchone()
+    if true_id not in rows or not true_author:
+        return []
+    authors = {int(w): d["author"] for w, d in works}
+    return [f"w{i}" for i in ids if i in rows
+            and is_twin(rows[i], authors[i], rows[true_id], true_author[0])]
 
 
 def truth_labels(conn, books: dict, capture_csv: Path) -> tuple:
@@ -502,6 +551,7 @@ def run(listing_ids, worker, conn, ask, ledger, log_path: Path,
             "decision": decide(nouls, answers["any_match"]["noul"]),
             "label": labels.get(str(lid)),
             "truth": (truth or {}).get(str(lid)),
+            "truth_twins": truth_twins(conn, (truth or {}).get(str(lid)), works),
             "blocked_works": blocked,
         }
         with log_path.open("a", encoding="utf-8") as fh:
