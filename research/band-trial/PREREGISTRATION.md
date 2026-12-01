@@ -103,3 +103,13 @@ No §4 number changed. The scored run's numbers cover only the listing ids
 supplied with `--listing` (`trial.run_summary`), so records from other runs in
 the same log never enter them. Supplied ids with no record are listed: those
 where Path B proposed nothing, and those missing (asked, no answer recorded).
+
+### A4: 2026-12-01, twin works (owner's decision, before any shelf listing exists)
+
+No §4 number changed, and the decision-6 verdict stays on the raw numbers. Open
+Library sometimes keeps one book as two works. Beside the raw truth numbers,
+the run reports `vs_truth_twin_adjusted`, where Jev's pick also counts as right
+when it is a twin of the truth work by `trial.is_twin` (same title key without a
+leading article, same author words in any order). Each record lists those twins
+(`truth_twins`), computed from the state before Jev answers, so no adjustment
+depends on reading an answer.
