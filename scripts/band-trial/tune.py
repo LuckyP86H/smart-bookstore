@@ -143,7 +143,6 @@ def suggest(worker, book: dict, pace: float = 1.1) -> list:
 
 
 def build(n: int, case_set: str = "tune") -> Path:
-    import psycopg  # noqa: PLC0415
     worker = trial.Worker(os.environ.get("WORKER_URL", trial.DEFAULT_WORKER),
                           os.environ.get("BAND_TRIAL_MERCHANT", "merchant1:password1"),
                           os.environ.get("BAND_TRIAL_CUSTOMER", "customer:password"))
@@ -155,8 +154,7 @@ def build(n: int, case_set: str = "tune") -> Path:
     exclude = set() if case_set == "tune" else used_works() - {
         int(json.loads(line)["work_id"]) for line in (path.open() if path.exists() else [])}
     kept = dup = miss = 0
-    with psycopg.connect(os.environ["DATABASE_URL"],
-                         options="-c default_transaction_read_only=on") as conn, \
+    with trial.connect_read_only(os.environ["DATABASE_URL"]) as conn, \
             path.open("a", encoding="utf-8") as fh:
         rows = (sample_editions(conn, n) if case_set == "tune"
                 else sample_editions(conn, n, salt, exclude))
@@ -212,11 +210,9 @@ def prune(case_set: str = "tune") -> int:
     Applies a tightened is_twin to cases built under an older rule, the same
     way build skips them; answers to dropped cases stop counting in report.
     """
-    import psycopg  # noqa: PLC0415
     path = cases_path(case_set)
     cases = [json.loads(line) for line in path.open()]
-    with psycopg.connect(os.environ["DATABASE_URL"],
-                         options="-c default_transaction_read_only=on") as conn:
+    with trial.connect_read_only(os.environ["DATABASE_URL"]) as conn:
         drop = set()
         for c in cases:
             true_id, true_tk = conn.execute(
@@ -266,9 +262,7 @@ def masked(case: dict) -> list:
 
 def ask(variants: list, split: str, limit: int | None, order: str,
         case_set: str = "tune") -> Path:
-    import psycopg  # noqa: PLC0415
-    conn = psycopg.connect(os.environ["DATABASE_URL"],
-                           options="-c default_transaction_read_only=on")
+    conn = trial.connect_read_only(os.environ["DATABASE_URL"])
     cases = [json.loads(line) for line in cases_path(case_set).open()]
     cases = [c for c in cases if split == "all" or c["split"] == split][:limit]
     ledger = trial.Ledger(out_dir() / "spend.json")

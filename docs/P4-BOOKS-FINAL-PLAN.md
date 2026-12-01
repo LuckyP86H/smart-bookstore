@@ -1243,6 +1243,7 @@ Paste this block, plus one WP row from §16.3, into each agent's brief. That is 
   | A score over a different set than the one claimed (a reused log, unaccounted ids) | #128 | `test_scored_records_filters_to_frozen_first_answers`, `test_run_summary_accounts_for_every_supplied_id` |
   | Merging a head newer than the one reviewed or tested | #128 | Review step: `gh pr merge --match-head-commit <the reviewed sha>` only |
   | Docstrings or the PR body left describing the code before a fix | #128 | Review step: a behaviour change updates its docstring in the same commit; refresh the PR body before merge |
+  | A "read-only" session set by a startup option (`PGOPTIONS` / psycopg `options=`), which the Supabase pooler drops silently, leaving the session writable (the J1 scripts and the L1 runbook; only SELECTs ever ran through them) | 2026-12-01 | `scripts/readonly-guard.test.ts` (`npm test`); `test_connect_read_only_sets_read_only_on_the_connection` |
 - **This plan:** do not edit §1–§15. Report state changes for §16 and the
   `make_dispatch_visuals.py` tables in the PR body; one docs pass applies them after merges, so
   parallel agents never edit the same plan lines.
