@@ -139,11 +139,51 @@ def test_listing_without_proposals_is_skipped(tmp_path):
     assert recs == []
 
 
+def test_run_skips_already_answered_listing(tmp_path):
+    w = FakeWorker([cand("1", "10", 9.0), cand("2", "20", 8.0)])
+    log = tmp_path / "runs.jsonl"
+    trial.run(["7"], w, FakeConn(), fake_jev({"w1": 0.9, "w2": 0.1}, 0.9),
+              trial.Ledger(tmp_path / "spend.json"), log, {"7": "w1"})
+
+    def ask(request):
+        raise AssertionError("first answer stands: Jev must not be re-asked")
+
+    recs = trial.run(["7"], w, FakeConn(), ask,
+                     trial.Ledger(tmp_path / "spend.json"), log, {"7": "w1"})
+    assert recs == []
+    scored = trial.scored_records(log)
+    assert len(scored) == 1 and scored[0]["decision"]["verdict"] == "settled_same"
+
+
+def test_scored_records_filters_to_frozen_first_answers(tmp_path):
+    base = {"listing_id": "7", "questions_hash": trial.questions_hash(),
+            "state_recipe": trial.state_recipe(),
+            "request": {"model": Q.MODEL, "questions": {}},
+            "decision": {"verdict": "settled_same", "pick": "w1", "top": "w1"}}
+    rows = [base,
+            {**base, "decision": {"verdict": "unsettled", "pick": None, "top": "w1"}},
+            {**base, "listing_id": "8", "questions_hash": "other"},
+            {**base, "listing_id": "9", "state_recipe": {"order": "oldest"}},
+            {**base, "listing_id": "10", "request": {"model": "other", "questions": {}}}]
+    log = tmp_path / "runs.jsonl"
+    log.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    scored = trial.scored_records(log)
+    assert [r["listing_id"] for r in scored] == ["7"]
+    assert scored[0]["decision"]["verdict"] == "settled_same"
+
+
 # ------------------------------------------------------------ scoring + labels
 
-def rec(verdict, pick, top, label):
-    return {"decision": {"verdict": verdict, "pick": pick, "top": top},
-            "label": label, "usd": 0.0}
+def rec(verdict, pick, top, label, truth=None, nouls=None, blocked=()):
+    nouls = nouls or {top: 0.9}
+    ranking = [w for w, _ in sorted(nouls.items(), key=lambda kv: (-kv[1], kv[0]))]
+    return {"decision": {"verdict": verdict, "pick": pick, "top": top,
+                         "ranking": ranking},
+            "label": label, "truth": truth, "usd": 0.0,
+            "answers": {**{k: {"noul": p} for k, p in nouls.items()},
+                        "any_match": {"noul": 0.9}},
+            "request": {"questions": {**{k: {} for k in nouls}, "any_match": {}}},
+            "blocked_works": list(blocked)}
 
 
 def test_settled_none_counts_as_right_against_an_owner_rejection():
@@ -266,3 +306,163 @@ def test_report_keeps_raw_and_adjudicated_wrong_apart(tmp_path, monkeypatch, cap
     b = tune.report("holdout", None)["v1@ranked"]["all"]
     assert (b["settled"], b["wrong"], b["noise"]) == (3, 3, 1)
     assert "adjudicated=  2" in capsys.readouterr().out
+
+
+def test_score_reports_truth_rank_and_veto_violations():
+    s = trial.score([
+        rec("settled_same", "w1", "w1", "w1", truth="w1", nouls={"w1": 0.9, "w2": 0.1}),
+        rec("unsettled", None, "w2", "w1", truth="w3", nouls={"w1": 0.5, "w2": 0.6}),
+        rec("settled_none", None, "w4", "none", truth="none", nouls={"w4": 0.1}),
+        rec("settled_same", "w5", "w5", "w9", nouls={"w5": 0.9}, blocked=["w5"]),
+        rec("settled_same", "w6", "w6", None, truth="w6", nouls={"w6": 0.9}),
+    ])
+    assert s["owner_pick_rank"] == {"1": 1, "2": 1, "not_sent": 1}
+    assert s["top1_agrees"][:2] == [1, 3]  # "none" labels have no top work
+    assert s["vs_truth"]["top1_agrees"][:2] == [1, 2]
+    assert s["vs_truth"]["labelled"] == 3  # unlabelled listings are not scored
+    assert s["vs_truth"]["settled_and_right"][:2] == [2, 2]
+    assert s["owner_agrees_with_truth"][:2] == [2, 3]
+    assert s["veto_violations"] == 1
+    assert s["decision6"]["supported"] is None  # below the 40-band minimum
+
+
+def test_score_decision6_verdict_rule():
+    settled = [rec("settled_same", "w1", "w1", "w1") for _ in range(35)]
+    unsettled = [rec("unsettled", None, "w1", "w1") for _ in range(5)]
+    s = trial.score(settled + unsettled)
+    assert s["decision6"]["supported"] is True
+    s = trial.score(settled[:20] + unsettled * 4)
+    assert s["decision6"]["supported"] is False  # lower bound below 0.90
+
+
+def test_proposed_works_remembers_what_was_blocked():
+    w = FakeWorker([cand("1", "10", 9.0), cand("1", "11", 8.5, outcome="rejected"),
+                    cand("2", "20", 7.0, outcome="rejected"),
+                    cand("3", "30", 6.0, veto=["author_conflict"])])
+    works = w.proposed_works({"title": "T"})
+    assert works[0][1]["editions"] == ["10"]  # mixed work: sent, not blocked
+    assert w.last_blocked == ["w2", "w3"]
+
+
+def test_pick_rank_follows_decision_ranking_on_ties():
+    r = rec("unsettled", None, "w2", "w1", nouls={"w1": 0.5, "w2": 0.5})
+    r["decision"]["ranking"] = ["w2", "w1"]
+    assert trial.pick_rank(r) == 2
+
+
+def test_v3_wording_is_pinned_and_v1_unmutated():
+    assert "translated from another language" in Q.same_work_v3("w1")["criteria"]["true"]
+    assert "translation into any language" in Q.ANY_MATCH_V3["criteria"]["true"]
+    assert "translated between Chinese and English" in Q.same_work("w1")["criteria"]["true"]
+
+
+class RefConn:
+    def __init__(self, rows=None):
+        self.rows = rows if rows is not None else [("/works/OL1W", 101)]
+        self.params = None
+
+    def execute(self, sql, params=None):
+        self.params = params
+        rows = self.rows
+
+        class R:
+            def fetchall(self_inner):
+                return rows
+        return R()
+
+
+def test_truth_labels_join_on_title_and_first_author(tmp_path):
+    import csv as _csv
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "enzh"))
+    from capture_to_cases import COLUMNS
+    rows = [
+        {"case_id": "EXAMPLE-1", "title": "Dune", "authors": "Frank Herbert",
+         "true_work_key": "OL1W"},                                  # template row
+        {"case_id": "b1", "title": "Dune", "authors": "Frank Herbert; X",
+         "true_work_key": "OL1W"},
+        {"case_id": "b1-R1", "title": "Dune", "authors": "Frank Herbert; X",
+         "true_work_key": "OL1W"},                                  # re-shoot
+        {"case_id": "b2", "title": "Rare", "authors": "Nobody", "true_work_key": ""},
+        {"case_id": "b3", "title": "Twice", "authors": "A", "true_work_key": "OL1W"},
+        {"case_id": "b4", "title": "Twice", "authors": "A", "true_work_key": "OL1W"},
+        {"case_id": "b5", "title": "古文觀止", "authors": "吳乘權",
+         "true_work_key": "OL1W"},
+        {"case_id": "b7", "title": "Dune", "subtitle": "A Novel",
+         "authors": "Frank Herbert", "true_work_key": "OL1W"},
+        {"case_id": "b8", "title": "Inverted", "authors": "Herbert, Frank",
+         "true_work_key": "OL1W"},
+    ]
+    f = tmp_path / "capture.csv"
+    with f.open("w", newline="", encoding="utf-8") as fh:
+        wr = _csv.DictWriter(fh, fieldnames=COLUMNS, restval="")
+        wr.writeheader()
+        wr.writerows(rows)
+    books = {"7": {"title": " dune ", "author": "Frank Herbert"},
+             "8": {"title": "Rare", "author": "Nobody"},
+             "9": {"title": "Twice", "author": "A"},
+             "10": {"title": "Missing", "author": "B"},
+             "11": {"title": "古文观止", "author": "吴乘权"},
+             "13": {"title": "Dune: A Novel", "author": "Frank Herbert"},
+             "14": {"title": "Inverted", "author": "Frank Herbert"},
+             "15": {"title": "Inverted", "author": "Jane Herbert"}}
+    conn = RefConn()
+    labels, unjoined = trial.truth_labels(conn, books, f)
+    assert labels == {"7": "w101", "8": "none", "11": "w101", "13": "w101",
+                      "14": "w101"}
+    assert [(u[0], u[2]) for u in unjoined] == [("9", 2), ("10", 0), ("15", 0)]
+    assert set(conn.params[0]) == {"/works/OL1W"}
+
+
+def _write_capture(tmp_path, rows):
+    import csv as _csv
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "enzh"))
+    from capture_to_cases import COLUMNS
+    f = tmp_path / "capture.csv"
+    with f.open("w", newline="", encoding="utf-8") as fh:
+        wr = _csv.DictWriter(fh, fieldnames=COLUMNS, restval="")
+        wr.writeheader()
+        wr.writerows(rows)
+    return f
+
+
+def test_truth_labels_rejects_malformed_work_key(tmp_path):
+    f = _write_capture(tmp_path, [
+        {"case_id": "b1", "title": "Dune", "authors": "Frank Herbert",
+         "true_work_key": "OL1M"}])
+    with pytest.raises(ValueError, match="unparseable true_work_key"):
+        trial.truth_labels(RefConn(), {}, f)
+
+
+def test_truth_labels_rejects_duplicate_case_id(tmp_path):
+    row = {"case_id": "b1", "title": "Dune", "authors": "Frank Herbert",
+           "true_work_key": "OL1W"}
+    f = _write_capture(tmp_path, [row, dict(row)])
+    with pytest.raises(ValueError, match="duplicate case_id"):
+        trial.truth_labels(RefConn(), {}, f)
+
+
+def test_truth_labels_duplicate_reference_key_is_unjoined(tmp_path):
+    f = _write_capture(tmp_path, [
+        {"case_id": "b1", "title": "Dune", "authors": "Frank Herbert",
+         "true_work_key": "OL1W"}])
+    conn = RefConn(rows=[("/works/OL1W", 101), ("/works/OL1W", 202)])
+    labels, unjoined = trial.truth_labels(
+        conn, {"7": {"title": "Dune", "author": "Frank Herbert"}}, f)
+    assert labels == {}
+    assert [(u[0], u[2]) for u in unjoined] == [("7", 1)]
+
+
+def test_run_summary_accounts_for_every_supplied_id(tmp_path):
+    log = tmp_path / "runs.jsonl"
+    w = FakeWorker([cand("1", "10", 9.0)])
+    trial.run(["7", "8"], w, FakeConn(), fake_jev({"w1": 0.9}, 0.9),
+              trial.Ledger(tmp_path / "s.json"), log, {"7": "w1", "8": "w1"})
+    trial.run(["99"], w, FakeConn(), fake_jev({"w1": 0.9}, 0.9),  # another run's id
+              trial.Ledger(tmp_path / "s.json"), log, {})
+    empty: list = []
+    trial.run(["5"], FakeWorker([]), FakeConn(), fake_jev({}, 0.1),
+              trial.Ledger(tmp_path / "s.json"), log, {}, None, empty)
+    s = trial.run_summary(log, ["7", "8", "5", "6"], empty)
+    assert (s["listing_ids_supplied"], s["records_scored"]) == (4, 2)
+    assert s["no_proposals"] == ["5"] and s["missing"] == ["6"]
+    assert s["listings"] == 2  # listing 99, logged by another run, is not scored

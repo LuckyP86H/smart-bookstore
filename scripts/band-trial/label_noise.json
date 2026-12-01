@@ -1,8 +1,10 @@
 [
-  {"set": "tune", "edition_id": 15938, "suite": "open", "pick": "w2751",
-   "reason": "Homer's Odyssey: OL keeps it as w4311 'Ὀδύσσεια' and w2751 'Odyssey', both by Ὅμηρος; the listing (Odyssee, 1856) is an edition of both"},
-  {"set": "tune", "edition_id": 15953, "suite": "open", "pick": "w2751",
-   "reason": "Same Odyssey twin (w4311/w2751); the listing is Random House 1972 'Odyssey'"},
-  {"set": "tune", "edition_id": 12345, "suite": "open", "pick": "w430",
-   "reason": "Jane Eyre: listing work w3269 'Jane Eyre' (Brontë, with Naunerle C. Farr) and w430 'Jane Eyre' (Brontë) are one novel to a merchant"}
+  {"set": "tune", "edition_id": 15938, "suite": "open", "pick": "w2751", "reason": "Homer's Odyssey: OL keeps it as w4311 'Ὀδύσσεια' and w2751 'Odyssey', both by Ὅμηρος; the listing (Odyssee, 1856) is an edition of both"},
+  {"set": "tune", "edition_id": 15953, "suite": "open", "pick": "w2751", "reason": "Same Odyssey twin (w4311/w2751); the listing is Random House 1972 'Odyssey'"},
+  {"set": "tune", "edition_id": 12345, "suite": "open", "pick": "w430", "reason": "Jane Eyre: listing work w3269 'Jane Eyre' (Brontë, with Naunerle C. Farr) and w430 'Jane Eyre' (Brontë) are one novel to a merchant"},
+  {"set": "r2", "edition_id": 12135, "suite": "open", "pick": "w3220", "reason": "Dialoghi di amore: w3219 'Dialoghi di amore' and w3220 \"Dialoghi d'amore\", both León Hebreo, are one book"},
+  {"set": "r2", "edition_id": 13031, "suite": "open", "pick": "w2447", "reason": "Liu fa quan shu: w3449 'Laws, etc. (Liu fa quan shu : 1977 ed.)' and w2447 'Zui xin liu fa quan shu' are one ROC law compilation, same publisher"},
+  {"set": "r2", "edition_id": 13370, "suite": "open", "pick": "w3540", "reason": "古文觀止: w3696 and w3540 differ only in the authors' script (吴乘权 / 吳乘權)"},
+  {"set": "r2", "edition_id": 3248, "suite": "open", "pick": "w1554", "reason": "Ru lin wai shi: w1696 and w1554, both Wu Jingzi, are one novel"},
+  {"set": "r2", "edition_id": 7960, "suite": "open", "pick": "w2605", "reason": "Manilius: w2606 'Astronomicon' and w2605 'Astronomica' are one poem"}
 ]
