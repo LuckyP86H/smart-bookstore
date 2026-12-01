@@ -1246,6 +1246,8 @@ Paste this block, plus one WP row from §16.3, into each agent's brief. That is 
   | A score over a different set than the one claimed (a reused log, unaccounted ids) | #128 | `test_scored_records_filters_to_frozen_first_answers`, `test_run_summary_accounts_for_every_supplied_id` |
   | Merging a head newer than the one reviewed or tested | #128 | Review step: `gh pr merge --match-head-commit <the reviewed sha>` only |
   | Docstrings or the PR body left describing the code before a fix | #128 | Review step: a behaviour change updates its docstring in the same commit; refresh the PR body before merge |
+  | A test passes locally on stale `node_modules` and fails in CI (TypeScript 5.9 local, 7.0 locked) | #128 | Review step: `npm ci` before the verification floor |
+  | `gh pr merge --auto` merges at once when no checks are required, before CI finishes | #128 | Review step: merge only after `gh pr checks` is green; never `--auto` |
 - **This plan:** do not edit §1–§15. Report state changes for §16 and the
   `make_dispatch_visuals.py` tables in the PR body; one docs pass applies them after merges, so
   parallel agents never edit the same plan lines.
