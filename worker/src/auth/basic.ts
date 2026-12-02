@@ -57,6 +57,19 @@ export function requireIdentity(ctx: HandlerContext): AuthIdentity {
 }
 
 /**
+ * Like requireIdentity, but refuses customer identities (PermissionDenied).
+ * For RPCs outside MerchantService that only a merchant may run; the
+ * interceptor already guards MerchantService as a whole.
+ */
+export function requireMerchant(ctx: HandlerContext): AuthIdentity {
+  const identity = requireIdentity(ctx);
+  if (identity.isCustomer) {
+    throw new ConnectError("", Code.PermissionDenied);
+  }
+  return identity;
+}
+
+/**
  * Parses an Authorization header value the way Go's parseBasicAuth does:
  * a case-sensitive "Basic " prefix, standard base64, and a split on the
  * first ":" (passwords may contain colons). Returns null on any failure.

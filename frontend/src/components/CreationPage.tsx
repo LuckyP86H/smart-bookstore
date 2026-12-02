@@ -63,10 +63,12 @@ function derivationHeader(creation: Creation): string {
 interface CreationPageProps {
   client: CustomerClient;
   creationId: bigint;
+  /** The signed-in user; only the creator may edit (the server enforces it). */
+  username: string;
   onBack: () => void;
 }
 
-function CreationPage({ client, creationId, onBack }: CreationPageProps) {
+function CreationPage({ client, creationId, username, onBack }: CreationPageProps) {
   const [creation, setCreation] = useState<Creation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [addId, setAddId] = useState('');
@@ -107,7 +109,11 @@ function CreationPage({ client, creationId, onBack }: CreationPageProps) {
       setEditMessage('Membership updated — the edit was appended to the identity log.');
       reload();
     } catch (err) {
-      setEditMessage(err instanceof Error ? err.message : 'Edit failed');
+      if (err instanceof ConnectError && err.code === Code.PermissionDenied) {
+        setEditMessage('Only the creator can edit this.');
+      } else {
+        setEditMessage(err instanceof Error ? err.message : 'Edit failed');
+      }
     }
   };
 
@@ -142,17 +148,22 @@ function CreationPage({ client, creationId, onBack }: CreationPageProps) {
                     </span>
                   )}
                   <span>listing {member.listingId.toString()}</span>
-                  <button
-                    className="work-offer-buy"
-                    onClick={() => edit([], [member.listingId])}
-                  >
-                    Remove
-                  </button>
+                  {creation.createdBy === username && (
+                    <button
+                      className="work-offer-buy"
+                      onClick={() => edit([], [member.listingId])}
+                    >
+                      Remove
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
           )}
 
+          {creation.createdBy !== username ? (
+            <p className="work-empty">Only {creation.createdBy} can edit this {creation.kind.replace('_', ' ')}.</p>
+          ) : (
           <div className="work-create-row">
             <input
               type="text"
@@ -177,6 +188,7 @@ function CreationPage({ client, creationId, onBack }: CreationPageProps) {
               Add listing
             </button>
           </div>
+          )}
           {editMessage && <p className="work-buy-message">{editMessage}</p>}
         </>
       )}

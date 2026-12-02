@@ -40,9 +40,11 @@ interface WorkPageProps {
   bookId: bigint;
   onBack: () => void;
   onShowCreation?: (creationId: bigint) => void;
+  /** The reversibility demo is merchants only (the server enforces it). */
+  isMerchant?: boolean;
 }
 
-function WorkPage({ client, bookId, onBack, onShowCreation }: WorkPageProps) {
+function WorkPage({ client, bookId, onBack, onShowCreation, isMerchant = false }: WorkPageProps) {
   const [work, setWork] = useState<GetWorkResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -325,7 +327,7 @@ function WorkPage({ client, bookId, onBack, onShowCreation }: WorkPageProps) {
             </section>
           )}
 
-          {work.demoEnabled && (
+          {work.demoEnabled && isMerchant && (
             <ReversibilityDemo client={client} work={work} onChanged={reload} />
           )}
         </>

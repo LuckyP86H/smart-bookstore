@@ -426,6 +426,7 @@ function App() {
             <CreationPage
               client={customerClient}
               creationId={creationId}
+              username={username}
               onBack={() => setCreationId(null)}
             />
           ) : showCreations && customerClient ? (
@@ -437,6 +438,7 @@ function App() {
             <WorkPage
               client={customerClient}
               bookId={workBookId}
+              isMerchant={isMerchant}
               onBack={() => setWorkBookId(null)}
               onShowCreation={(id) => {
                 setWorkBookId(null);
