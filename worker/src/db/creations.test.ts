@@ -4,6 +4,7 @@ import type { QueryRow, QueryRunner, TransactionRunner } from "./client";
 import {
   createCreation,
   getCreation,
+  CreationPermissionError,
   updateCreationMembers,
 } from "./creations";
 import { identityEventRecord } from "./receipts";
@@ -85,8 +86,8 @@ function makeRecorder(currentMembers: bigint[] = [55n, 56n]): Recorder {
         local_work_id: null,
       })) as QueryRow[];
     }
-    if (text.includes("SELECT id FROM public.creations")) {
-      return [{ id: 41n }] as QueryRow[];
+    if (text.includes("SELECT id, created_by_store_id FROM public.creations")) {
+      return [{ id: 41n, created_by_store_id: 3n }] as QueryRow[];
     }
     if (text.includes("SELECT listing_id FROM public.creation_members")) {
       return currentMembers.map((id) => ({ listing_id: id })) as QueryRow[];
@@ -149,7 +150,7 @@ describe("createCreation (§3.8 born-identified)", () => {
     await createCreation({ run: rec.run, begin: rec.begin }, baseInput);
     await updateCreationMembers(
       { run: rec.run, begin: rec.begin },
-      { creationId: 41n, addListingIds: [57n], removeListingIds: [], actor: "customer" },
+      { creationId: 41n, addListingIds: [57n], removeListingIds: [], actor: "customer", actorStoreId: 3n },
     );
     for (const call of rec.calls) {
       expect(call.text).not.toContain("INSERT INTO public.evidence");
@@ -188,7 +189,7 @@ describe("updateCreationMembers (§3.8 explicit edit)", () => {
     const rec = makeRecorder([55n, 56n]);
     await updateCreationMembers(
       { run: rec.run, begin: rec.begin },
-      { creationId: 41n, addListingIds: [57n], removeListingIds: [55n], actor: "customer" },
+      { creationId: 41n, addListingIds: [57n], removeListingIds: [55n], actor: "customer", actorStoreId: 3n },
     );
     const events = rec.calls
       .filter((c) => c.text.includes("INSERT INTO public.identity_events"))
@@ -205,11 +206,24 @@ describe("updateCreationMembers (§3.8 explicit edit)", () => {
     const rec = makeRecorder([55n, 56n]);
     await updateCreationMembers(
       { run: rec.run, begin: rec.begin },
-      { creationId: 41n, addListingIds: [55n], removeListingIds: [999n], actor: "customer" },
+      { creationId: 41n, addListingIds: [55n], removeListingIds: [999n], actor: "customer", actorStoreId: 3n },
     );
     const events = rec.calls.filter((c) =>
       c.text.includes("INSERT INTO public.identity_events"),
     );
     expect(events).toHaveLength(0);
+  });
+
+  it("refuses an edit from any store but the creator's, before any write", async () => {
+    const rec = makeRecorder([55n, 56n]);
+    await expect(
+      updateCreationMembers(
+        { run: rec.run, begin: rec.begin },
+        { creationId: 41n, addListingIds: [57n], removeListingIds: [55n], actor: "merchant1", actorStoreId: 1n },
+      ),
+    ).rejects.toBeInstanceOf(CreationPermissionError);
+    for (const call of rec.calls) {
+      expect(call.text).not.toMatch(/^\s*(INSERT|UPDATE|DELETE)\b/);
+    }
   });
 });

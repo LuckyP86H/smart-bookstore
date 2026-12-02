@@ -1121,8 +1121,10 @@ references to items 1–12 stay stable.)
     dictionaries loaded in global scope until H3. The `7546df5` preview upload and the `5831397`
     production deploy passed Cloudflare's startup check with it eager. H3 (#94) builds the
     converter on first call; cold start is still to be measured on the next staging deploy.
-11. **Before any production deploy (Act 2 entry):** demo and creation RPCs have no ownership checks
-    (PR 6 finding 5, accepted at owner scale), and `works.author_display` stays NULL for
+11. **Before any production deploy (Act 2 entry):** ~~demo and creation RPCs have no ownership
+    checks~~ **done** (`feat/p4-rpc-ownership`, 2026-12-02: only the creator's store edits a creation,
+    `PermissionDenied` otherwise; the reversibility demo is merchants only, `requireMerchant`), and
+    `works.author_display` stays NULL for
     online-derived rows until the reference schema carries a work→author link (a
     `ref_work_authors` table from the works dump's `authors[]`). Neither blocks Act 1. Both belong
     on the Act 2 entry list so they are not rediscovered.

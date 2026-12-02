@@ -4,7 +4,7 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, type ServiceImpl } from "@connectrpc/connect";
 
-import { requireIdentity } from "../auth/basic";
+import { requireIdentity, requireMerchant } from "../auth/basic";
 import type { QueryRunner, TransactionRunner } from "../db/client";
 import {
   addReview,
@@ -20,6 +20,7 @@ import {
   getCreation,
   listCreations,
   updateCreationMembers,
+  CreationPermissionError,
 } from "../db/creations";
 import { rejoinWorkForDemo, splitWorkForDemo } from "../db/demo";
 import { getWork } from "../db/works";
@@ -294,10 +295,14 @@ export function createCustomerService(
             addListingIds: req.addListingIds,
             removeListingIds: req.removeListingIds,
             actor: identity.username,
+            actorStoreId: identity.storeId,
           },
         );
         return create(UpdateCreationMembersResponseSchema, { creation });
       } catch (err) {
+        if (err instanceof CreationPermissionError) {
+          throw new ConnectError(err.message, Code.PermissionDenied);
+        }
         throw new ConnectError(
           err instanceof Error ? err.message : String(err),
           Code.InvalidArgument,
@@ -305,12 +310,14 @@ export function createCustomerService(
       }
     },
 
-    // Gated reversibility demo (plan §9 Step 7, PR 6). When the gate
+    // Gated reversibility demo (plan §9 Step 7, PR 6). Merchants only
+    // (§16.4 item 11): the moved listings are synthetic fixtures owned by
+    // seed stores, so "owns the listing" cannot be the rule. When the gate
     // is off the RPCs answer enabled=false and write nothing (the
     // PR 5 dark-shipping pattern); when on, db/demo.ts's fences
     // (synthetic-only, assertion-free) still apply.
     async demoSplitWork(req, ctx) {
-      requireIdentity(ctx);
+      requireMerchant(ctx);
       if (!demoEnabled) {
         return create(DemoSplitWorkResponseSchema, { enabled: false });
       }
@@ -336,7 +343,7 @@ export function createCustomerService(
     },
 
     async demoRejoinWork(req, ctx) {
-      requireIdentity(ctx);
+      requireMerchant(ctx);
       if (!demoEnabled) {
         return create(DemoRejoinWorkResponseSchema, { enabled: false });
       }

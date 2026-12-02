@@ -290,7 +290,12 @@ export interface UpdateMembersInput {
   addListingIds: bigint[];
   removeListingIds: bigint[];
   actor: string;
+  /** The caller's store; only the creator's store may edit (§16.4 item 11). */
+  actorStoreId: bigint;
 }
+
+/** Raised when someone other than the creator's store edits a creation. */
+export class CreationPermissionError extends Error {}
 
 /**
  * The ONLY way a creation's membership changes (§3.8): an explicit
@@ -305,11 +310,17 @@ export async function updateCreationMembers(
   let changed = false;
   await deps.begin(async (tx) => {
     const exists = await tx(
-      `SELECT id FROM public.creations WHERE id = $1`,
+      `SELECT id, created_by_store_id FROM public.creations
+        WHERE id = $1 FOR UPDATE`,
       [input.creationId],
     );
     if (exists.length === 0) {
       throw new Error(`creation ${input.creationId} not found`);
+    }
+    if (toBigInt(exists[0]["created_by_store_id"]) !== input.actorStoreId) {
+      throw new CreationPermissionError(
+        `only the creator may edit creation ${input.creationId}`,
+      );
     }
     const currentRows = await tx(
       `SELECT listing_id FROM public.creation_members WHERE creation_id = $1`,
