@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
 interface ModalProps {
@@ -20,6 +20,17 @@ function Modal({ label, className, onClose, locked = false, children }: ModalPro
     // close() before removal is what returns focus to the opener.
     return () => dialog?.close();
   }, []);
+
+  // Browsers close a dialog on a second Escape even when the first was
+  // cancelled, so while locked the key is stopped before it gets that far.
+  useEffect(() => {
+    if (!locked) return;
+    const stopEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') e.preventDefault();
+    };
+    document.addEventListener('keydown', stopEscape);
+    return () => document.removeEventListener('keydown', stopEscape);
+  }, [locked]);
 
   return (
     <dialog
