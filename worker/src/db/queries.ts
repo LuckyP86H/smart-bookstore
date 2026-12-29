@@ -517,6 +517,91 @@ export async function updateStock(
   return bookFromRow({ ...row, store_name: storeName });
 }
 
+/** Editable listing details (plan §16.6 item 43); stock stays with updateStock. */
+export type UpdateBookInput = Omit<CreateBookInput, "stockQuantity">;
+
+/** Raised when the (store, ISBN) pair is already another listing of the store. */
+export class DuplicateIsbnError extends Error {}
+
+/**
+ * The fields Path A / Path B read: a change to any of them re-resolves
+ * the listing. Price, genre, cover and description do not.
+ */
+const IDENTITY_FIELDS = [
+  "isbn",
+  "title",
+  "author",
+  "publisher",
+  "publication_year",
+  "page_count",
+  "language",
+] as const;
+
+/**
+ * Edits one listing of `storeId` in place and reports whether an identity
+ * field changed. Throws "book not found or unauthorized" (as updateStock
+ * does) when the listing is not the store's, and DuplicateIsbnError when
+ * the new ISBN is already one of the store's other listings.
+ */
+export async function updateBookDetails(
+  run: QueryRunner,
+  bookId: bigint,
+  storeId: bigint,
+  input: UpdateBookInput,
+): Promise<{ book: Book; identityChanged: boolean }> {
+  const before = await run(
+    `SELECT ${IDENTITY_FIELDS.join(", ")} FROM books
+      WHERE id = $1 AND store_id = $2`,
+    [bookId, storeId],
+  );
+  if (before.length === 0) {
+    throw new Error("book not found or unauthorized");
+  }
+  let rows: QueryRow[];
+  try {
+    rows = await run(
+      `
+		UPDATE books
+		SET isbn = $3, title = $4, author = $5, genre = $6, publisher = $7,
+			publication_year = $8, page_count = $9, language = $10,
+			cover_image_url = $11, description = $12, price = $13
+		WHERE id = $1 AND store_id = $2${BOOK_RETURNING}`,
+      [
+        bookId,
+        storeId,
+        input.isbn,
+        input.title,
+        input.author,
+        input.genre,
+        input.publisher,
+        input.publicationYear,
+        input.pageCount,
+        input.language,
+        input.coverImageUrl,
+        input.description,
+        input.price,
+      ],
+    );
+  } catch (err) {
+    if ((err as { code?: string }).code === "23505") {
+      throw new DuplicateIsbnError(
+        "another of your listings already has this ISBN",
+      );
+    }
+    throw err;
+  }
+  if (rows.length === 0) {
+    throw new Error("book not found or unauthorized");
+  }
+  const row = rows[0];
+  const old = before[0];
+  const identityChanged = IDENTITY_FIELDS.some(
+    (f) => String(old[f] ?? "") !== String(row[f] ?? ""),
+  );
+  const storeName = await storeNameLookup(run, row.store_id);
+  return { book: bookFromRow({ ...row, store_name: storeName }), identityChanged };
+}
+
 // ---------------------------------------------------------------------------
 // Customer writes (database.go: PurchaseBook, CheckoutCart, AddReview)
 // ---------------------------------------------------------------------------

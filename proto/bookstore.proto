@@ -127,6 +127,32 @@ message RemoveBookResponse {
   string message = 1;
 }
 
+// Edit a listing's details (plan §16.6 item 43). Only the owning store
+// may edit. Stock stays with UpdateStock. When an identity field changes
+// (isbn, title, author, publisher, publication_year, page_count,
+// language), the listing is re-resolved: Path A runs again, an ISBN-less
+// listing gets a Path B task, and its listing↔listing pairs are re-scored.
+message UpdateBookRequest {
+  int64 book_id = 1;
+  string isbn = 2;
+  string title = 3;
+  string author = 4;
+  Genre genre = 5;
+  string publisher = 6;
+  int32 publication_year = 7;
+  int32 page_count = 8;
+  string language = 9;
+  string cover_image_url = 10;
+  string description = 11;
+  double price = 12;
+}
+
+message UpdateBookResponse {
+  Book book = 1;
+  // True when an identity field changed and re-resolution ran.
+  bool reresolved = 2;
+}
+
 message UpdateStockRequest {
   int64 book_id = 1;
   int32 quantity_to_add = 2;
@@ -684,6 +710,7 @@ service MerchantService {
   rpc AddBook(AddBookRequest) returns (AddBookResponse);
   rpc RemoveBook(RemoveBookRequest) returns (RemoveBookResponse);
   rpc UpdateStock(UpdateStockRequest) returns (UpdateStockResponse);
+  rpc UpdateBook(UpdateBookRequest) returns (UpdateBookResponse);
   
   // Inventory Queries
   rpc GetMerchantBooks(GetMerchantBooksRequest) returns (GetMerchantBooksResponse);

@@ -62,3 +62,8 @@
   margin: 0;
   font-size: 0.9em;
 }
+
+.edit-book-actions {
+  display: flex;
+  gap: 0.5rem;
+}
