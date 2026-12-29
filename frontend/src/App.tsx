@@ -3,6 +3,7 @@ import { createCustomerClient, createMerchantClient, isMerchantUser } from './ap
 import { Book, Genre } from './gen/bookstore_pb';
 import { CartItem } from './types/book';
 import AddBookForm from './components/AddBookForm';
+import EditBookForm from './components/EditBookForm';
 import BookCard from './components/BookCard';
 import CreationPage, { CreationsList } from './components/CreationPage';
 import ReviewBand from './components/ReviewBand';
@@ -75,7 +76,8 @@ function App() {
   const [showCreations, setShowCreations] = useState(false);
   // Merchant surfaces (P4 PR 5): the assisted-entry add-book form and
   // the evidence-showing review band. 'books' is the customer grid.
-  const [merchantView, setMerchantView] = useState<'books' | 'add' | 'review'>('books');
+  const [merchantView, setMerchantView] = useState<'books' | 'add' | 'review' | 'edit'>('books');
+  const [editBook, setEditBook] = useState<Book | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [authenticated, setAuthenticated] = useState(false);
   const [username, setUsername] = useState(savedSession?.username ?? '');
@@ -420,6 +422,13 @@ function App() {
               client={merchantClient}
               onDone={() => { setMerchantView('books'); reloadBooks(); }}
             />
+          ) : merchantView === 'edit' && editBook && merchantClient ? (
+            <EditBookForm
+              key={editBook.id.toString()}
+              client={merchantClient}
+              book={editBook}
+              onDone={() => { setMerchantView('books'); setEditBook(null); reloadBooks(); }}
+            />
           ) : merchantView === 'review' && merchantClient ? (
             <ReviewBand client={merchantClient} />
           ) : creationId !== null && customerClient ? (
@@ -462,6 +471,11 @@ function App() {
                       onAddToCart={addToCart}
                       cartQuantity={getCartQuantity(book.id)}
                       onShowWork={(book) => setWorkBookId(book.id)}
+                      onEdit={
+                        isMerchant && book.storeName === username
+                          ? (book) => { setEditBook(book); setMerchantView('edit'); }
+                          : undefined
+                      }
                     />
                   ))}
                 </div>

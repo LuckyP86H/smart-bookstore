@@ -521,6 +521,6 @@ describe("runSweep — residue_rescore (§16.6 item 42)", () => {
     expect(result.failed + result.retried).toBe(0);
     // The re-score read the stale pairs (none here: writes nothing).
     const read = db.calls.find((c) => c.text.includes("coalesce(n.bands->>'bands_recipe', '') <> $2"));
-    expect(read?.values).toEqual([false, LISTING_BANDS_RECIPE, RESCORE_BATCH]);
+    expect(read?.values).toEqual([false, LISTING_BANDS_RECIPE, RESCORE_BATCH, null]);
   });
 });

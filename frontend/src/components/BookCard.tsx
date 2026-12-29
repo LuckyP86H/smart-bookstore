@@ -32,9 +32,11 @@ interface BookCardProps {
   cartQuantity?: number; // Current quantity in cart for this book
   /** Opens the listing's work page (P4 §8), when the host wires it. */
   onShowWork?: (book: Book) => void;
+  /** Opens the edit form; set only on the signed-in merchant's own listings. */
+  onEdit?: (book: Book) => void;
 }
 
-function BookCard({ book, onBuyNow, onAddToCart, cartQuantity = 0, onShowWork }: BookCardProps) {
+function BookCard({ book, onBuyNow, onAddToCart, cartQuantity = 0, onShowWork, onEdit }: BookCardProps) {
   const isOutOfStock = book.stockQuantity === 0;
   const isLowStock = book.stockQuantity > 0 && book.stockQuantity <= 3;
   const remainingStock = book.stockQuantity - cartQuantity;
@@ -88,6 +90,11 @@ function BookCard({ book, onBuyNow, onAddToCart, cartQuantity = 0, onShowWork }:
         )}
         <p className="book-author">by {book.author}</p>
         {book.isSynthetic && <span className="synthetic-badge">Demo data</span>}
+        {onEdit && (
+          <button type="button" className="book-edit-button" onClick={() => onEdit(book)}>
+            Edit listing
+          </button>
+        )}
         <p className="book-genre">{getGenreDisplayName(book.genre)}</p>
         
         {book.averageRating > 0 && (

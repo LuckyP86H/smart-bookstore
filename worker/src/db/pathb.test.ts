@@ -236,8 +236,11 @@ class FakeDb {
       if (text.includes("n.listing_id = $1 OR n.candidate_listing_id = $1")) {
         out = out.filter((e) => e.listing_id === values[0] || e.candidate_listing_id === values[0]);
       } else if (text.includes("bands_recipe")) {
-        const [all, recipe, limit] = values as [boolean, string, number | null];
+        const [all, recipe, limit, only] = values as [boolean, string, number | null, bigint | null];
         out = out.filter((e) => all || (e.bands.bands_recipe ?? "") !== recipe);
+        if (only !== null && only !== undefined) {
+          out = out.filter((e) => e.listing_id === only || e.candidate_listing_id === only);
+        }
         if (limit !== null) out = out.slice(0, limit);
       }
       return rows(
@@ -864,6 +867,23 @@ describe("rescoreResiduePairs — stale listing↔listing pairs are scored again
     // A corrected author (or refreshed alias data) changes the verdict.
     db.listings[1] = listingRow(70n, "Effective Java", "Somebody Else");
     expect(await rescoreResiduePairs(db.deps(), { all: true })).toEqual({ scanned: 1, written: 1 });
+    expect(newestRow(db).bands.work_veto).toContain("author_conflict");
+  });
+
+  it("`listingId` re-scores only that listing's pairs, current recipe or not (item 43)", async () => {
+    const db = setup();
+    db.listings.push(listingRow(80n, "Effective Java", "Joshua Bloch"), listingRow(90n, "Effective Java", "Joshua Bloch"));
+    stalePair(db, []);
+    await rescoreResiduePairs(db.deps()); // 55↔70 now current
+    db.evidence.push({
+      id: 50n, listing_id: 80n, candidate_edition_id: 0n, candidate_listing_id: 90n, outcome: "rejected",
+      bands: { bands_recipe: "listing-bands@0" } as unknown as Bands,
+    });
+    // The merchant corrects listing 70's author: only 55↔70 is re-scored,
+    // and the stale 80↔90 pair is left to the sweep.
+    db.listings[1] = listingRow(70n, "Effective Java", "Somebody Else");
+    expect(await rescoreResiduePairs(db.deps(), { listingId: 70n })).toEqual({ scanned: 1, written: 1 });
+    expect(newestRow(db)).toMatchObject({ listing_id: 55n, candidate_listing_id: 70n });
     expect(newestRow(db).bands.work_veto).toContain("author_conflict");
   });
 

@@ -178,3 +178,8 @@
    off as real inventory. The .synthetic-badge definition itself lives
    in synthetic-badge.css — one shared definition for BookCard and
    WorkPage (fix round 2026-11-16 dedupe). */
+
+.book-edit-button {
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+}

@@ -11,15 +11,18 @@ import {
   assertIdentity,
   listReviewBand,
   rankCandidates,
+  rescoreResiduePairs,
   resolveListingPathB,
 } from "../db/pathb";
 import { enqueueTask } from "../db/tasks";
 import {
   createBook,
   deleteBook,
+  DuplicateIsbnError,
   getLowStockBooks,
   getMerchantBooks,
   getSoldBooks,
+  updateBookDetails,
   updateStock,
 } from "../db/queries";
 import {
@@ -56,6 +59,7 @@ import {
   SuggestIdentityCandidatesResponseSchema,
   CopyrightOptionSchema,
   CopyrightQuestionSchema,
+  UpdateBookResponseSchema,
   UpdateStockResponseSchema,
 } from "../gen/bookstore_pb";
 
@@ -149,6 +153,53 @@ export function createMerchantService(
   googleBooksApiKey: string | undefined,
   deps: MerchantServiceDeps = {},
 ): Partial<ServiceImpl<typeof MerchantService>> {
+  /**
+   * Resolution after a listing write (AddBook, and UpdateBook when an
+   * identity field changed): one Path A pass (§3.1), then a Path B task
+   * for an ISBN-less listing (§3.5) that the cron sweep resolves. Linking
+   * is derived data: a failure is logged and never fails the write the
+   * merchant already succeeded at.
+   */
+  async function resolveAfterWrite(listing: {
+    id: bigint;
+    isbn: string;
+    title: string;
+    author: string;
+  }): Promise<void> {
+    if (deps.identity !== undefined) {
+      try {
+        await linkListingPathA(
+          {
+            run,
+            begin: deps.identity.begin,
+            lookupEdition: deps.identity.lookupEdition,
+          },
+          listing,
+        );
+      } catch (err) {
+        console.log(`Path A linking failed for listing ${listing.id}:`, err);
+      }
+    }
+    if (
+      deps.pathb !== undefined &&
+      deps.pathb.enabled &&
+      listing.isbn.trim() === ""
+    ) {
+      try {
+        await enqueueTask(run, {
+          kind: "pathb_resolve",
+          listingId: listing.id,
+          priority: 0,
+        });
+      } catch (err) {
+        console.log(
+          `Path B task enqueue failed for listing ${listing.id}:`,
+          err,
+        );
+      }
+    }
+  }
+
   return {
     async addBook(req, ctx) {
       const identity = requireIdentity(ctx);
@@ -167,54 +218,13 @@ export function createMerchantService(
           price: req.price,
           stockQuantity: req.stockQuantity,
         });
-        // Path A (§3.1): link the listing to its work, join-only, AFTER
-        // the upsert. Linking is derived data — a failure here must
-        // never fail the AddBook the merchant already succeeded at.
-        if (deps.identity !== undefined && book !== undefined) {
-          try {
-            await linkListingPathA(
-              {
-                run,
-                begin: deps.identity.begin,
-                lookupEdition: deps.identity.lookupEdition,
-              },
-              {
-                id: book.id,
-                isbn: req.isbn,
-                title: req.title,
-                author: req.author,
-              },
-            );
-          } catch (err) {
-            console.log(
-              `Path A linking failed for listing ${book.id}:`,
-              err,
-            );
-          }
-        }
-        // Path B (§3.5): an ISBN-less listing nobody resolved at the
-        // form gets a sweep task (priority = sales velocity proxy,
-        // 0 for a new listing); the cron sweep resolves it later.
-        // Same no-fail rule as Path A: the merchant's AddBook already
-        // succeeded, so a task-write failure is logged, not thrown.
-        if (
-          deps.pathb !== undefined &&
-          deps.pathb.enabled &&
-          book !== undefined &&
-          req.isbn.trim() === ""
-        ) {
-          try {
-            await enqueueTask(run, {
-              kind: "pathb_resolve",
-              listingId: book.id,
-              priority: 0,
-            });
-          } catch (err) {
-            console.log(
-              `Path B task enqueue failed for listing ${book.id}:`,
-              err,
-            );
-          }
+        if (book !== undefined) {
+          await resolveAfterWrite({
+            id: book.id,
+            isbn: req.isbn,
+            title: req.title,
+            author: req.author,
+          });
         }
         return create(AddBookResponseSchema, { book });
       } catch (err) {
@@ -247,6 +257,68 @@ export function createMerchantService(
       } catch (err) {
         throw internal(err);
       }
+    },
+
+    // Listing edit (plan §16.6 item 43): the owning store edits its
+    // listing in place. When an identity field changed, the listing is
+    // re-resolved exactly as at AddBook, and every listing↔listing pair
+    // it is part of is re-scored, so a corrected title or author can
+    // lift (or add) a veto without waiting for a reference refresh.
+    async updateBook(req, ctx) {
+      const identity = requireIdentity(ctx);
+      if (req.title.trim() === "" || req.author.trim() === "") {
+        throw new ConnectError(
+          "title and author are required",
+          Code.InvalidArgument,
+        );
+      }
+      let result: Awaited<ReturnType<typeof updateBookDetails>>;
+      try {
+        result = await updateBookDetails(run, req.bookId, identity.storeId, {
+          isbn: req.isbn,
+          title: req.title,
+          author: req.author,
+          genre: enumName(Genre, req.genre),
+          publisher: req.publisher,
+          publicationYear: req.publicationYear,
+          pageCount: req.pageCount,
+          language: req.language,
+          coverImageUrl: req.coverImageUrl,
+          description: req.description,
+          price: req.price,
+        });
+      } catch (err) {
+        if (err instanceof DuplicateIsbnError) {
+          throw new ConnectError(err.message, Code.AlreadyExists);
+        }
+        if (err instanceof Error && err.message === "book not found or unauthorized") {
+          throw new ConnectError(err.message, Code.NotFound);
+        }
+        throw internal(err);
+      }
+      const { book, identityChanged } = result;
+      if (identityChanged) {
+        await resolveAfterWrite({
+          id: book.id,
+          isbn: req.isbn,
+          title: req.title,
+          author: req.author,
+        });
+        if (deps.pathb !== undefined && deps.pathb.enabled) {
+          try {
+            await rescoreResiduePairs(
+              { run, begin: deps.pathb.begin, enabled: true },
+              { listingId: book.id },
+            );
+          } catch (err) {
+            console.log(`Pair re-score failed for listing ${book.id}:`, err);
+          }
+        }
+      }
+      return create(UpdateBookResponseSchema, {
+        book,
+        reresolved: identityChanged,
+      });
     },
 
     async getMerchantBooks(req, ctx) {
