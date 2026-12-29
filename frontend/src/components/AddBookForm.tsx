@@ -1,6 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import type { createMerchantClient } from '../api/client';
 import { Genre, type CopyrightQuestion, type IdentityCandidate } from '../gen/bookstore_pb';
+import { errorText } from '../lib/errors';
+import { toEvidence, plainWords, vetoText } from '../lib/evidence';
+import { GENRES } from '../lib/genres';
+import { usePageTitle } from '../lib/usePageTitle';
+import EvidenceList from './EvidenceList';
+import { Jacket } from './Jacket';
 import './AddBookForm.css';
 
 // Assisted entry (P4 PR 5, plan §3.5): the add-book form is one of
@@ -28,6 +35,8 @@ interface Answer {
   label: string;
 }
 
+type Field = 'title' | 'author' | 'publicationYear' | 'pageCount' | 'price' | 'stockQuantity';
+
 type MerchantClient = ReturnType<typeof createMerchantClient>;
 
 interface AddBookFormProps {
@@ -36,6 +45,8 @@ interface AddBookFormProps {
 }
 
 function AddBookForm({ client, onDone }: AddBookFormProps) {
+  usePageTitle('Add a book');
+  const form = useRef<HTMLFormElement>(null);
   const [isbn, setIsbn] = useState('');
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
@@ -55,6 +66,7 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
   // The listing created by a partially-failed submit: when AddBook
   // succeeded but AssertIdentity failed, a retry must assert against
   // THIS listing instead of calling AddBook again (which would
@@ -81,7 +93,7 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
     if (createdBookId !== null) {
       setCreatedBookId(null);
       setPendingNote(
-        'The pending add from the earlier partially-failed submit was discarded because the title/author changed — submitting will create the book fresh with the edited title/author.',
+        'The earlier attempt added a listing but did not link it. You have changed the title or author since, so Add book will create a new listing with your changes.',
       );
     }
   };
@@ -124,7 +136,7 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
       setAnswers(given);
       setPickedEditionId('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Candidate lookup failed');
+      setError(errorText(err, 'The lookup failed.'));
     } finally {
       setBusy(false);
     }
@@ -133,9 +145,30 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
   const answer = (q: CopyrightQuestion, valueKey: string, label: string) =>
     findCandidates([...answers, { field: q.field, valueKey, label }]);
 
-  const submit = async () => {
+  /** Reports every problem at once, and moves to the first. */
+  const isValid = (): boolean => {
+    const wholeNumber = (text: string) => /^\d*$/.test(text.trim());
+    const problems: Partial<Record<Field, string>> = {};
+    if (title.trim() === '') problems.title = 'Enter the title.';
+    if (author.trim() === '') problems.author = 'Enter the author.';
+    if (!wholeNumber(publicationYear)) problems.publicationYear = 'Use digits only, like 2008.';
+    if (!wholeNumber(pageCount)) problems.pageCount = 'Use digits only, like 431.';
+    if (!(Number(price) > 0)) problems.price = 'Enter a price above $0, like 12.50.';
+    if (stockQuantity.trim() === '' || !wholeNumber(stockQuantity)) {
+      problems.stockQuantity = 'Enter a whole number, 0 or more.';
+    }
+    setFieldErrors(problems);
+    const first = (Object.keys(problems) as Field[])[0];
+    if (first) form.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
+    return first === undefined;
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || !isValid()) return;
     setBusy(true);
     setError(null);
+    setMessage(null);
     try {
       // PR 6 follow-up (the parked PR 5 reviewer observation, folded
       // in): the form now has a genre picker and a description field,
@@ -177,202 +210,298 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
         });
         setMessage(
           asserted.recoveredIsbn13
-            ? `Added and linked. ISBN ${asserted.recoveredIsbn13} recovered into the listing's canonical facet (the stored ISBN stays as typed).`
-            : 'Added and linked to the picked candidate.',
+            ? `Added and linked. The match supplied ISBN ${asserted.recoveredIsbn13}; the ISBN on the listing stays as you typed it.`
+            : 'Added and linked to the book you chose.',
         );
       } else {
-        setMessage('Added. It rests as its own work until evidence or a reviewer links it.');
+        setMessage('Added. It stays a separate book until evidence or a reviewer links it.');
       }
       setCreatedBookId(null);
       clearCandidates();
       setPendingNote(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Add book failed');
+      setError(errorText(err, 'The book was not added.'));
     } finally {
       setBusy(false);
     }
   };
 
+  /** Ties a field to its error message, and clears the error on the next edit. */
+  const check = (name: Field) => ({
+    name,
+    'aria-invalid': fieldErrors[name] !== undefined,
+    'aria-describedby': fieldErrors[name] ? `${name}-error` : undefined,
+    onInput: () => {
+      if (fieldErrors[name]) setFieldErrors({ ...fieldErrors, [name]: undefined });
+    },
+  });
+  const problem = (name: Field) =>
+    fieldErrors[name] && (
+      <span className="field-error" id={`${name}-error`}>
+        {fieldErrors[name]}
+      </span>
+    );
+
   return (
-    <div className="add-book-form">
-      <h2>Add a book</h2>
-      {error && <p className="error">{error}</p>}
-      {pendingNote && <p className="add-book-note">{pendingNote}</p>}
-      {message && (
-        <p className="add-book-message">
-          {message} <button onClick={onDone}>Back to books</button>
-        </p>
-      )}
-      <label>
-        ISBN (leave blank if the book has none or it is unknown)
-        <input value={isbn} onChange={(e) => setIsbn(e.target.value)} />
-      </label>
-      <label>
-        Title
-        <input value={title} onChange={(e) => editTitle(e.target.value)} required />
-      </label>
-      <label>
-        Author
-        <input value={author} onChange={(e) => editAuthor(e.target.value)} required />
-      </label>
-      <label>
-        Publisher
-        <input value={publisher} onChange={(e) => setPublisher(e.target.value)} />
-      </label>
-      <label>
-        Genre
-        <select value={genre} onChange={(e) => setGenre(Number(e.target.value) as Genre)}>
-          <option value={Genre.FICTION}>Fiction</option>
-          <option value={Genre.NON_FICTION}>Non-Fiction</option>
-          <option value={Genre.SCIENCE}>Science</option>
-          <option value={Genre.HISTORY}>History</option>
-          <option value={Genre.BIOGRAPHY}>Biography</option>
-          <option value={Genre.MYSTERY}>Mystery</option>
-          <option value={Genre.ROMANCE}>Romance</option>
-          <option value={Genre.FANTASY}>Fantasy</option>
-          <option value={Genre.SCIENCE_FICTION}>Science Fiction</option>
-          <option value={Genre.THRILLER}>Thriller</option>
-          <option value={Genre.HORROR}>Horror</option>
-          <option value={Genre.SELF_HELP}>Self Help</option>
-          <option value={Genre.BUSINESS}>Business</option>
-          <option value={Genre.TECHNOLOGY}>Technology</option>
-          <option value={Genre.CHILDREN}>Children</option>
-        </select>
-      </label>
-      <label>
-        Description
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          rows={3}
-        />
-      </label>
-      <label>
-        Publication year
-        <input
-          value={publicationYear}
-          onChange={(e) => setPublicationYear(e.target.value)}
-          inputMode="numeric"
-        />
-      </label>
-      <label>
-        Page count
-        <input value={pageCount} onChange={(e) => setPageCount(e.target.value)} inputMode="numeric" />
-      </label>
-      <label>
-        Language
-        <input value={language} onChange={(e) => setLanguage(e.target.value)} />
-      </label>
-      <label>
-        Price
-        <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" />
-      </label>
-      <label>
-        Stock quantity
-        <input
-          value={stockQuantity}
-          onChange={(e) => setStockQuantity(e.target.value)}
-          inputMode="numeric"
-        />
-      </label>
+    <div className="wrap page">
+      <h1>Add a book</h1>
+      <p className="lead">
+        Fill in what is printed on the copy you have. The jacket shows what buyers see when there is no
+        cover image.
+      </p>
+      <div className="add-book">
+        <div className="add-book-preview">
+          <div>
+            <Jacket title={title || 'Title'} author={author || 'Author'} genre={genre} />
+          </div>
+          <p className="quiet">Preview of the jacket</p>
+        </div>
 
-      {isbn.trim() === '' && candidates === null && (
-        <button type="button" onClick={() => findCandidates()} disabled={busy || title === ''}>
-          {busy ? 'Looking…' : 'Is it one of these? — find candidates'}
-        </button>
-      )}
-
-      {candidates !== null && (
-        <fieldset className="candidate-panel">
-          <legend>Is it one of these?</legend>
-          {!pathbEnabled && (
-            <p>Identity suggestions are currently disabled; the book will rest as its own work.</p>
-          )}
-          {pathbEnabled && candidates.length === 0 && (
-            <p>No candidates found. The book will rest as its own work.</p>
-          )}
-          {answers.length > 0 && (
-            <p className="flowb-answers">
-              Narrowed by:{' '}
-              {answers.map((a) => a.label).join(' · ')}{' '}
-              <button type="button" onClick={() => findCandidates()} disabled={busy}>
-                Start over
-              </button>
-            </p>
-          )}
-          {pathbEnabled && question && (
-            <div className="flowb-question" role="group" aria-label="Narrow the candidates">
-              <p>
-                <strong>Check the copyright page:</strong> {question.questionEn}
-                {question.questionZh !== question.questionEn && (
-                  <>
-                    <br />
-                    <span lang="zh">{question.questionZh}</span>
-                  </>
-                )}
-              </p>
-              <div className="flowb-options">
-                {question.options.map((o) => (
-                  <button
-                    key={o.valueKey}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => answer(question, o.valueKey, o.en)}
-                  >
-                    {o.en}
-                    {o.zh !== o.en && <span lang="zh"> · {o.zh}</span>}
-                  </button>
+        <form ref={form} onSubmit={submit} noValidate>
+          <div className="add-book-fields">
+            <label className="field span-all">
+              Title
+              <input {...check('title')} value={title} onChange={(e) => editTitle(e.target.value)} required />
+              {problem('title')}
+            </label>
+            <label className="field span-half">
+              Author
+              <input
+                {...check('author')}
+                value={author}
+                onChange={(e) => editAuthor(e.target.value)}
+                required
+              />
+              {problem('author')}
+            </label>
+            <label className="field span-half">
+              Publisher <small>(optional)</small>
+              <input value={publisher} onChange={(e) => setPublisher(e.target.value)} />
+            </label>
+            <label className="field span-half">
+              ISBN <small>(leave blank if there is none)</small>
+              <input value={isbn} onChange={(e) => setIsbn(e.target.value)} />
+            </label>
+            <label className="field span-half">
+              Genre
+              <select value={genre} onChange={(e) => setGenre(Number(e.target.value) as Genre)}>
+                {GENRES.map((g) => (
+                  <option key={g.value} value={g.value}>
+                    {g.label}
+                  </option>
                 ))}
-                <button
-                  type="button"
-                  className="flowb-cant-tell"
-                  disabled={busy}
-                  onClick={() => answer(question, '', `${question.field.replace(/_/g, ' ')}: can't tell`)}
-                >
-                  Not printed / can't tell
-                </button>
-              </div>
+              </select>
+            </label>
+            <label className="field span-all">
+              Description <small>(optional)</small>
+              <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
+            </label>
+            <label className="field">
+              Year <small>(optional)</small>
+              <input
+                {...check('publicationYear')}
+                value={publicationYear}
+                onChange={(e) => setPublicationYear(e.target.value)}
+                inputMode="numeric"
+              />
+              {problem('publicationYear')}
+            </label>
+            <label className="field">
+              Pages <small>(optional)</small>
+              <input
+                {...check('pageCount')}
+                value={pageCount}
+                onChange={(e) => setPageCount(e.target.value)}
+                inputMode="numeric"
+              />
+              {problem('pageCount')}
+            </label>
+            <label className="field">
+              Language
+              <input value={language} onChange={(e) => setLanguage(e.target.value)} />
+            </label>
+            <label className="field">
+              Price in dollars
+              <input
+                {...check('price')}
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                inputMode="decimal"
+              />
+              {problem('price')}
+            </label>
+            <label className="field">
+              Copies in stock
+              <input
+                {...check('stockQuantity')}
+                value={stockQuantity}
+                onChange={(e) => setStockQuantity(e.target.value)}
+                inputMode="numeric"
+              />
+              {problem('stockQuantity')}
+            </label>
+          </div>
+
+          {isbn.trim() === '' && candidates === null && (
+            <div className="card add-book-match">
+              <h2>No ISBN?</h2>
+              <p>The catalogue may already know this book. A title is enough to look.</p>
+              <button
+                type="button"
+                className="btn btn-line"
+                onClick={() => findCandidates()}
+                disabled={busy || title === ''}
+              >
+                {busy ? 'Looking' : 'Find matching books'}
+              </button>
             </div>
           )}
-          <label className="candidate-option">
-            <input
-              type="radio"
-              name="candidate"
-              checked={pickedEditionId === ''}
-              onChange={() => setPickedEditionId('')}
-            />
-            None of these — a new / separate work
-          </label>
-          {candidates.map((c) => (
-            <label key={c.editionId.toString()} className="candidate-option">
-              <input
-                type="radio"
-                name="candidate"
-                checked={pickedEditionId === c.editionId.toString()}
-                onChange={() => setPickedEditionId(c.editionId.toString())}
-                disabled={c.outcome !== 'proposed'}
-              />
-              <span>
-                <strong>{c.workTitle || c.editionTitle}</strong>
-                {c.authorDisplay && <> · {c.authorDisplay}</>}
-                {c.isbn13 && <> · ISBN {c.isbn13}</>}
-                {' · '}score {c.score.toFixed(2)}
-                {c.outcome === 'rejected' && <> · cannot be proposed ({c.rejectReason})</>}
-                <br />
-                <small>
-                  title {c.titleBand} · author {c.authorBand} · year {c.yearBand} · publisher{' '}
-                  {c.publisherBand} · language {c.languageBand} · pages {c.pagesBand}
-                  {c.workVeto.length > 0 && <> · veto: {c.workVeto.join(', ')}</>}
-                </small>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-      )}
 
-      <button type="button" onClick={submit} disabled={busy || title === '' || author === ''}>
-        {busy ? 'Adding…' : 'Add book'}
-      </button>
+          {candidates !== null && (
+            <fieldset className="card add-book-match">
+              <legend className="sr-only">Is it one of these?</legend>
+              <h2 aria-hidden="true">Is it one of these?</h2>
+              {!pathbEnabled && (
+                <p>Suggestions are turned off right now. The book will be added as a separate book.</p>
+              )}
+              {pathbEnabled && candidates.length === 0 && (
+                <p>No match found. The book will be added as a separate book.</p>
+              )}
+              {pathbEnabled && candidates.length > 0 && (
+                <p>A match only links your copy to the same book. You decide.</p>
+              )}
+              {answers.length > 0 && (
+                <p>
+                  Narrowed by: {answers.map((a) => a.label).join(', ')}{' '}
+                  <button
+                    type="button"
+                    className="btn btn-text"
+                    onClick={() => findCandidates()}
+                    disabled={busy}
+                  >
+                    Start over
+                  </button>
+                </p>
+              )}
+              {pathbEnabled && question && (
+                <div className="copyright-question" role="group" aria-label="Narrow the matches">
+                  <p>
+                    <b>Check the copyright page.</b> {question.questionEn}
+                    {question.questionZh !== question.questionEn && (
+                      <span lang="zh"> {question.questionZh}</span>
+                    )}
+                  </p>
+                  <div className="btn-row">
+                    {question.options.map((o) => (
+                      <button
+                        key={o.valueKey}
+                        type="button"
+                        className="btn btn-line"
+                        disabled={busy}
+                        onClick={() => answer(question, o.valueKey, o.en)}
+                      >
+                        {o.en}
+                        {o.zh !== o.en && <span lang="zh">{o.zh}</span>}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="btn btn-text"
+                      disabled={busy}
+                      onClick={() => answer(question, '', `${plainWords(question.field)}: can’t tell`)}
+                    >
+                      Not printed, or I can’t tell
+                    </button>
+                  </div>
+                </div>
+              )}
+              <label className="candidate">
+                <input
+                  type="radio"
+                  name="candidate"
+                  checked={pickedEditionId === ''}
+                  onChange={() => setPickedEditionId('')}
+                />
+                <span>
+                  <strong>None of these</strong>
+                  <span>A new, separate book</span>
+                </span>
+              </label>
+              {candidates.map((c) => {
+                const id = c.editionId.toString();
+                return (
+                  <div key={id} className="candidate-item">
+                    <label className="candidate">
+                      <input
+                        type="radio"
+                        name="candidate"
+                        checked={pickedEditionId === id}
+                        onChange={() => setPickedEditionId(id)}
+                        disabled={c.outcome !== 'proposed'}
+                      />
+                      <span>
+                        <strong>{c.workTitle || c.editionTitle}</strong>
+                        <span>
+                          {[
+                            c.authorDisplay,
+                            c.isbn13 && `ISBN ${c.isbn13}`,
+                            `match score ${c.score.toFixed(2)}`,
+                          ]
+                            .filter(Boolean)
+                            .join(', ')}
+                        </span>
+                        {c.outcome === 'rejected' && (
+                          <span className="is-bad">
+                            Can’t be linked: {plainWords(c.rejectReason).replace(':', ', ')}
+                          </span>
+                        )}
+                        {c.outcome !== 'rejected' && c.workVeto.length > 0 && (
+                          <span className="is-bad">Against the same book: {vetoText(c.workVeto)}</span>
+                        )}
+                      </span>
+                    </label>
+                    <EvidenceList
+                      evidence={toEvidence([
+                        ['Title', c.titleBand],
+                        ['Author', c.authorBand],
+                        ['Year', c.yearBand],
+                        ['Publisher', c.publisherBand],
+                        ['Language', c.languageBand],
+                        ['Pages', c.pagesBand],
+                      ])}
+                    />
+                  </div>
+                );
+              })}
+            </fieldset>
+          )}
+
+          <div className="add-book-end">
+            {pendingNote && (
+              <p className="message" role="status">
+                {pendingNote}
+              </p>
+            )}
+            {error && (
+              <p className="message message-bad" role="alert">
+                {error}
+                {createdBookId !== null && ' The listing was added but not linked. Try again to link it.'}
+              </p>
+            )}
+            {message && (
+              <p className="message" role="status">
+                {message}{' '}
+                <button type="button" className="btn btn-text" onClick={onDone}>
+                  Back to books
+                </button>
+              </p>
+            )}
+            <button type="submit" className="btn btn-buy btn-wide" disabled={busy}>
+              {busy ? 'Working' : 'Add book'}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

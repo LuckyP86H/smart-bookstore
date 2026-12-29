@@ -1,0 +1,121 @@
+.sign-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(420px, 1fr);
+  min-height: 100dvh;
+}
+
+.sign-in-case {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 32px 36px;
+}
+
+.bay {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.bay .niche {
+  position: relative;
+  flex: 1;
+  min-height: 150px;
+}
+
+.bay .row-of-books {
+  position: absolute;
+  inset: 20px 16px 0;
+  overflow: hidden;
+}
+
+.bay .spine {
+  flex-shrink: 0;
+}
+
+.sign-in-side {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 72px 40px 48px;
+}
+
+.sign-in-theme {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+.slip {
+  width: 100%;
+  max-width: 480px;
+  padding: 36px 40px 32px;
+  border-top: 6px solid var(--gold);
+  border-radius: 0 0 8px 8px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: var(--lift);
+}
+
+.slip h1 {
+  font-size: 2.6rem;
+}
+
+.slip .field {
+  margin-top: 20px;
+}
+
+.slip .btn-wide {
+  margin-top: 24px;
+}
+
+.slip .btn-text {
+  margin-top: 8px;
+}
+
+.demo-accounts {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 2px solid var(--rule);
+  color: var(--ink-2);
+}
+
+@media (max-width: 1060px) {
+  .sign-in {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .sign-in {
+    display: block;
+  }
+
+  .sign-in-case {
+    padding: 14px 14px 26px;
+  }
+
+  .bay .niche {
+    min-height: 200px;
+  }
+
+  .bay ~ .bay {
+    display: none;
+  }
+
+  .sign-in-side {
+    z-index: 2;
+    padding: 0 14px 72px;
+    margin-top: -14px;
+  }
+
+  .sign-in-theme {
+    top: auto;
+    bottom: 16px;
+  }
+
+  .slip {
+    padding: 28px 22px 24px;
+  }
+}

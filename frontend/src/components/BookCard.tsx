@@ -1,148 +1,112 @@
-import { Book, Genre } from '../gen/bookstore_pb';
+import { Book } from '../gen/bookstore_pb';
+import Link from './Link';
+import { Cover } from './Jacket';
+import Stars from './Stars';
 import './BookCard.css';
 import './synthetic-badge.css';
-
-// Helper function to convert Genre enum value to display name
-const getGenreDisplayName = (genre: Genre): string => {
-  const genreNames: Record<Genre, string> = {
-    [Genre.GENRE_UNSPECIFIED]: 'Unspecified',
-    [Genre.FICTION]: 'Fiction',
-    [Genre.NON_FICTION]: 'Non-Fiction',
-    [Genre.SCIENCE]: 'Science',
-    [Genre.HISTORY]: 'History',
-    [Genre.BIOGRAPHY]: 'Biography',
-    [Genre.MYSTERY]: 'Mystery',
-    [Genre.ROMANCE]: 'Romance',
-    [Genre.FANTASY]: 'Fantasy',
-    [Genre.SCIENCE_FICTION]: 'Science Fiction',
-    [Genre.THRILLER]: 'Thriller',
-    [Genre.HORROR]: 'Horror',
-    [Genre.SELF_HELP]: 'Self Help',
-    [Genre.BUSINESS]: 'Business',
-    [Genre.TECHNOLOGY]: 'Technology',
-    [Genre.CHILDREN]: 'Children',
-  };
-  return genreNames[genre] || 'Unknown';
-};
 
 interface BookCardProps {
   book: Book;
   onBuyNow: (book: Book) => void;
   onAddToCart: (book: Book) => void;
   cartQuantity?: number; // Current quantity in cart for this book
-  /** Opens the listing's work page (P4 §8), when the host wires it. */
-  onShowWork?: (book: Book) => void;
 }
 
-function BookCard({ book, onBuyNow, onAddToCart, cartQuantity = 0, onShowWork }: BookCardProps) {
-  const isOutOfStock = book.stockQuantity === 0;
-  const isLowStock = book.stockQuantity > 0 && book.stockQuantity <= 3;
-  const remainingStock = book.stockQuantity - cartQuantity;
-  const canAddToCart = remainingStock > 0;
-  const formatPrice = (price: number) => {
-    return `$${price.toFixed(2)}`;
-  };
+function Stock({ quantity }: { quantity: number }) {
+  if (quantity <= 0) return <span className="book-stock is-bad">Out of stock</span>;
+  if (quantity <= 3) return <span className="book-stock is-warn">Only {quantity} left</span>;
+  return <span className="book-stock is-ok">{quantity} in stock</span>;
+}
 
-  const renderStars = (rating: number) => {
-    const stars = [];
-    for (let i = 1; i <= 5; i++) {
-      stars.push(
-        <span key={i} className={i <= rating ? 'star filled' : 'star'}>
-          ★
-        </span>
-      );
-    }
-    return stars;
-  };
+function BookCard({ book, onBuyNow, onAddToCart, cartQuantity = 0 }: BookCardProps) {
+  const isOutOfStock = book.stockQuantity <= 0;
+  const canAddToCart = book.stockQuantity > cartQuantity;
 
   return (
-    <div className="book-card" data-book-id={book.id.toString()}>
-      {book.coverImageUrl && (
-        <img
-          src={book.coverImageUrl}
-          alt={book.title}
-          className="book-cover"
-          onError={(e) => {
-            (e.target as HTMLImageElement).src = 'https://via.placeholder.com/128x192?text=No+Cover';
-          }}
-        />
-      )}
-      
-      <div className="book-info">
-        {onShowWork && book.hasWork ? (
-          // Only linked listings have a work page (Book.has_work, fix
-          // round item 16): unlinked titles render as plain text, not
-          // as a button to GetWork's friendly 404.
-          <h3 className="book-title">
-            <button
-              type="button"
-              className="book-title-button"
-              onClick={() => onShowWork(book)}
-              title="See all listings of this work"
-            >
-              {book.title}
-            </button>
-          </h3>
-        ) : (
-          <h3 className="book-title">{book.title}</h3>
-        )}
-        <p className="book-author">by {book.author}</p>
-        {book.isSynthetic && <span className="synthetic-badge">Demo data</span>}
-        <p className="book-genre">{getGenreDisplayName(book.genre)}</p>
-        
-        {book.averageRating > 0 && (
-          <div className="book-rating">
-            {renderStars(Math.round(book.averageRating))}
-            <span className="rating-value">({book.averageRating.toFixed(1)})</span>
-          </div>
-        )}
-        
-        <div className="book-meta">
-          <span className="book-price">{formatPrice(book.price)}</span>
-          <span className={`book-stock ${isOutOfStock ? 'out-of-stock' : ''} ${isLowStock ? 'low-stock' : ''}`}>
-            {isOutOfStock
-              ? '❌ Out of Stock'
-              : isLowStock
-                ? `⚠️ Only ${book.stockQuantity} left!`
-                : `✓ ${book.stockQuantity} in stock`}
-          </span>
-        </div>
-
-        {cartQuantity > 0 && (
-          <p className="cart-indicator">🛒 {cartQuantity} in cart</p>
-        )}
-        
-        {book.description && (
-          <p className="book-description">
-            {book.description.length > 150
-              ? book.description.substring(0, 150) + '...'
-              : book.description}
+    <li className="book" data-book-id={book.id.toString()}>
+      <div className="book-stand">
+        <Cover src={book.coverImageUrl} title={book.title} author={book.author} genre={book.genre} />
+        <span className="book-price">${book.price.toFixed(2)}</span>
+        <Stock quantity={book.stockQuantity} />
+      </div>
+      <div className="book-text">
+        <h2 className="book-title" title={book.title}>
+          {/* Only linked listings have a work page (Book.has_work, fix
+              round item 16): unlinked titles render as plain text, not
+              as a link to GetWork's friendly 404. */}
+          {book.hasWork ? (
+            <Link to={{ view: 'work', id: book.id }}>{book.title}</Link>
+          ) : (
+            <span>{book.title}</span>
+          )}
+        </h2>
+        <p className="book-author" title={book.author}>
+          {book.author}
+        </p>
+        {(book.averageRating > 0 || book.totalSold > 0) && (
+          <p className="book-record">
+            {book.averageRating > 0 && (
+              <>
+                <Stars rating={book.averageRating} size={14} />
+                <b>
+                  <span className="sr-only">Rated </span>
+                  {book.averageRating.toFixed(1)}
+                  <span className="sr-only"> of 5</span>
+                </b>
+              </>
+            )}
+            {book.totalSold > 0 && <span className="book-sold">{book.totalSold} sold</span>}
           </p>
         )}
-        
-        <div className="book-actions">
+        {book.description && <p className="book-description">{book.description}</p>}
+        <p className="book-store">
+          {book.storeName} {book.isSynthetic && <span className="synthetic-badge">Demo data</span>}
+        </p>
+      </div>
+      {cartQuantity > 0 && <p className="book-in-cart">{cartQuantity} in cart</p>}
+      <div className="book-actions">
+        <button
+          type="button"
+          className="btn btn-line"
+          onClick={() => onAddToCart(book)}
+          disabled={!canAddToCart}
+          aria-label={
+            isOutOfStock
+              ? `Add to cart: ${book.title} is out of stock`
+              : canAddToCart
+                ? `Add to cart: ${book.title}`
+                : `All in cart: every copy of ${book.title}`
+          }
+        >
+          {canAddToCart || isOutOfStock ? 'Add to cart' : 'All in cart'}
+        </button>
+        {!isOutOfStock && (
           <button
-            className="btn-buy-now"
+            type="button"
+            className="btn btn-text"
             onClick={() => onBuyNow(book)}
-            disabled={isOutOfStock}
+            aria-label={`Buy now: ${book.title}`}
           >
-            {isOutOfStock ? 'Out of Stock' : 'Buy Now'}
+            Buy now
           </button>
-          <button
-            className="btn-add-cart"
-            onClick={() => onAddToCart(book)}
-            disabled={!canAddToCart}
-            title={!canAddToCart ? (isOutOfStock ? 'Out of stock' : 'Maximum quantity in cart') : ''}
-          >
-            {!canAddToCart && !isOutOfStock ? 'Max in Cart' : 'Add to Cart'}
-          </button>
-        </div>
-        
-        {book.totalSold > 0 && (
-          <p className="book-sold">🔥 {book.totalSold} sold</p>
         )}
       </div>
-    </div>
+    </li>
+  );
+}
+
+/** Holds the place of a book while the list loads. */
+export function BookGhost() {
+  return (
+    <li className="book book-ghost" aria-hidden="true">
+      <div className="book-stand">
+        <div className="jacket" />
+      </div>
+      <div className="book-text">
+        <span />
+        <span />
+      </div>
+    </li>
   );
 }
 

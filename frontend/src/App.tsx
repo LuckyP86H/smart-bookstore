@@ -1,17 +1,22 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { createCustomerClient, createMerchantClient, isMerchantUser } from './api/client';
-import { Book, Genre } from './gen/bookstore_pb';
+import { Book } from './gen/bookstore_pb';
 import { CartItem } from './types/book';
+import { errorText } from './lib/errors';
+import { NO_FILTERS, navigate, parseRoute, useRoute } from './lib/route';
+import type { Filters } from './lib/route';
 import AddBookForm from './components/AddBookForm';
-import BookCard from './components/BookCard';
-import CreationPage, { CreationsList } from './components/CreationPage';
-import ReviewBand from './components/ReviewBand';
-import WorkPage from './components/WorkPage';
+import AppHeader from './components/AppHeader';
+import BuyDialog from './components/BuyDialog';
 import Cart from './components/Cart';
-import FilterPanel from './components/FilterPanel';
-import ThemeToggle from './components/ThemeToggle';
+import Catalogue from './components/Catalogue';
 import Chat from './components/Chat';
-import './App.css';
+import CreationPage, { CreationsList } from './components/CreationPage';
+import Footer from './components/Footer';
+import ReviewBand from './components/ReviewBand';
+import SignIn from './components/SignIn';
+import WorkPage from './components/WorkPage';
 
 // Helper functions for session persistence
 const SESSION_STORAGE_KEY = 'bookstore_session';
@@ -50,12 +55,19 @@ const clearSession = (): void => {
   }
 };
 
-function App() {
-  // Load initial state from localStorage
-  const savedSession = loadSession();
+const isFiltered = (f: Filters) =>
+  Boolean(f.search || f.genre || f.author || f.minPrice > 0 || f.maxPrice > 0);
 
-  // If there's a saved session, we need password to resume
-  const [pendingSession, setPendingSession] = useState<SessionData | null>(savedSession);
+// This app restores scroll itself (see the layout effect in App).
+window.history.scrollRestoration = 'manual';
+
+function App() {
+  const route = useRoute();
+
+  // Someone who signed in here before only needs their password.
+  const [resumeAs, setResumeAs] = useState<string | null>(() => loadSession()?.username || null);
+  const [user, setUser] = useState<{ username: string; password: string } | null>(null);
+  const isMerchant = user !== null && isMerchantUser(user.username);
 
   // The book list is stored as the outcome of the last completed fetch,
   // tagged with the key of the request that produced it. `books`, `loading`
@@ -64,72 +76,49 @@ function App() {
   const [booksResult, setBooksResult] = useState<{
     key: string;
     books: Book[];
+    totalCount: number;
     error: string | null;
   } | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
-  // The listing whose work page is open, if any (P4 §8 click-through).
-  const [workBookId, setWorkBookId] = useState<bigint | null>(null);
-  // Born-identified creations (P4 PR 6, §3.8): the open creation page,
-  // if any, and the shelves/bundles list view.
-  const [creationId, setCreationId] = useState<bigint | null>(null);
-  const [showCreations, setShowCreations] = useState(false);
-  // Merchant surfaces (P4 PR 5): the assisted-entry add-book form and
-  // the evidence-showing review band. 'books' is the customer grid.
-  const [merchantView, setMerchantView] = useState<'books' | 'add' | 'review'>('books');
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [authenticated, setAuthenticated] = useState(false);
-  const [username, setUsername] = useState(savedSession?.username ?? '');
-  const [password, setPassword] = useState('');
-  const [isMerchant, setIsMerchant] = useState(savedSession?.isMerchant ?? false);
 
-  // Filter states
-  const [searchQuery, setSearchQuery] = useState('');
-  const [genreFilter, setGenreFilter] = useState<Genre>(Genre.GENRE_UNSPECIFIED);
-  const [authorFilter, setAuthorFilter] = useState('');
-  const [minPrice, setMinPrice] = useState(0);
-  const [maxPrice, setMaxPrice] = useState(0);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [removed, setRemoved] = useState<{ item: CartItem; index: number } | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [buying, setBuying] = useState<Book | null>(null);
+  const [foundId, setFoundId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+
+  // Filters are part of the catalogue's URL. Other views keep the last ones,
+  // so coming back shows the same shelf without loading it again.
+  const [filters, setFilters] = useState(route.filters);
+  if (route.view === 'books' && route.filters !== filters) setFilters(route.filters);
+
+  const merchantOnly = route.view === 'add' || route.view === 'review';
+  const view = merchantOnly && !isMerchant ? 'books' : route.view;
 
   // Memoized so the client identity only changes when credentials do —
   // the fetch effect depends on it, and an unstable client would refetch
   // every render.
   const customerClient = useMemo(
-    () => (authenticated ? createCustomerClient(username, password) : null),
-    [authenticated, username, password]
+    () => (user ? createCustomerClient(user.username, user.password) : null),
+    [user],
   );
   const merchantClient = useMemo(
-    () =>
-      authenticated && isMerchant
-        ? createMerchantClient(username, password)
-        : null,
-    [authenticated, isMerchant, username, password]
+    () => (user && isMerchant ? createMerchantClient(user.username, user.password) : null),
+    [user, isMerchant],
   );
 
   // Identifies the current book-list request (user + filters + manual
   // refreshes). A stored result only counts as current while its key matches.
-  const booksKey = JSON.stringify([
-    username,
-    searchQuery,
-    genreFilter,
-    authorFilter,
-    minPrice,
-    maxPrice,
-    refreshTick,
-  ]);
-
+  const booksKey = JSON.stringify([user?.username, filters, refreshTick]);
   const books = booksResult?.books ?? [];
-  // A fetch is outstanding whenever a client exists but no result for the
-  // current key has landed yet — this replaces the old `loading` flag that
-  // was set synchronously at the start of every fetch.
-  const loading = customerClient !== null && booksResult?.key !== booksKey;
-  // An error is only shown for the request it belongs to: while a newer
-  // fetch is in flight the previous error is hidden, matching the old
-  // behaviour of clearing the error at the start of every fetch.
-  const error =
-    booksResult !== null && booksResult.key === booksKey ? booksResult.error : null;
+  const loading = booksResult?.key !== booksKey;
+  const error = loading ? null : (booksResult?.error ?? null);
 
-  // Event handlers (buy / checkout) bump the tick to re-run the fetch
-  // effect for the same filters.
-  const reloadBooks = () => setRefreshTick(tick => tick + 1);
+  // Buying and checking out bump the tick to re-run the fetch effect for
+  // the same filters.
+  const reloadBooks = useCallback(() => setRefreshTick((tick) => tick + 1), []);
 
   // Fetch the book list on login and on every filter change. All state
   // updates happen after the await, in the async continuation — nothing
@@ -140,48 +129,46 @@ function App() {
     if (!customerClient) return;
 
     let cancelled = false;
-    const fetchKey = booksKey;
-
     (async () => {
       try {
         const response = await customerClient.getAvailableBooks({
-          searchQuery,
-          genreFilter,
-          authorFilter,
-          minPrice,
-          maxPrice,
+          searchQuery: filters.search,
+          genreFilter: filters.genre,
+          authorFilter: filters.author,
+          minPrice: filters.minPrice,
+          maxPrice: filters.maxPrice,
           sortOrder: 0,
           page: 1,
           pageSize: 50,
         });
         if (cancelled) return;
-        setBooksResult({ key: fetchKey, books: response.books, error: null });
-
-        // Update cart items with fresh book data to sync stock quantities
-        setCart(prevCart => {
-          const bookMap = new Map(response.books.map(book => [book.id.toString(), book]));
-          return prevCart
-            .map(item => {
-              const updatedBook = bookMap.get(item.book.id.toString());
-              if (updatedBook) {
-                // Adjust quantity if it exceeds new stock
-                const newQuantity = Math.min(item.quantity, updatedBook.stockQuantity);
-                return newQuantity > 0
-                  ? { ...item, book: updatedBook, quantity: newQuantity }
-                  : null;
-              }
-              // Remove items for books no longer available
-              return null;
-            })
-            .filter((item): item is CartItem => item !== null);
+        setBooksResult({
+          key: booksKey,
+          books: response.books,
+          totalCount: response.totalCount,
+          error: null,
         });
+
+        // Bring the cart in line with fresh stock. A book missing from the
+        // response is only gone from the shop when the response was the whole
+        // shop; otherwise a filter merely left it out, and it stays.
+        const wholeShop = !isFiltered(filters) && response.totalCount <= response.books.length;
+        const fresh = new Map(response.books.map((book) => [book.id, book]));
+        setCart((prev) =>
+          prev.flatMap((item) => {
+            const book = fresh.get(item.book.id);
+            if (!book) return wholeShop ? [] : [item];
+            const quantity = Math.min(item.quantity, book.stockQuantity);
+            return quantity > 0 ? [{ book, quantity }] : [];
+          }),
+        );
       } catch (err) {
         if (cancelled) return;
-        // Keep showing the previously loaded books alongside the error.
-        setBooksResult(prev => ({
-          key: fetchKey,
+        setBooksResult((prev) => ({
+          key: booksKey,
           books: prev?.books ?? [],
-          error: err instanceof Error ? err.message : 'Failed to load books',
+          totalCount: prev?.totalCount ?? 0,
+          error: errorText(err, 'The shop could not be reached.'),
         }));
       }
     })();
@@ -189,315 +176,225 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [customerClient, booksKey, searchQuery, genreFilter, authorFilter, minPrice, maxPrice]);
+  }, [customerClient, booksKey, filters]);
 
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (username && password) {
-      const merchantStatus = isMerchantUser(username);
-      setIsMerchant(merchantStatus);
-      setAuthenticated(true);
-      setPendingSession(null); // Clear pending session after successful login
-      // Persist session to localStorage (never store password)
-      saveSession({ username, authenticated: true, isMerchant: merchantStatus });
+  // A new view starts at its top with focus on its content; Back returns to
+  // where the reader was. A layout effect, so it runs before the catalogue
+  // scrolls to a book the assistant found.
+  const main = useRef<HTMLElement>(null);
+  const page = `${view}:${route.id ?? ''}`;
+  const lastPage = useRef(page);
+  useLayoutEffect(() => {
+    if (lastPage.current === page) return;
+    lastPage.current = page;
+    main.current?.focus({ preventScroll: true });
+    window.scrollTo(0, (window.history.state as { y?: number } | null)?.y ?? 0);
+  }, [page]);
+
+  const signIn = async (username: string, password: string): Promise<string | null> => {
+    try {
+      // The smallest authenticated read: a wrong password is reported on the
+      // sign-in form instead of beside an empty shop.
+      await createCustomerClient(username, password).getAvailableBooks({ page: 1, pageSize: 1 });
+    } catch (err) {
+      if (err instanceof ConnectError && err.code === Code.Unauthenticated) {
+        return 'That username and password don’t match. Try again.';
+      }
+      return `${errorText(err, 'The shop could not be reached.')} Try again in a moment.`;
     }
+    setUser({ username, password });
+    setResumeAs(null);
+    // Persist session to localStorage (never store password)
+    saveSession({ username, authenticated: true, isMerchant: isMerchantUser(username) });
+    return null;
   };
 
-  const handleLogout = () => {
-    setAuthenticated(false);
-    setUsername('');
-    setPassword('');
-    setIsMerchant(false);
+  const signOut = () => {
+    setUser(null);
     setBooksResult(null);
     setCart([]);
-    setWorkBookId(null);
-    setCreationId(null);
-    setShowCreations(false);
-    setMerchantView('books');
-    setPendingSession(null); // Clear pending session
-    // Clear session from localStorage
+    setRemoved(null);
+    setChatOpen(false);
     clearSession();
+    navigate({ view: 'books' });
   };
 
-  const handleCancelSession = () => {
-    setPendingSession(null);
-    setUsername('');
-    setIsMerchant(false);
+  const forgetSession = () => {
+    setResumeAs(null);
     clearSession();
   };
 
   const addToCart = (book: Book) => {
-    setCart(prev => {
-      const existing = prev.find(item => item.book.id === book.id);
-      if (existing) {
-        // Check if we can add more (don't exceed stock)
-        if (existing.quantity >= book.stockQuantity) {
-          return prev; // Can't add more, already at stock limit
-        }
-        return prev.map(item =>
-          item.book.id === book.id
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
-        );
-      }
-      // For new items, check if stock is available
-      if (book.stockQuantity <= 0) {
-        return prev; // Can't add out-of-stock items
-      }
-      return [...prev, { book, quantity: 1 }];
-    });
+    const inCart = cart.find((item) => item.book.id === book.id)?.quantity ?? 0;
+    if (inCart >= book.stockQuantity) return; // Every copy is already in the cart
+    setCart(
+      inCart > 0
+        ? cart.map((item) => (item.book.id === book.id ? { ...item, quantity: inCart + 1 } : item))
+        : [...cart, { book, quantity: 1 }],
+    );
+    setAnnouncement(`Added ${book.title} to the cart. ${inCart + 1} in cart.`);
   };
 
-  // Helper to get quantity of a book in cart
-  const getCartQuantity = (bookId: bigint): number => {
-    const item = cart.find(item => item.book.id === bookId);
-    return item?.quantity ?? 0;
+  const removeFromCart = (bookId: bigint) => {
+    const index = cart.findIndex((item) => item.book.id === bookId);
+    if (index < 0) return;
+    setRemoved({ item: cart[index], index });
+    setCart(cart.filter((item) => item.book.id !== bookId));
   };
 
   const updateCartQuantity = (bookId: bigint, quantity: number) => {
     if (quantity <= 0) {
       removeFromCart(bookId);
-    } else {
-      setCart(prev =>
-        prev.map(item =>
-          item.book.id === bookId ? { ...item, quantity } : item
-        )
-      );
+      return;
     }
+    setCart(cart.map((item) => (item.book.id === bookId ? { ...item, quantity } : item)));
   };
 
-  const removeFromCart = (bookId: bigint) => {
-    setCart(prev => prev.filter(item => item.book.id !== bookId));
+  const undoRemove = () => {
+    if (!removed) return;
+    setCart([...cart.slice(0, removed.index), removed.item, ...cart.slice(removed.index)]);
+    setRemoved(null);
   };
 
-  const handleBuyNow = async (book: Book) => {
+  const openCart = () => {
+    setRemoved(null);
+    setCartOpen(true);
+  };
+
+  const checkOut = async () => {
     if (!customerClient) return;
-
-    try {
-      await customerClient.purchaseBook({
-        bookId: book.id,
-        quantity: 1,
-      });
-      alert(`Successfully purchased "${book.title}"!`);
-      reloadBooks(); // Refresh book list
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Purchase failed');
-    }
+    await customerClient.checkoutCart({
+      items: cart.map((item) => ({ bookId: item.book.id, quantity: item.quantity })),
+    });
+    setCart([]);
+    setRemoved(null);
+    reloadBooks();
   };
 
-  const handleCheckout = async () => {
-    if (!customerClient || cart.length === 0) return;
-
-    try {
-      await customerClient.checkoutCart({
-        items: cart.map(item => ({
-          bookId: item.book.id,
-          quantity: item.quantity,
-        })),
-      });
-      alert('Successfully checked out!');
-      setCart([]);
-      reloadBooks(); // Refresh book list
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Checkout failed');
-    }
+  const buyNow = async (book: Book) => {
+    if (!customerClient) return;
+    await customerClient.purchaseBook({ bookId: book.id, quantity: 1 });
+    reloadBooks();
   };
 
-  const clearFilters = () => {
-    setSearchQuery('');
-    setGenreFilter(Genre.GENRE_UNSPECIFIED);
-    setAuthorFilter('');
-    setMinPrice(0);
-    setMaxPrice(0);
+  const filterByText = (text: Omit<Filters, 'genre'>) => {
+    // Read the address now: this runs after a typing pause, and the genre or
+    // even the view may have changed since.
+    const current = parseRoute(window.location.search);
+    if (current.view !== 'books') return;
+    const { search, author, minPrice, maxPrice } = current.filters;
+    // One Back step per search, not one per pause.
+    const refining = Boolean(search || author || minPrice || maxPrice);
+    navigate({ view: 'books', filters: { ...current.filters, ...text } }, { replace: refining });
   };
 
-  if (!authenticated) {
-    const isResuming = pendingSession !== null;
+  const showFoundBook = (bookId: number, title: string) => {
+    const id = String(bookId);
+    const listed = books.some((book) => book.id.toString() === id);
+    navigate({ view: 'books', filters: listed ? filters : { ...NO_FILTERS, search: title } });
+    setFoundId(id);
+  };
+  const clearFound = useCallback(() => setFoundId(null), []);
 
-    return (
-      <div className="login-container">
-        <div className="absolute top-4 right-4">
-          <ThemeToggle />
-        </div>
-        <div className="login-box">
-          <h1>📚 Bookstore</h1>
-          {isResuming ? (
-            <>
-              <p className="subtitle">Welcome back, {username}!</p>
-              <p className="resume-hint">Enter your password to continue</p>
-            </>
-          ) : (
-            <p className="subtitle">ConnectRPC Learning Project</p>
-          )}
-          <form onSubmit={handleLogin}>
-            {!isResuming && (
-              <input
-                type="text"
-                placeholder="Username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-              />
-            )}
-            <input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoFocus={isResuming}
-            />
-            <button type="submit">{isResuming ? 'Resume Session' : 'Sign In'}</button>
-            {isResuming && (
-              <button type="button" className="btn-secondary" onClick={handleCancelSession}>
-                Sign in as different user
-              </button>
-            )}
-          </form>
-          {!isResuming && (
-            <div className="test-accounts">
-              <p><strong>Customer:</strong> customer / password</p>
-              <p><strong>Merchant:</strong> merchant1 / password1</p>
-            </div>
-          )}
-        </div>
-      </div>
-    );
+  if (!user || !customerClient) {
+    return <SignIn key={resumeAs} resumeAs={resumeAs} onSignIn={signIn} onForget={forgetSession} />;
   }
 
   return (
-    <div className="app">
-      <header>
-        <h1>📚 Bookstore</h1>
-        <div className="header-right">
-          <span>Welcome, {username} {isMerchant ? '(Merchant)' : '(Customer)'}</span>
-          <button
-            onClick={() => {
-              setShowCreations(true);
-              setCreationId(null);
-              setWorkBookId(null);
-              setMerchantView('books');
+    <div className="flex min-h-dvh flex-col">
+      <AppHeader
+        view={view}
+        filters={filters}
+        username={user.username}
+        isMerchant={isMerchant}
+        cartCount={cart.reduce((sum, item) => sum + item.quantity, 0)}
+        onOpenCart={openCart}
+        onOpenChat={() => setChatOpen(true)}
+        onSignOut={signOut}
+      />
+
+      <main id="content" ref={main} tabIndex={-1}>
+        {view === 'books' && (
+          <Catalogue
+            books={books}
+            totalCount={booksResult?.totalCount ?? 0}
+            loading={loading}
+            error={error}
+            filters={filters}
+            onGenre={(genre) => navigate({ view: 'books', filters: { ...filters, genre } })}
+            onText={filterByText}
+            onClear={() => navigate({ view: 'books' })}
+            onRetry={reloadBooks}
+            onAsk={() => setChatOpen(true)}
+            cart={cart}
+            onBuyNow={setBuying}
+            onAddToCart={addToCart}
+            foundId={foundId}
+            onFoundDone={clearFound}
+          />
+        )}
+        {view === 'work' && route.id !== null && (
+          <WorkPage
+            key={page}
+            client={customerClient}
+            bookId={route.id}
+            book={books.find((book) => book.id === route.id)}
+            filters={filters}
+            isMerchant={isMerchant}
+            onBought={reloadBooks}
+            onShowCreation={(id) => navigate({ view: 'shelf', id })}
+          />
+        )}
+        {view === 'shelves' && <CreationsList client={customerClient} />}
+        {view === 'shelf' && route.id !== null && (
+          <CreationPage key={page} client={customerClient} creationId={route.id} username={user.username} />
+        )}
+        {view === 'add' && merchantClient && (
+          <AddBookForm
+            client={merchantClient}
+            onDone={() => {
+              navigate({ view: 'books' });
+              reloadBooks();
             }}
-          >
-            Shelves &amp; bundles
-          </button>
-          {isMerchant && merchantClient && (
-            <>
-              <button onClick={() => { setMerchantView('add'); setWorkBookId(null); setCreationId(null); setShowCreations(false); }}>
-                Add book
-              </button>
-              <button onClick={() => { setMerchantView('review'); setWorkBookId(null); setCreationId(null); setShowCreations(false); }}>
-                Review band
-              </button>
-              <button onClick={() => { setMerchantView('books'); setCreationId(null); setShowCreations(false); }}>
-                Books
-              </button>
-            </>
-          )}
-          <ThemeToggle />
-          <button onClick={handleLogout}>Logout</button>
-        </div>
-      </header>
+          />
+        )}
+        {view === 'review' && merchantClient && <ReviewBand client={merchantClient} />}
+      </main>
 
-      <div className="main-content">
-        <FilterPanel
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          genreFilter={genreFilter}
-          setGenreFilter={setGenreFilter}
-          authorFilter={authorFilter}
-          setAuthorFilter={setAuthorFilter}
-          minPrice={minPrice}
-          setMinPrice={setMinPrice}
-          maxPrice={maxPrice}
-          setMaxPrice={setMaxPrice}
-          onClear={clearFilters}
-        />
+      <Footer />
 
-        <div className="content-area">
-          {merchantView === 'add' && merchantClient ? (
-            <AddBookForm
-              client={merchantClient}
-              onDone={() => { setMerchantView('books'); reloadBooks(); }}
-            />
-          ) : merchantView === 'review' && merchantClient ? (
-            <ReviewBand client={merchantClient} />
-          ) : creationId !== null && customerClient ? (
-            <CreationPage
-              client={customerClient}
-              creationId={creationId}
-              username={username}
-              onBack={() => setCreationId(null)}
-            />
-          ) : showCreations && customerClient ? (
-            <CreationsList
-              client={customerClient}
-              onOpen={(id) => setCreationId(id)}
-            />
-          ) : workBookId !== null && customerClient ? (
-            <WorkPage
-              client={customerClient}
-              bookId={workBookId}
-              isMerchant={isMerchant}
-              onBack={() => setWorkBookId(null)}
-              onShowCreation={(id) => {
-                setWorkBookId(null);
-                setCreationId(id);
-              }}
-            />
-          ) : (
-            <>
-              <div className="books-section">
-                <h2>Available Books ({books.length})</h2>
+      <p className="sr-only" role="status">
+        {announcement}
+      </p>
 
-                {loading && <p>Loading books...</p>}
-                {error && <p className="error">{error}</p>}
-
-                <div className="books-grid">
-                  {books.map((book) => (
-                    <BookCard
-                      key={book.id.toString()}
-                      book={book}
-                      onBuyNow={handleBuyNow}
-                      onAddToCart={addToCart}
-                      cartQuantity={getCartQuantity(book.id)}
-                      onShowWork={(book) => setWorkBookId(book.id)}
-                    />
-                  ))}
-                </div>
-
-                {!loading && books.length === 0 && (
-                  <p className="no-books">No books found. Try adjusting your filters.</p>
-                )}
-              </div>
-
-              <Cart
-                items={cart}
-                onUpdateQuantity={updateCartQuantity}
-                onRemove={removeFromCart}
-                onCheckout={handleCheckout}
-              />
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* AI Chat Assistant - Only show when authenticated */}
-      {authenticated && (
-        <Chat
-          username={username}
-          password={password}
-          onBookClick={(bookId) => {
-            // Scroll to and briefly highlight the book recommended in chat
-            const bookElement = document.querySelector(`[data-book-id="${bookId}"]`);
-            if (bookElement) {
-              bookElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              bookElement.classList.add('book-card-highlight');
-              setTimeout(() => bookElement.classList.remove('book-card-highlight'), 2000);
-            }
-          }}
+      {cartOpen && (
+        <Cart
+          items={cart}
+          removed={removed?.item ?? null}
+          onUndo={undoRemove}
+          onUpdateQuantity={updateCartQuantity}
+          onRemove={removeFromCart}
+          onCheckout={checkOut}
+          onClose={() => setCartOpen(false)}
         />
       )}
+      {buying && (
+        <BuyDialog
+          title={buying.title}
+          storeName={buying.storeName}
+          price={buying.price}
+          onBuy={() => buyNow(buying)}
+          onClose={() => setBuying(null)}
+        />
+      )}
+      {/* Stays mounted while closed, so the conversation is kept. */}
+      <Chat
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        username={user.username}
+        password={user.password}
+        onBookClick={showFoundBook}
+      />
     </div>
   );
 }

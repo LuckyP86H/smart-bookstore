@@ -1,180 +1,243 @@
-/* Reference the main CSS file for @apply support with custom theme */
-@import "../index.css" reference;
-
-/* ============================================
-   BOOK CARD - RESPONSIVE WITH DARK MODE
-   ============================================ */
-
-.book-card {
-  @apply flex flex-col;
-  @apply bg-white dark:bg-gray-800;
-  @apply rounded-xl;
-  @apply shadow-soft dark:shadow-none;
-  @apply border border-transparent dark:border-gray-700;
-  @apply overflow-hidden;
-  @apply transform hover:-translate-y-1;
-  @apply transition-all duration-300;
-  @apply hover:shadow-soft-lg dark:hover:border-primary-500/50;
+.book-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 44px 32px;
 }
 
-.book-cover {
-  @apply w-full h-48 md:h-56;
-  @apply object-cover;
-  @apply bg-gray-100 dark:bg-gray-700;
+.book {
+  --reach: 16px; /* how far the shelf runs past the book, half the column gap */
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  container-type: inline-size;
+  scroll-margin-block: 32px;
 }
 
-.book-info {
-  @apply p-4 md:p-5;
-  @apply flex-1 flex flex-col;
+/* The book stands on the shelf edge, whatever its height. */
+.book-stand {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: round(150cqi, 1px);
 }
 
-.book-title {
-  @apply text-base md:text-lg font-semibold;
-  @apply text-gray-800 dark:text-gray-100;
-  @apply leading-snug mb-1;
-  @apply line-clamp-2;
+.book-stand::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: calc(var(--reach) * -1);
+  left: calc(var(--reach) * -1);
+  height: 13px;
+  background: linear-gradient(var(--board-lit) 0 2.5px, var(--board) 2.5px);
+  box-shadow: var(--shade-board);
 }
 
-.book-author {
-  @apply text-sm;
-  @apply text-gray-500 dark:text-gray-400;
-  @apply italic mb-2;
+.book-stand > :is(.jacket, .cover-image) {
+  transition: transform 0.18s ease-out;
 }
 
-.book-genre {
-  @apply inline-block;
-  @apply px-3 py-1;
-  @apply text-xs font-medium;
-  @apply bg-primary-100 dark:bg-primary-900/30;
-  @apply text-primary-700 dark:text-primary-300;
-  @apply rounded-full;
-  @apply mb-3;
-  @apply capitalize;
-  @apply w-fit;
-}
-
-.book-rating {
-  @apply flex items-center gap-1;
-  @apply mb-3;
-}
-
-.star {
-  @apply text-lg;
-  @apply text-gray-300 dark:text-gray-600;
-}
-
-.star.filled {
-  @apply text-amber-400;
-}
-
-.rating-value {
-  @apply text-sm;
-  @apply text-gray-500 dark:text-gray-400;
-  @apply ml-1;
-}
-
-.book-meta {
-  @apply flex justify-between items-center;
-  @apply p-3;
-  @apply bg-gray-50 dark:bg-gray-700/50;
-  @apply rounded-lg;
-  @apply mb-3;
+.book:hover .book-stand > :is(.jacket, .cover-image) {
+  transform: translateY(-6px);
 }
 
 .book-price {
-  @apply text-xl md:text-2xl font-bold;
-  @apply text-primary-600 dark:text-primary-400;
+  position: absolute;
+  z-index: 2;
+  top: calc(100% - 3px);
+  left: 0;
+  padding: 8px 12px;
+  border-top: 3px solid var(--gold);
+  border-radius: 0 0 var(--round-s) var(--round-s);
+  background: var(--ticket);
+  color: var(--gold-ink);
+  font: 400 1.25rem/1 var(--head);
+  box-shadow: var(--shade-ticket);
 }
 
 .book-stock {
-  @apply text-xs font-semibold;
-  @apply text-emerald-600 dark:text-emerald-400;
+  position: absolute;
+  top: calc(100% + 17px);
+  right: 0;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
-.book-stock.out-of-stock {
-  @apply text-red-600 dark:text-red-400;
+.book-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding-top: 48px;
 }
 
-.book-stock.low-stock {
-  @apply text-amber-600 dark:text-amber-400;
+.book-title {
+  font-size: 1.22rem;
+  line-height: 1.2;
 }
 
-.cart-indicator {
-  @apply text-xs font-medium;
-  @apply text-primary-600 dark:text-primary-400;
-  @apply bg-primary-50 dark:bg-primary-900/30;
-  @apply px-2 py-1 rounded;
-  @apply text-center mb-2;
+.book-title > *,
+.book-description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.book-title a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.18em;
+}
+
+.book-title a:focus-visible {
+  outline-offset: -1px;
+}
+
+.book-author {
+  overflow: hidden;
+  margin-top: 2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-record {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: var(--t-sm);
+}
+
+.book-record .stars {
+  color: var(--link);
+}
+
+.book-record b + .book-sold {
+  margin-left: auto;
+}
+
+.book-sold,
+.book-store {
+  color: var(--muted);
 }
 
 .book-description {
-  @apply text-sm leading-relaxed;
-  @apply text-gray-600 dark:text-gray-400;
-  @apply mb-4 flex-1;
-  @apply line-clamp-3;
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.35;
+}
+
+.book-store {
+  margin-top: 4px;
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+
+.book-in-cart {
+  margin-top: 8px;
+  color: var(--ok);
+  font-size: var(--t-sm);
+  font-weight: 700;
 }
 
 .book-actions {
-  @apply grid grid-cols-2 gap-2;
-  @apply mt-auto;
+  display: flex;
+  gap: 4px;
+  margin-top: 12px;
 }
 
-.btn-buy-now,
-.btn-add-cart {
-  @apply py-2.5 px-3;
-  @apply text-sm font-semibold;
-  @apply rounded-lg;
-  @apply transition-all duration-200;
-  @apply cursor-pointer;
-  @apply disabled:opacity-50 disabled:cursor-not-allowed;
+.book-actions .btn-line {
+  flex: 1;
+  padding-inline: 8px;
 }
 
-.btn-buy-now {
-  @apply bg-gradient-to-r from-primary-600 to-accent-500;
-  @apply text-white;
-  @apply hover:from-primary-700 hover:to-accent-600;
-  @apply hover:-translate-y-0.5 hover:shadow-lg;
-  @apply disabled:hover:translate-y-0 disabled:hover:shadow-none;
-  @apply border-none;
+.book-actions .btn-line:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--go);
+  color: var(--go-ink);
+  box-shadow: none;
 }
 
-.btn-add-cart {
-  @apply bg-transparent;
-  @apply text-primary-600 dark:text-primary-400;
-  @apply border-2 border-primary-500 dark:border-primary-400;
-  @apply hover:bg-primary-600 hover:text-white hover:border-primary-600;
-  @apply dark:hover:bg-primary-600 dark:hover:text-white;
-}
-
-.book-sold {
-  @apply text-center mt-3;
-  @apply text-sm font-semibold;
-  @apply text-orange-500 dark:text-orange-400;
-}
-
-/* Flash highlight when a book is opened from an AI chat recommendation */
-.book-card-highlight {
-  outline: 3px solid var(--color-primary-500);
-  outline-offset: 2px;
-  transition: outline-color 0.4s ease;
-}
-
-/* P4: the title doubles as the work-page link when the host wires it. */
-.book-title-button {
+.book-actions .btn-line:disabled {
   background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  text-align: left;
+  box-shadow: inset 0 0 0 1.5px var(--rule);
 }
 
-.book-title-button:hover {
-  text-decoration: underline;
+/* Shown briefly when the assistant points to a book. */
+.book-found .book-stand > :is(.jacket, .cover-image) {
+  outline: 4px solid var(--gold);
+  outline-offset: 4px;
 }
 
-/* P4 §4.4 disclosure: synthetic listings are labelled, never passed
-   off as real inventory. The .synthetic-badge definition itself lives
-   in synthetic-badge.css — one shared definition for BookCard and
-   WorkPage (fix round 2026-11-16 dedupe). */
+.book-ghost .jacket {
+  background: linear-gradient(90deg, var(--rule) 0 5%, var(--wall-2) 5%);
+  box-shadow: none;
+}
+
+.book-ghost .jacket::after {
+  display: none;
+}
+
+.book-ghost .book-text > span {
+  height: 16px;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: var(--wall-2);
+}
+
+.book-ghost .book-text > span + span {
+  width: 60%;
+}
+
+/* Too narrow for the ticket and the stock side by side. */
+@container (max-width: 176px) {
+  .book-stock {
+    top: calc(100% + 40px);
+    right: auto;
+    left: 0;
+  }
+
+  .book-text {
+    padding-top: 66px;
+  }
+}
+
+@media (max-width: 1340px) {
+  .book-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    column-gap: 28px;
+  }
+
+  .book {
+    --reach: 14px;
+  }
+}
+
+@media (max-width: 1060px) {
+  .book-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .book-actions {
+    flex-wrap: wrap;
+  }
+
+  .book-actions .btn-line {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 720px) {
+  .book-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 36px 22px;
+  }
+
+  .book {
+    --reach: 11px;
+  }
+
+  .book-title {
+    font-size: 1.15rem;
+  }
+}

@@ -65,3 +65,7 @@ scripts/seed/.verify_f3_rollback.bundle.mjs
 
 # Schema gate harness logs (scripts/schema/run_gate.sh)
 scripts/schema/gate-logs/
+
+# Design review screenshots and logs
+.taste-skill/
+.hallmark/

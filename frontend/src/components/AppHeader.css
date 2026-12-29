@@ -1,0 +1,199 @@
+.app-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 36px;
+  height: 76px;
+}
+
+.brand {
+  padding-block: 8px;
+  font: 400 1.8rem/1.12 var(--head);
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 20;
+  top: 8px;
+  left: 8px;
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app-nav {
+  display: flex;
+  gap: 4px;
+}
+
+.app-nav a {
+  padding: 10px 12px;
+  border-radius: var(--round-s);
+  color: var(--case-ink-2);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.app-nav a:hover {
+  background: var(--case-deep);
+  color: var(--case-ink);
+}
+
+.app-nav a[aria-current] {
+  border-radius: 0;
+  color: var(--case-ink);
+  box-shadow: inset 0 -3px 0 var(--gold);
+}
+
+.app-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.app-tools .menu > .btn {
+  color: var(--case-ink-2);
+  font-size: var(--t-md);
+  font-weight: 500;
+  padding-inline: 10px;
+}
+
+.app-ask,
+.app-tools .app-menu > .btn {
+  box-shadow: inset 0 0 0 1.5px var(--case-ink-2);
+}
+
+.app-tools .app-menu > .btn {
+  padding-inline: 14px;
+  color: var(--case-ink);
+  font-size: var(--t-sm);
+  font-weight: 700;
+}
+
+.app-tools .btn:not(.app-cart, .menu-panel .btn):hover {
+  background: var(--case-deep);
+}
+
+.app-cart {
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+
+.app-cart:hover {
+  filter: brightness(1.06);
+}
+
+.menu {
+  position: relative;
+}
+
+.menu.app-menu {
+  display: none;
+}
+
+.menu-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  min-width: 220px;
+  padding: 8px;
+  border-radius: var(--round-m);
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: var(--shade-float);
+}
+
+.menu-panel p {
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.case .menu-panel :focus-visible {
+  outline-color: var(--focus);
+  outline-offset: 0;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding-inline: 12px;
+  border-radius: var(--round-s);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.menu-item:hover {
+  background: var(--wall-2);
+}
+
+.menu-item[aria-current] {
+  box-shadow: inset 4px 0 0 var(--gold);
+}
+
+@media (max-width: 1340px) {
+  .app-header {
+    gap: 20px;
+  }
+
+  .app-nav a {
+    padding-inline: 8px;
+  }
+
+  .brand {
+    font-size: 1.6rem;
+  }
+}
+
+@media (max-width: 1160px) {
+  .app-nav,
+  .app-tools .wide-only {
+    display: none;
+  }
+
+  .menu.app-menu {
+    display: block;
+  }
+}
+
+@media (max-width: 720px) {
+  .app-header {
+    height: 64px;
+  }
+
+  .brand {
+    font-size: 1.4rem;
+  }
+
+  .app-tools .btn {
+    padding-inline: 12px;
+  }
+}
+
+@media (max-width: 350px) {
+  .app-header {
+    gap: 8px;
+  }
+
+  .brand {
+    font-size: 1.06rem;
+  }
+
+  .app-tools :is(.btn, .app-menu > .btn) {
+    padding-inline: 8px;
+  }
+}

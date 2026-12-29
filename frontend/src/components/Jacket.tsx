@@ -1,0 +1,60 @@
+import { useState } from 'react';
+import type { Genre } from '../gen/bookstore_pb';
+import { genreSlug } from '../lib/genres';
+import './bookcase.css';
+
+const DESIGNS = ['sun', 'label', 'arches', 'stripes', 'initial', 'peak', 'frame', 'waves'];
+// Cloths whose lettering colour also works as a background.
+const TURNS = new Set(['technology', 'biography', 'non-fiction', 'self-help', 'business', 'children']);
+
+const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + (c.codePointAt(0) ?? 0)) >>> 0, 7);
+
+interface JacketProps {
+  title: string;
+  author: string;
+  genre: Genre;
+}
+
+/** A drawn jacket in the genre's cloth. The same title always gets the same one. */
+export function Jacket({ title, author, genre }: JacketProps) {
+  const slug = genreSlug(genre);
+  const short = title.split(':')[0].trim() || 'Untitled';
+  const h = hash(short);
+  const design = DESIGNS[h % DESIGNS.length];
+  const turned = (h >> 5) % 3 === 1 && TURNS.has(slug);
+  const wide = /[^\p{Script=Latin}\p{P}\p{N}\p{Zs}]/u.test(short);
+  const size =
+    short.length > (wide ? 12 : 34)
+      ? ' jacket-title-longest'
+      : short.length > 17 || (!wide && short.split(' ').some((w) => w.length > 9))
+        ? ' jacket-title-long'
+        : '';
+  return (
+    <div className={`jacket design-${design} cloth-${slug}${turned ? ' jacket-turned' : ''}`} aria-hidden="true">
+      <span className="jacket-art">
+        {design === 'initial' && [...short.replace(/^(The|An?) /, '')][0]}
+      </span>
+      <span className={`jacket-title${size}`}>{short}</span>
+      <span className="jacket-author">{author.split(',')[0]}</span>
+    </div>
+  );
+}
+
+/** The cover image, or a drawn jacket when there is none or it will not load. */
+export function Cover({ src, ...book }: JacketProps & { src: string }) {
+  const [failed, setFailed] = useState('');
+  if (!src || failed === src) return <Jacket {...book} />;
+  return (
+    <img
+      className="cover-image"
+      src={src}
+      alt=""
+      loading="lazy"
+      onError={() => setFailed(src)}
+      onLoad={(e) => {
+        // Open Library answers "no cover" with a 1x1 image.
+        if (e.currentTarget.naturalWidth < 10) setFailed(src);
+      }}
+    />
+  );
+}

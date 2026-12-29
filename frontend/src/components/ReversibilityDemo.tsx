@@ -6,7 +6,8 @@ import type {
   GetWorkResponse,
   WorkSnapshot,
 } from '../gen/bookstore_pb';
-import './WorkPage.css';
+import { errorText } from '../lib/errors';
+import './ReversibilityDemo.css';
 
 // The GATED reversibility demo (plan §9 Step 7, PR 6). This surface
 // renders ONLY when GetWork reports demo_enabled (the Worker's
@@ -26,15 +27,41 @@ interface ReversibilityDemoProps {
   onChanged: () => void;
 }
 
-function snapshotLine(label: string, s: WorkSnapshot | undefined) {
-  if (!s) return null;
+type Row = [label: string, snapshot: WorkSnapshot | undefined];
+
+function Snapshots({ caption, rows, assertions }: { caption: string; rows: Row[]; assertions: number }) {
   return (
-    <li>
-      {label}: {s.reviewCount} review{s.reviewCount === 1 ? '' : 's'}
-      {s.reviewCount > 0 ? ` · average ${s.meanRating.toFixed(1)}` : ''} ·{' '}
-      {s.verifiedReviewCount} verified · {s.offerCount} offer
-      {s.offerCount === 1 ? '' : 's'}
-    </li>
+    <div className="snapshots" role="status">
+      <table>
+        <caption>{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Book page</th>
+            <th scope="col">Reviews</th>
+            <th scope="col">Average</th>
+            <th scope="col">Verified</th>
+            <th scope="col">Offers</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(
+            ([label, s]) =>
+              s && (
+                <tr key={label}>
+                  <th scope="row">{label}</th>
+                  <td>{s.reviewCount}</td>
+                  <td>{s.reviewCount > 0 ? s.meanRating.toFixed(1) : 'None'}</td>
+                  <td>{s.verifiedReviewCount}</td>
+                  <td>{s.offerCount}</td>
+                </tr>
+              ),
+          )}
+        </tbody>
+      </table>
+      <p>
+        Assertions naming this listing: <b>{assertions}</b> (unchanged)
+      </p>
+    </div>
   );
 }
 
@@ -63,7 +90,7 @@ function ReversibilityDemo({ client, work, onChanged }: ReversibilityDemoProps) 
       setRejoined(null);
       onChanged();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Split failed');
+      setMessage(errorText(err, 'The split failed.'));
     } finally {
       setBusy(false);
     }
@@ -81,56 +108,78 @@ function ReversibilityDemo({ client, work, onChanged }: ReversibilityDemoProps) 
       setRejoined(response);
       onChanged();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Rejoin failed');
+      setMessage(errorText(err, 'The rejoin failed.'));
     } finally {
       setBusy(false);
     }
   };
 
+  const isSplit = split !== null && rejoined === null;
+
   return (
-    <section className="work-demo">
-      <h3>Reversibility demo — split this fixture work</h3>
-      <p className="work-empty">
-        Demo only (enabled by the operator): splitting rewrites the derived links and
-        appends a receipt; reviews stay attached to their listings and un-merge through
-        the current link. Assertions are never touched — watch the count.
+    <section className="reversibility">
+      <h2>Reversibility demo</h2>
+      <p>
+        Demo only, turned on by the operator. Splitting rewrites the derived links and adds a receipt.
+        Reviews stay with their listings, and assertions are never touched: watch the count.
       </p>
-      <div className="work-create-row">
-        <select
-          value={pick}
-          onChange={(e) => setPick(e.target.value)}
-          aria-label="Listing to split off"
-          disabled={split !== null && rejoined === null}
+      <div className="reversibility-row">
+        <label className="field">
+          Listing to split off
+          <select value={pick} onChange={(e) => setPick(e.target.value)} disabled={isSplit}>
+            {/* Once split off, the listing is no longer among this work's offers. */}
+            {isSplit && !work.offers.some((offer) => offer.listingId.toString() === pick) && (
+              <option value={pick}>{pick}, split off</option>
+            )}
+            {work.offers.map((offer) => (
+              <option key={offer.listingId.toString()} value={offer.listingId.toString()}>
+                {offer.listingId.toString()}, {offer.storeName}, ${offer.price.toFixed(2)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="btn btn-line"
+          onClick={doSplit}
+          disabled={busy || pick === '' || isSplit}
         >
-          {work.offers.map((offer) => (
-            <option key={offer.listingId.toString()} value={offer.listingId.toString()}>
-              Listing {offer.listingId.toString()} · {offer.storeName} · $
-              {offer.price.toFixed(2)}
-            </option>
-          ))}
-        </select>
-        <button onClick={doSplit} disabled={busy || pick === '' || (split !== null && rejoined === null)}>
           Split this listing off
         </button>
-        <button onClick={doRejoin} disabled={busy || splitListing === null || rejoined !== null}>
+        <button
+          type="button"
+          className="btn btn-line"
+          onClick={doRejoin}
+          disabled={busy || splitListing === null || rejoined !== null}
+        >
           Rejoin it
         </button>
       </div>
-      {message && <p className="error">{message}</p>}
+      {message && (
+        <p className="field-error" role="alert">
+          {message}
+        </p>
+      )}
       {split && (
-        <ul className="work-demo-results">
-          {snapshotLine('Before split — this work', split.before)}
-          {snapshotLine('After split — this work', split.after)}
-          {snapshotLine('After split — the split-off work', split.splitWork)}
-          <li>Assertions naming the split listing: {split.assertionsCount} (unchanged)</li>
-        </ul>
+        <Snapshots
+          caption="Split"
+          rows={[
+            ['This one, before', split.before],
+            ['This one, after', split.after],
+            ['The split-off one', split.splitWork],
+          ]}
+          assertions={split.assertionsCount}
+        />
       )}
       {rejoined && (
-        <ul className="work-demo-results">
-          {snapshotLine('Before rejoin — this work', rejoined.before)}
-          {snapshotLine('After rejoin — this work (merged again)', rejoined.after)}
-          <li>Assertions naming the rejoined listing: {rejoined.assertionsCount} (unchanged)</li>
-        </ul>
+        <Snapshots
+          caption="Rejoined"
+          rows={[
+            ['This one, before', rejoined.before],
+            ['This one, merged again', rejoined.after],
+          ]}
+          assertions={rejoined.assertionsCount}
+        />
       )}
     </section>
   );

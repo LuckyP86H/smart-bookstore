@@ -2,7 +2,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { createCustomerClient } from '../api/client';
 import type { GetWorkResponse, WorkOffer } from '../gen/bookstore_pb';
+import { Genre } from '../gen/bookstore_pb';
+import type { Book } from '../gen/bookstore_pb';
+import { errorText } from '../lib/errors';
+import { capital, kindLabel, plural } from '../lib/format';
+import { genreLabel, genreSlug } from '../lib/genres';
+import Link from './Link';
+import type { Filters } from '../lib/route';
+import { usePageTitle } from '../lib/usePageTitle';
+import BuyDialog from './BuyDialog';
+import { Cover } from './Jacket';
 import ReversibilityDemo from './ReversibilityDemo';
+import Stars from './Stars';
 import './WorkPage.css';
 import './synthetic-badge.css';
 
@@ -35,24 +46,58 @@ import './synthetic-badge.css';
 
 type CustomerClient = ReturnType<typeof createCustomerClient>;
 
+const KINDS = ['shelf', 'bundle', 'reading_list', 'derived_entry'];
+
 interface WorkPageProps {
   client: CustomerClient;
   bookId: bigint;
-  onBack: () => void;
-  onShowCreation?: (creationId: bigint) => void;
+  /** The listing this page was opened from, when the catalogue has it. */
+  book?: Book;
+  /** Restored by "Back to books". */
+  filters: Filters;
+  onBought: () => void;
+  onShowCreation: (creationId: bigint) => void;
   /** The reversibility demo is merchants only (the server enforces it). */
   isMerchant?: boolean;
 }
 
-function WorkPage({ client, bookId, onBack, onShowCreation, isMerchant = false }: WorkPageProps) {
+function WorkPage({
+  client,
+  bookId,
+  book: listedBook,
+  filters,
+  onBought,
+  onShowCreation,
+  isMerchant = false,
+}: WorkPageProps) {
   const [work, setWork] = useState<GetWorkResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
-  const [buyMessage, setBuyMessage] = useState<string | null>(null);
+  const [buying, setBuying] = useState<WorkOffer | null>(null);
   const [shelfTitle, setShelfTitle] = useState('');
   const [shelfKind, setShelfKind] = useState('shelf');
   const [shelfMessage, setShelfMessage] = useState<string | null>(null);
   const [creatingShelf, setCreatingShelf] = useState(false);
+  const [fetchedBook, setFetchedBook] = useState<Book | null>(null);
+  const book = listedBook ?? fetchedBook;
+  usePageTitle(work?.title ?? 'Book');
+
+  // GetWork carries no cover or genre. The catalogue usually has them; from a
+  // shared link it may not, so ask once. Without them a plain jacket is drawn.
+  const known = book !== null;
+  useEffect(() => {
+    if (known) return;
+    let cancelled = false;
+    client.getBookDetails({ bookId }).then(
+      (response) => {
+        if (!cancelled) setFetchedBook(response.book ?? null);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [client, bookId, known]);
 
   const reload = useCallback(() => setReloadTick((t) => t + 1), []);
 
@@ -63,13 +108,14 @@ function WorkPage({ client, bookId, onBack, onShowCreation, isMerchant = false }
         const response = await client.getWork({ bookId });
         if (!cancelled) {
           setWork(response);
+          setError(null);
         }
       } catch (err) {
         if (cancelled) return;
         if (err instanceof ConnectError && err.code === Code.NotFound) {
           setError('This book is not linked to a work page yet.');
         } else {
-          setError(err instanceof Error ? err.message : 'Failed to load the work page');
+          setError(errorText(err, 'The page could not be loaded.'));
         }
       }
     })();
@@ -79,16 +125,9 @@ function WorkPage({ client, bookId, onBack, onShowCreation, isMerchant = false }
   }, [client, bookId, reloadTick]);
 
   const buyOffer = async (offer: WorkOffer) => {
-    setBuyMessage(null);
-    try {
-      await client.purchaseBook({ bookId: offer.listingId, quantity: 1 });
-      setBuyMessage(
-        `Purchased "${work?.title}" from ${offer.storeName} for $${offer.price.toFixed(2)}.`,
-      );
-      reload();
-    } catch (err) {
-      setBuyMessage(err instanceof Error ? err.message : 'Purchase failed');
-    }
+    await client.purchaseBook({ bookId: offer.listingId, quantity: 1 });
+    reload();
+    onBought();
   };
 
   const createShelf = async () => {
@@ -102,139 +141,186 @@ function WorkPage({ client, bookId, onBack, onShowCreation, isMerchant = false }
         listingIds: work.offers.map((o) => o.listingId),
       });
       if (response.creation) {
-        setShelfMessage(
-          `Created "${response.creation.title}" — its derivation (these ${response.creation.memberCount} listings, by ${response.creation.createdBy}) is recorded on its page.`,
-        );
-        if (onShowCreation) {
-          onShowCreation(response.creation.id);
-        }
+        onShowCreation(response.creation.id);
       }
     } catch (err) {
-      setShelfMessage(err instanceof Error ? err.message : 'Could not create the shelf');
+      setShelfMessage(errorText(err, 'It could not be saved.'));
     } finally {
       setCreatingShelf(false);
     }
   };
 
+  const back = (
+    <Link className="back-link" to={{ view: 'books', filters }}>
+      Back to books
+    </Link>
+  );
+
+  if (!work) {
+    return (
+      <div className="wrap page">
+        {back}
+        {error ? (
+          <>
+            <h1>This page didn’t load</h1>
+            <p className="lead" role="alert">
+              {error}
+            </p>
+          </>
+        ) : (
+          <p role="status">Loading the book</p>
+        )}
+      </div>
+    );
+  }
+
+  const genre = book?.genre ?? Genre.GENRE_UNSPECIFIED;
+  const hasDemoReviews = work.reviews.some((entry) => entry.isSynthetic);
+
   return (
-    <div className="work-page">
-      <button className="work-back" onClick={onBack}>
-        ← Back to books
-      </button>
-
-      {error && <p className="error">{error}</p>}
-      {!work && !error && <p>Loading work…</p>}
-
-      {work && (
-        <>
-          <h2 className="work-title">{work.title}</h2>
-          {work.authorDisplay && <p className="work-author">by {work.authorDisplay}</p>}
-
-          {work.hasSyntheticListings && (
-            <p className="work-synthetic-banner">
-              ⚠️ Demo data: some listings on this page are synthetic fixtures, not real
-              inventory.
-            </p>
-          )}
-
-          {work.summaryEn && <p className="work-summary">{work.summaryEn}</p>}
-          {work.summaryZh && <p className="work-summary">{work.summaryZh}</p>}
-
-          {work.categories.length > 0 && (
-            <div className="work-categories">
-              {work.categories.map((category) => (
-                <span key={category} className="work-category-chip">
-                  {category}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* AXIS 1 — the work's own aggregated rating, over the merged
-              review set, always with exact denominators (§8). */}
-          <section className="work-trust-axis work-trust-work">
-            <h3>Work rating — all stores combined</h3>
-            <p className="work-aggregates">
-              {work.reviewCount} review{work.reviewCount === 1 ? '' : 's'}
-              {work.reviewCount > 0
-                ? ` · average ${work.meanRating.toFixed(1)} across those ${work.reviewCount}`
-                : ' · no average yet'}
-              {work.reviews.some((entry) => entry.isSynthetic) &&
-                ' · includes demo reviews (badged below)'}
-            </p>
-            <p className="work-aggregates">
-              {work.verifiedReviewCount} verified purchase
-              {work.verifiedReviewCount === 1 ? '' : 's'}
-              {work.verifiedReviewCount > 0
-                ? ` · average ${work.verifiedMeanRating.toFixed(1)} across those ${work.verifiedReviewCount}`
-                : ''}
-            </p>
-            {work.offers.length > 0 && (
-              <p className="work-aggregates">
-                {work.offers.length} offer{work.offers.length === 1 ? '' : 's'} · prices
-                from ${work.minPrice.toFixed(2)} to ${work.maxPrice.toFixed(2)}
-              </p>
+    <article>
+      <div className="niche">
+        <div className="wrap work-hero">
+          {back}
+          <div className="work-cover">
+            <Cover
+              src={book?.coverImageUrl ?? ''}
+              title={work.title}
+              author={work.authorDisplay}
+              genre={genre}
+            />
+          </div>
+          <div className="work-heading">
+            <h1>{work.title}</h1>
+            {work.authorDisplay && <p className="work-author">{work.authorDisplay}</p>}
+          </div>
+          <div className="work-about">
+            {work.summaryEn && <p>{work.summaryEn}</p>}
+            {work.summaryZh && <p lang="zh">{work.summaryZh}</p>}
+            {(genre !== Genre.GENRE_UNSPECIFIED || work.categories.length > 0) && (
+              <ul className="work-categories">
+                {genre !== Genre.GENRE_UNSPECIFIED && (
+                  <li className={`work-genre cloth-${genreSlug(genre)}`}>{genreLabel(genre)}</li>
+                )}
+                {work.categories.map((category) => (
+                  <li key={category}>{category}</li>
+                ))}
+              </ul>
             )}
-          </section>
+          </div>
 
-          <h3>Editions</h3>
-          {work.editions.length === 0 ? (
-            <p className="work-empty">No catalogue editions recorded for this work yet.</p>
-          ) : (
-            <ul className="work-editions">
-              {work.editions.map((edition) => (
-                <li key={edition.editionId.toString()}>
-                  <span className="work-edition-title">{edition.title}</span>
-                  {edition.publisher && <> · {edition.publisher}</>}
-                  {edition.publishYear > 0 && <> · {edition.publishYear}</>}
-                  {edition.language && <> · {edition.language}</>}
-                  {edition.pageCount > 0 && <> · {edition.pageCount} pages</>}
-                  {edition.isbn13 && <> · ISBN {edition.isbn13}</>}
-                </li>
-              ))}
-            </ul>
+          {/* AXIS 1: the work's own aggregated rating, over the merged
+              review set, always with exact denominators (§8). */}
+          <section className="work-rating" aria-label="Rating across every store">
+            <dl>
+              <div>
+                <dt className="work-score">
+                  {work.reviewCount > 0 ? (
+                    <>
+                      {work.meanRating.toFixed(1)} <Stars rating={work.meanRating} size={19} />
+                    </>
+                  ) : (
+                    'No rating yet'
+                  )}
+                </dt>
+                <dd>
+                  {work.reviewCount > 0
+                    ? `Average of ${plural(work.reviewCount, 'review')} from every store`
+                    : 'No reviews from any store'}
+                  {hasDemoReviews && ', demo reviews included'}
+                </dd>
+              </div>
+              <div>
+                <dt>
+                  {work.verifiedReviewCount > 0 ? (
+                    <>
+                      {work.verifiedMeanRating.toFixed(1)} <Stars rating={work.verifiedMeanRating} size={16} />
+                    </>
+                  ) : (
+                    '0 verified'
+                  )}
+                </dt>
+                <dd>
+                  {work.verifiedReviewCount > 0
+                    ? `Average of ${plural(work.verifiedReviewCount, 'verified purchase')}`
+                    : 'No verified purchases among the reviews'}
+                </dd>
+              </div>
+              {work.offers.length > 0 && (
+                <div>
+                  <dt>
+                    ${work.minPrice.toFixed(2)}
+                    {work.maxPrice > work.minPrice && ` to $${work.maxPrice.toFixed(2)}`}
+                  </dt>
+                  <dd>{plural(work.offers.length, 'offer')}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+        </div>
+      </div>
+      <div className="board" />
+
+      {work.hasSyntheticListings && (
+        <div className="demo-notice">
+          <p className="wrap">
+            <b>Demo data.</b> Some listings on this page are synthetic fixtures, not real inventory.
+          </p>
+        </div>
+      )}
+
+      <div className="wrap columns">
+        <div>
+          {error && (
+            <p className="message message-bad" role="alert">
+              {error} What you see may be out of date.
+            </p>
           )}
 
-          {/* AXIS 2 — each offer's seller signals: that listing's own
-              rating (with its own denominator), its own sales and
-              stock. Kept in this section, never merged into axis 1. */}
-          <section className="work-trust-axis work-trust-sellers">
-            <h3>Offers — seller signals per store</h3>
-            {buyMessage && <p className="work-buy-message">{buyMessage}</p>}
+          {/* AXIS 2: each offer's seller signals, that listing's own rating
+              (with its own denominator), its own sales and stock. Kept in
+              this section, never merged into axis 1. */}
+          <section>
+            <h2>Offers by store</h2>
             {work.offers.length === 0 ? (
-              <p className="work-empty">No stores currently list this work.</p>
+              <p className="quiet">No store lists this book right now.</p>
             ) : (
-              <ul className="work-offers">
+              <ul>
                 {work.offers.map((offer) => (
-                  <li key={offer.listingId.toString()} className="work-offer">
-                    <span className="work-offer-store">{offer.storeName}</span>
-                    <span className="work-offer-price">${offer.price.toFixed(2)}</span>
-                    <span>
-                      {offer.stockQuantity > 0
-                        ? `${offer.stockQuantity} in stock`
-                        : 'out of stock'}
-                    </span>
-                    {offer.reviewCount > 0 ? (
-                      <span>
-                        ★ {offer.averageRating.toFixed(1)} from {offer.reviewCount}{' '}
-                        review{offer.reviewCount === 1 ? '' : 's'} of this listing
-                      </span>
-                    ) : (
-                      <span>no reviews of this listing yet</span>
-                    )}
-                    {offer.totalSold > 0 && <span>{offer.totalSold} sold</span>}
-                    {offer.isbn && <span>ISBN {offer.isbn}</span>}
-                    {offer.isSynthetic && (
-                      <span className="synthetic-badge">Demo data</span>
-                    )}
+                  <li key={offer.listingId.toString()} className="offer">
+                    <span className="offer-price">${offer.price.toFixed(2)}</span>
+                    <div className="offer-text">
+                      <h3>
+                        {offer.storeName}{' '}
+                        {offer.isSynthetic && <span className="synthetic-badge">Demo data</span>}
+                      </h3>
+                      <p>
+                        {offer.stockQuantity > 0 ? (
+                          <span className={offer.stockQuantity <= 3 ? 'is-warn' : 'is-ok'}>
+                            {offer.stockQuantity} in stock
+                          </span>
+                        ) : (
+                          <span className="is-bad">Out of stock</span>
+                        )}
+                        {offer.reviewCount > 0
+                          ? `, this listing rated ${offer.averageRating.toFixed(1)} from ${plural(offer.reviewCount, 'review')}`
+                          : ', no reviews of this listing yet'}
+                        {offer.totalSold > 0 && `, ${offer.totalSold} sold`}
+                      </p>
+                      {offer.isbn && <p className="quiet">ISBN {offer.isbn}</p>}
+                    </div>
                     <button
-                      className="work-offer-buy"
-                      onClick={() => buyOffer(offer)}
+                      type="button"
+                      className="btn btn-buy"
+                      onClick={() => setBuying(offer)}
                       disabled={offer.stockQuantity <= 0}
+                      aria-label={
+                        offer.stockQuantity > 0
+                          ? `Buy from ${offer.storeName} for $${offer.price.toFixed(2)}`
+                          : `Out of stock at ${offer.storeName}`
+                      }
                     >
-                      {offer.stockQuantity > 0
-                        ? `Buy from ${offer.storeName}`
-                        : 'Out of stock'}
+                      {offer.stockQuantity > 0 ? 'Buy' : 'Out of stock'}
                     </button>
                   </li>
                 ))}
@@ -242,97 +328,148 @@ function WorkPage({ client, bookId, onBack, onShowCreation, isMerchant = false }
             )}
           </section>
 
-          <h3>Reviews — merged across stores ({work.reviewCount})</h3>
-          {work.reviews.length === 0 ? (
-            <p className="work-empty">No reviews yet.</p>
-          ) : (
-            <ul className="work-reviews">
-              {work.reviews.map((entry) => {
-                // Edition receipt (§8): the review names the edition
-                // it was written about — served per review from its
-                // listing's current link, with the page's editions
-                // list as the fallback rendering source.
-                const edition = work.editions.find(
-                  (e) => e.editionId === entry.editionId,
-                );
-                const receiptTitle = entry.editionTitle || edition?.title;
-                const receiptPublisher = entry.editionPublisher || edition?.publisher;
-                const receiptYear = entry.editionYear || edition?.publishYear || 0;
-                const receiptIsbn = entry.editionIsbn13 || edition?.isbn13;
-                return (
-                  <li key={entry.review?.id.toString()} className="work-review">
-                    <span className="work-review-rating">
-                      ★ {entry.review?.rating ?? 0}
-                    </span>
-                    <span className="work-review-text">{entry.review?.reviewText}</span>
-                    <span className="work-review-meta">
-                      — {entry.review?.customerName} · via {entry.storeName}
-                      {receiptTitle && (
-                        <>
-                          {' '}
-                          · edition “{receiptTitle}”
-                          {receiptPublisher && <> ({receiptPublisher}</>}
-                          {receiptPublisher && receiptYear > 0 && <>, {receiptYear}</>}
-                          {receiptPublisher && <>)</>}
-                          {!receiptPublisher && receiptYear > 0 && <> ({receiptYear})</>}
-                          {receiptIsbn && <> · ISBN {receiptIsbn}</>}
-                        </>
-                      )}
-                    </span>
-                    {entry.verifiedPurchase && (
-                      <span className="verified-badge">Verified purchase</span>
-                    )}
-                    {entry.isSynthetic && (
-                      <span className="synthetic-badge">Demo data</span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {work.offers.length > 0 && (
-            <section className="work-create-shelf">
-              <h3>Save these offers as a shelf or bundle</h3>
-              <p className="work-empty">
-                The creation records its derivation at birth — these{' '}
-                {work.offers.length} listings, by you, now — and that record is its
-                identity (§3.8).
-              </p>
-              <div className="work-create-row">
-                <select
-                  value={shelfKind}
-                  onChange={(e) => setShelfKind(e.target.value)}
-                  aria-label="Kind"
-                >
-                  <option value="shelf">Shelf</option>
-                  <option value="bundle">Bundle</option>
-                  <option value="reading_list">Reading list</option>
-                  <option value="derived_entry">Derived entry</option>
-                </select>
-                <input
-                  type="text"
-                  placeholder="Title, e.g. Three editions of Effective Java"
-                  value={shelfTitle}
-                  onChange={(e) => setShelfTitle(e.target.value)}
-                />
-                <button
-                  onClick={createShelf}
-                  disabled={shelfTitle.trim() === '' || creatingShelf}
-                >
-                  Create
-                </button>
-              </div>
-              {shelfMessage && <p className="work-buy-message">{shelfMessage}</p>}
-            </section>
-          )}
+          <section>
+            <h2>Reviews from every store ({work.reviewCount})</h2>
+            {work.reviews.length === 0 ? (
+              <p className="quiet">No one has reviewed this book yet.</p>
+            ) : (
+              <ul>
+                {work.reviews.map((entry) => {
+                  // Edition receipt (§8): the review names the edition
+                  // it was written about — served per review from its
+                  // listing's current link, with the page's editions
+                  // list as the fallback rendering source.
+                  const edition = work.editions.find((e) => e.editionId === entry.editionId);
+                  const receipt = entry.editionTitle || edition?.title;
+                  const imprint = [
+                    entry.editionPublisher || edition?.publisher,
+                    entry.editionYear || edition?.publishYear,
+                  ]
+                    .filter(Boolean)
+                    .join(', ');
+                  const isbn = entry.editionIsbn13 || edition?.isbn13;
+                  const rating = entry.review?.rating ?? 0;
+                  return (
+                    <li key={entry.review?.id.toString()} className="review">
+                      <p className="review-rating">
+                        <Stars rating={rating} />
+                        <span>{rating} of 5</span>
+                      </p>
+                      <div>
+                        <blockquote>{entry.review?.reviewText}</blockquote>
+                        <p>
+                          {entry.review?.customerName}, about the {entry.storeName} listing{' '}
+                          {entry.verifiedPurchase && <b className="is-ok">Verified purchase</b>}{' '}
+                          {entry.isSynthetic && <span className="synthetic-badge">Demo data</span>}
+                        </p>
+                        {receipt && (
+                          <p className="quiet">
+                            Edition: {receipt}
+                            {imprint && ` (${imprint})`}
+                            {isbn && `, ISBN ${isbn}`}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
 
           {work.demoEnabled && isMerchant && (
             <ReversibilityDemo client={client} work={work} onChanged={reload} />
           )}
-        </>
+        </div>
+
+        <aside>
+          <section>
+            <h2>Editions</h2>
+            {work.editions.length === 0 ? (
+              <p className="quiet">The catalogue has no editions of this book yet.</p>
+            ) : (
+              <ul>
+                {work.editions.map((edition) => (
+                  <li key={edition.editionId.toString()} className="edition">
+                    <h3>{edition.title}</h3>
+                    <p className="quiet">
+                      {[
+                        edition.publisher,
+                        edition.publishYear > 0 && edition.publishYear,
+                        edition.language,
+                        edition.pageCount > 0 && `${edition.pageCount} pages`,
+                        edition.isbn13 && `ISBN ${edition.isbn13}`,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {work.offers.length > 0 && (
+            <section className="card">
+              <h2>Save these offers</h2>
+              <p>
+                The new page records where it came from: {plural(work.offers.length, 'listing')}, your
+                name and today’s date.
+              </p>
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void createShelf();
+                }}
+              >
+                <label className="field">
+                  Save as
+                  <select value={shelfKind} onChange={(e) => setShelfKind(e.target.value)}>
+                    {KINDS.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {capital(kindLabel(kind))}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  Title
+                  <input
+                    type="text"
+                    placeholder="Three editions of Effective Java"
+                    value={shelfTitle}
+                    onChange={(e) => setShelfTitle(e.target.value)}
+                  />
+                </label>
+                {shelfMessage && (
+                  <p className="field-error" role="alert">
+                    {shelfMessage}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  className="btn btn-go"
+                  disabled={shelfTitle.trim() === '' || creatingShelf}
+                >
+                  {creatingShelf ? 'Saving' : `Create ${kindLabel(shelfKind)}`}
+                </button>
+              </form>
+            </section>
+          )}
+        </aside>
+      </div>
+
+      {buying && (
+        <BuyDialog
+          title={work.title}
+          storeName={buying.storeName}
+          price={buying.price}
+          onBuy={() => buyOffer(buying)}
+          onClose={() => setBuying(null)}
+        />
       )}
-    </div>
+    </article>
   );
 }
 

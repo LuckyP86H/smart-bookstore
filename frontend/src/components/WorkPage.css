@@ -1,161 +1,359 @@
-.work-page {
-  max-width: 880px;
-  margin: 0 auto;
-  padding: 1rem;
-  text-align: left;
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
 }
 
-.work-back {
-  margin-bottom: 1rem;
+.back-link:hover {
+  text-decoration-thickness: 2px;
 }
 
-.work-title {
-  margin-bottom: 0.25rem;
+.niche .back-link {
+  color: var(--case-ink-2);
+}
+
+.niche :focus-visible {
+  outline-color: var(--gold);
+}
+
+.work-hero {
+  display: grid;
+  grid-template-areas:
+    'back back back'
+    'cover heading rating'
+    'cover about rating';
+  grid-template-columns: 270px minmax(0, 1fr) 280px;
+  grid-template-rows: auto auto 1fr;
+  column-gap: 52px;
+  padding-top: 12px;
+}
+
+.work-hero > .back-link {
+  grid-area: back;
+  justify-self: start;
+}
+
+.work-cover {
+  grid-area: cover;
+  align-self: end;
+}
+
+.work-cover .cover-image {
+  width: 100%;
+}
+
+.work-heading {
+  grid-area: heading;
+}
+
+.work-heading h1 {
+  max-width: 24ch;
+  font-size: var(--t-4xl);
 }
 
 .work-author {
-  color: var(--text-secondary, #666);
-  margin-top: 0;
+  margin-top: 10px;
+  color: var(--case-ink-2);
+  font-size: 1.3rem;
 }
 
-.work-synthetic-banner {
-  border: 1px solid #d97706;
-  background: rgba(217, 119, 6, 0.12);
-  border-radius: 6px;
-  padding: 0.5rem 0.75rem;
+.work-about {
+  grid-area: about;
+  padding-bottom: 32px;
+}
+
+.work-about > p {
+  max-width: 58ch;
+  margin-top: 16px;
 }
 
 .work-categories {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0.75rem 0;
+  gap: 8px;
+  margin-top: 20px;
 }
 
-.work-category-chip {
-  border: 1px solid var(--border-color, #ccc);
-  border-radius: 999px;
-  padding: 0.1rem 0.6rem;
-  font-size: 0.85rem;
+.work-categories > li {
+  padding: 5px 12px 6px;
+  border-radius: 3px;
+  background: var(--board);
+  font-size: var(--t-sm);
+  font-weight: 500;
 }
 
-.work-editions,
-.work-offers,
-.work-reviews {
-  list-style: none;
-  padding-left: 0;
+.work-categories > .work-genre {
+  background: var(--c);
+  color: var(--f);
 }
 
-.work-editions li,
-.work-offers li,
-.work-reviews li {
-  padding: 0.4rem 0;
-  border-bottom: 1px solid var(--border-color, #e5e5e5);
+.work-rating {
+  grid-area: rating;
+  align-self: end;
+  padding-bottom: 32px;
 }
 
-.work-offer {
+.work-rating dl {
+  display: grid;
+  gap: 16px;
+}
+
+.work-rating dt {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: baseline;
-}
-
-.work-offer-store {
-  font-weight: 600;
-}
-
-.work-offer-price {
-  font-weight: 600;
-}
-
-.work-review-rating {
-  font-weight: 600;
-  margin-right: 0.5rem;
-}
-
-.work-review-meta {
-  color: var(--text-secondary, #666);
-  font-size: 0.9rem;
-}
-
-.work-empty {
-  color: var(--text-secondary, #666);
-}
-
-/* PR 6: two-axis trust (§8) — the work aggregate and the per-offer
-   seller signals live in separate, labelled sections so the two
-   denominators can never be read as one number. */
-.work-trust-axis {
-  border: 1px solid var(--border-color, #e5e5e5);
-  border-radius: 8px;
-  padding: 0.5rem 1rem 0.75rem;
-  margin: 1rem 0;
-}
-
-.work-trust-work {
-  border-left: 4px solid var(--accent-color, #2563eb);
-}
-
-.work-trust-sellers {
-  border-left: 4px solid var(--text-secondary, #666);
-}
-
-.verified-badge {
-  border: 1px solid #15803d;
-  color: #15803d;
-  border-radius: 999px;
-  padding: 0.05rem 0.5rem;
-  font-size: 0.8rem;
-  margin-left: 0.5rem;
-  white-space: nowrap;
-}
-
-.work-offer-buy {
-  margin-left: auto;
-}
-
-.work-buy-message {
-  border: 1px solid var(--border-color, #ccc);
-  border-radius: 6px;
-  padding: 0.5rem 0.75rem;
-}
-
-.work-create-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
   align-items: center;
-  margin: 0.5rem 0;
+  gap: 10px;
+  font: 400 1.6rem/1.1 var(--head);
 }
 
-.work-create-row input[type='text'] {
-  flex: 1 1 260px;
+.work-rating dt .stars {
+  color: var(--gold);
 }
 
-/* PR 6: a creation page's header IS its derivation (§8). */
-.work-derivation-header {
-  border: 1px solid var(--border-color, #ccc);
-  border-radius: 6px;
-  padding: 0.6rem 0.8rem;
-  font-size: 1.05rem;
+.work-rating .work-score {
+  color: var(--gold);
+  font-size: 2.3rem;
 }
 
-/* PR 6: the gated reversibility demo surface. */
-.work-demo {
-  border: 1px dashed var(--border-color, #999);
-  border-radius: 8px;
-  padding: 0.5rem 1rem 0.75rem;
-  margin: 1rem 0;
+.work-rating dd {
+  margin-top: 4px;
+  color: var(--case-ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.3;
 }
 
-.work-demo-results {
-  list-style: none;
-  padding-left: 0;
+.demo-notice {
+  background: var(--gold);
+  color: var(--gold-ink);
 }
 
-.work-demo-results li {
-  padding: 0.25rem 0;
+.demo-notice p {
+  padding-block: 12px;
 }
 
-/* .synthetic-badge is defined once in synthetic-badge.css (shared
-   with BookCard; fix round 2026-11-16 dedupe) — not here. */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 56px;
+  align-items: start;
+  padding-block: 40px 72px;
+}
+
+.columns h2 {
+  margin-bottom: 16px;
+  font-size: var(--t-2xl);
+}
+
+.columns .card h2 {
+  margin-bottom: 0;
+  font-size: 1.35rem;
+}
+
+.columns section + section {
+  margin-top: 44px;
+}
+
+.columns .message {
+  margin-bottom: 20px;
+}
+
+.offer {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  gap: 0 20px;
+  align-items: center;
+  margin-bottom: 12px;
+  padding-inline: 20px;
+  border-radius: var(--round-s);
+  background: var(--sheet);
+  box-shadow: var(--lift);
+}
+
+.offer-price {
+  align-self: start;
+  justify-self: start;
+  padding: 14px 12px;
+  border-top: 4px solid var(--gold);
+  border-radius: 0 0 var(--round-s) var(--round-s);
+  background: var(--ticket);
+  color: var(--gold-ink);
+  font: 400 1.4rem/1 var(--head);
+  box-shadow: var(--shade-ticket);
+}
+
+.offer-text {
+  padding-block: 14px 16px;
+}
+
+.offer h3 {
+  font-size: 1.25rem;
+}
+
+.offer p {
+  margin-top: 4px;
+  color: var(--ink-2);
+}
+
+.offer :is(.is-ok, .is-warn, .is-bad) {
+  font-weight: 500;
+}
+
+.offer .quiet {
+  margin-top: 0;
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.review {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 8px 20px;
+  padding-block: 18px 20px;
+  border-top: 2px solid var(--rule);
+}
+
+.review-rating .stars {
+  color: var(--link);
+}
+
+.review-rating span {
+  display: block;
+  color: var(--muted);
+}
+
+.review blockquote {
+  margin-bottom: 8px;
+  font: 400 1.25rem/1.4 var(--head);
+}
+
+.edition {
+  padding-block: 12px;
+  border-top: 2px solid var(--rule);
+}
+
+.edition h3 {
+  font-size: 1.1rem;
+  line-height: 1.25;
+}
+
+@media (max-width: 1340px) {
+  .work-hero {
+    grid-template-columns: 230px minmax(0, 1fr) 240px;
+    column-gap: 40px;
+  }
+
+  .work-heading h1 {
+    font-size: 2.5rem;
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 44px;
+  }
+}
+
+@media (max-width: 1060px) {
+  .work-hero {
+    grid-template-areas:
+      'back back'
+      'cover heading'
+      'cover about'
+      'rating rating';
+    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+  }
+
+  .work-cover {
+    align-self: start;
+  }
+
+  .work-rating {
+    padding-block: 24px;
+  }
+
+  .work-rating dl {
+    grid-template-columns: repeat(3, auto);
+    gap: 16px 40px;
+    justify-content: start;
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .work-hero {
+    grid-template-areas:
+      'back back'
+      'cover heading'
+      'about about'
+      'rating rating';
+    grid-template-columns: 116px minmax(0, 1fr);
+    grid-template-rows: none;
+    column-gap: 20px;
+  }
+
+  .work-heading {
+    align-self: center;
+  }
+
+  .work-heading h1 {
+    font-size: 1.65rem;
+  }
+
+  .work-author {
+    font-size: 1.1rem;
+  }
+
+  .work-about {
+    padding-bottom: 0;
+  }
+
+  .work-rating dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 20px;
+  }
+
+  .work-rating dt {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .work-rating dl > div:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .columns {
+    gap: 40px;
+    padding-block: 28px 64px;
+  }
+
+  .offer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0 16px 16px;
+  }
+
+  .offer-price {
+    order: 2;
+    font-size: 1.2rem;
+  }
+
+  .offer .btn {
+    order: 3;
+    grid-column: 1 / -1;
+  }
+
+  .review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .review-rating {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+}
