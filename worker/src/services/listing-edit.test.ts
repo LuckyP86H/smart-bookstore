@@ -153,8 +153,8 @@ describe("UpdateBook", () => {
     expect(json.code).toBe("invalid_argument");
   });
 
-  it("AddBook refuses negative fields and unknown genre without writing", async () => {
-    for (const bad of [{ price: -1 }, { publicationYear: -5 }, { pageCount: -1 }, { genre: 999 }]) {
+  it("AddBook refuses negative fields, negative stock and unknown genre without writing", async () => {
+    for (const bad of [{ price: -1 }, { publicationYear: -5 }, { pageCount: -1 }, { stockQuantity: -1 }, { genre: 999 }]) {
       const w = world();
       const res = await serveConnectRequest(new Request("https://worker.test/bookstore.v1.MerchantService/AddBook", { method: "POST", headers: { "content-type": "application/json", authorization: "Basic " + btoa(MERCHANT1.join(":")) }, body: JSON.stringify({ title: "T", author: "A", price: 1, stockQuantity: 1, ...bad }) }), ENV, w.run, { checker: createTestDoubleCredentialChecker(), begin: w.begin, pathA: { lookupEdition: async () => null }, pathbEnabled: true });
       expect(res.status).toBe(400);

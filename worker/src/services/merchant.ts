@@ -200,9 +200,9 @@ export function createMerchantService(
     }
   }
 
-function validateListingFields(req: {price:number;publicationYear:number;pageCount:number;genre:Genre}) {
-  if (!Number.isFinite(req.price) || req.price < 0 || req.publicationYear < 0 || req.pageCount < 0 || Genre[req.genre] === undefined) {
-    throw new ConnectError("price, publication year and page count must not be negative, and genre must be a known value", Code.InvalidArgument);
+function validateListingFields(req: {price:number;publicationYear:number;pageCount:number;genre:Genre;stockQuantity?:number}) {
+  if (!Number.isFinite(req.price) || req.price < 0 || req.publicationYear < 0 || req.pageCount < 0 || (req.stockQuantity !== undefined && req.stockQuantity < 0) || Genre[req.genre] === undefined) {
+    throw new ConnectError("price, publication year, page count and stock quantity must not be negative, and genre must be a known value", Code.InvalidArgument);
   }
 }
 
