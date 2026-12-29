@@ -1,4 +1,3 @@
-import { useMemo, useSyncExternalStore } from 'react';
 import { Genre } from '../gen/bookstore_pb';
 import { GENRES } from './genres';
 
@@ -32,7 +31,8 @@ export const NO_FILTERS: Filters = {
 };
 
 const VIEWS: View[] = ['books', 'work', 'shelves', 'shelf', 'add', 'edit', 'review'];
-const NAVIGATE = 'bookstore:navigate';
+/** Sent on window after navigate(); see useRoute. */
+export const NAVIGATE = 'bookstore:navigate';
 
 const price = (value: string | null): number => {
   const n = Number(value);
@@ -89,18 +89,4 @@ export function navigate(target: Target, { replace = false } = {}) {
     window.history.pushState({ y: 0 }, '', url);
   }
   window.dispatchEvent(new Event(NAVIGATE));
-}
-
-const subscribe = (onChange: () => void) => {
-  window.addEventListener('popstate', onChange);
-  window.addEventListener(NAVIGATE, onChange);
-  return () => {
-    window.removeEventListener('popstate', onChange);
-    window.removeEventListener(NAVIGATE, onChange);
-  };
-};
-
-export function useRoute(): Route {
-  const search = useSyncExternalStore(subscribe, () => window.location.search);
-  return useMemo(() => parseRoute(search), [search]);
 }

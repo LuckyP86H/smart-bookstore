@@ -4,8 +4,9 @@ import { createCustomerClient, createMerchantClient, isMerchantUser } from './ap
 import { Book } from './gen/bookstore_pb';
 import { CartItem } from './types/book';
 import { errorText } from './lib/errors';
-import { NO_FILTERS, navigate, parseRoute, useRoute } from './lib/route';
+import { NO_FILTERS, navigate, parseRoute } from './lib/route';
 import type { Filters } from './lib/route';
+import { useRoute } from './lib/useRoute';
 import AddBookForm from './components/AddBookForm';
 import AppHeader from './components/AppHeader';
 import BuyDialog from './components/BuyDialog';
