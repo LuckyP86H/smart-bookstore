@@ -489,6 +489,14 @@
   filter: var(--shade-cover);
 }
 
+/* Still laid out, so a lazy image is fetched when it comes near the screen. */
+.cover-waiting {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
 @media (max-width: 1060px) {
   .genre-shelf {
     margin-inline: calc(var(--gutter) * -1);

@@ -40,7 +40,7 @@ export function Jacket({ title, author, genre }: JacketProps) {
   );
 }
 
-/** The cover image, or a drawn jacket when there is none or it will not load. */
+/** The cover image. A drawn jacket stands in while it loads, and stays if there is no cover. */
 export function Cover({
   src,
   eager = false,
@@ -51,18 +51,23 @@ export function Cover({
   eager?: boolean;
 }) {
   const [failed, setFailed] = useState('');
+  const [loaded, setLoaded] = useState('');
   if (!src || failed === src) return <Jacket {...book} />;
   return (
-    <img
-      className="cover-image"
-      src={src}
-      alt=""
-      loading={eager ? 'eager' : 'lazy'}
-      onError={() => setFailed(src)}
-      onLoad={(e) => {
-        // Open Library answers "no cover" with a 1x1 image.
-        if (e.currentTarget.naturalWidth < 10) setFailed(src);
-      }}
-    />
+    <>
+      {loaded !== src && <Jacket {...book} />}
+      <img
+        className={loaded === src ? 'cover-image' : 'cover-waiting'}
+        src={src}
+        alt=""
+        loading={eager ? 'eager' : 'lazy'}
+        onError={() => setFailed(src)}
+        onLoad={(e) => {
+          // Open Library answers "no cover" with a 1x1 image.
+          if (e.currentTarget.naturalWidth < 10) setFailed(src);
+          else setLoaded(src);
+        }}
+      />
+    </>
   );
 }
