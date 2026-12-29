@@ -272,17 +272,32 @@ export function createMerchantService(
           Code.InvalidArgument,
         );
       }
+      // 0 means "unknown" for year/pages (proto3, as at AddBook); a
+      // negative value is never a real book and would poison the
+      // identity fields Path A/B read. Price must be a real amount.
+      if (
+        !Number.isFinite(req.price) ||
+        req.price < 0 ||
+        req.publicationYear < 0 ||
+        req.pageCount < 0 ||
+        Genre[req.genre] === undefined
+      ) {
+        throw new ConnectError(
+          "price, publication year and page count must not be negative, and genre must be a known value",
+          Code.InvalidArgument,
+        );
+      }
       let result: Awaited<ReturnType<typeof updateBookDetails>>;
       try {
         result = await updateBookDetails(run, req.bookId, identity.storeId, {
-          isbn: req.isbn,
-          title: req.title,
-          author: req.author,
+          isbn: req.isbn.trim(),
+          title: req.title.trim(),
+          author: req.author.trim(),
           genre: enumName(Genre, req.genre),
-          publisher: req.publisher,
+          publisher: req.publisher.trim(),
           publicationYear: req.publicationYear,
           pageCount: req.pageCount,
-          language: req.language,
+          language: req.language.trim(),
           coverImageUrl: req.coverImageUrl,
           description: req.description,
           price: req.price,
@@ -300,9 +315,9 @@ export function createMerchantService(
       if (identityChanged) {
         await resolveAfterWrite({
           id: book.id,
-          isbn: req.isbn,
-          title: req.title,
-          author: req.author,
+          isbn: book.isbn,
+          title: book.title,
+          author: book.author,
         });
         if (deps.pathb !== undefined && deps.pathb.enabled) {
           try {

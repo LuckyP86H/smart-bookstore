@@ -91,7 +91,7 @@ function BookCard({ book, onBuyNow, onAddToCart, cartQuantity = 0, onShowWork, o
         <p className="book-author">by {book.author}</p>
         {book.isSynthetic && <span className="synthetic-badge">Demo data</span>}
         {onEdit && (
-          <button type="button" className="book-edit-button" onClick={() => onEdit(book)}>
+          <button type="button" className="book-edit-button" aria-label={`Edit listing: ${book.title}`} onClick={() => onEdit(book)}>
             Edit listing
           </button>
         )}
