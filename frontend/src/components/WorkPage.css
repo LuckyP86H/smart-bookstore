@@ -56,7 +56,7 @@
 }
 
 .work-author {
-  margin-top: 10px;
+  margin-top: 12px;
   color: var(--case-ink-2);
   font-size: 1.3rem;
 }
@@ -79,7 +79,7 @@
 }
 
 .work-categories > li {
-  padding: 5px 12px 6px;
+  padding: 4px 12px 8px;
   border-radius: 3px;
   background: var(--board);
   font-size: var(--t-sm);
@@ -105,7 +105,7 @@
 .work-rating dt {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   font: 400 1.6rem/1.1 var(--head);
 }
 
@@ -175,7 +175,7 @@
 .offer-price {
   align-self: start;
   justify-self: start;
-  padding: 14px 12px;
+  padding: 16px 12px;
   border-top: 4px solid var(--gold);
   border-radius: 0 0 var(--round-s) var(--round-s);
   background: var(--ticket);
@@ -185,7 +185,14 @@
 }
 
 .offer-text {
-  padding-block: 14px 16px;
+  padding-block: 16px 16px;
+}
+
+.offer-store {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
 }
 
 .offer h3 {
@@ -211,7 +218,7 @@
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);
   gap: 8px 20px;
-  padding-block: 18px 20px;
+  padding-block: 20px 20px;
   border-top: 2px solid var(--rule);
 }
 
@@ -354,6 +361,6 @@
   .review-rating {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
   }
 }

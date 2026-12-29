@@ -10,7 +10,7 @@
 }
 
 .filter-bar {
-  padding: 6px 4px;
+  padding: 8px 4px;
   border-radius: var(--round-m);
   background: var(--sheet);
   box-shadow: inset 0 0 0 1.5px var(--edge);
@@ -19,7 +19,7 @@
 .filter-bar label {
   position: relative;
   padding: 4px 16px;
-  border-left: 1.5px solid var(--rule);
+  border-left: 1.5px solid var(--edge);
   color: var(--muted);
   font-size: var(--t-xs);
   font-weight: 500;
@@ -130,9 +130,9 @@
   .filter-bar .filter-more label {
     flex: 1 1 40%;
     width: auto;
-    margin-top: 6px;
+    margin-top: 8px;
     padding-top: 8px;
-    border-top: 1.5px solid var(--rule);
+    border-top: 1.5px solid var(--edge);
     border-left: 0;
   }
 

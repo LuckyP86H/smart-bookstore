@@ -54,6 +54,10 @@
   font-size: var(--t-sm);
 }
 
+.snapshots tbody th {
+  min-width: 112px;
+}
+
 .snapshots td {
   font-variant-numeric: tabular-nums;
 }

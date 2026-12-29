@@ -35,7 +35,7 @@
 }
 
 .app-nav a {
-  padding: 10px 12px;
+  padding: 12px 12px;
   border-radius: var(--round-s);
   color: var(--case-ink-2);
   font-weight: 500;
@@ -64,7 +64,7 @@
   color: var(--case-ink-2);
   font-size: var(--t-md);
   font-weight: 500;
-  padding-inline: 10px;
+  padding-inline: 12px;
 }
 
 .app-ask,
@@ -73,7 +73,7 @@
 }
 
 .app-tools .app-menu > .btn {
-  padding-inline: 14px;
+  padding-inline: 16px;
   color: var(--case-ink);
   font-size: var(--t-sm);
   font-weight: 700;
@@ -128,7 +128,7 @@
 .menu-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
   min-height: 48px;
   padding-inline: 12px;

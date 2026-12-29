@@ -41,7 +41,15 @@ export function Jacket({ title, author, genre }: JacketProps) {
 }
 
 /** The cover image, or a drawn jacket when there is none or it will not load. */
-export function Cover({ src, ...book }: JacketProps & { src: string }) {
+export function Cover({
+  src,
+  eager = false,
+  ...book
+}: JacketProps & {
+  src: string;
+  /** For covers in view when the page opens. */
+  eager?: boolean;
+}) {
   const [failed, setFailed] = useState('');
   if (!src || failed === src) return <Jacket {...book} />;
   return (
@@ -49,7 +57,7 @@ export function Cover({ src, ...book }: JacketProps & { src: string }) {
       className="cover-image"
       src={src}
       alt=""
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
       onError={() => setFailed(src)}
       onLoad={(e) => {
         // Open Library answers "no cover" with a 1x1 image.

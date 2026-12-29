@@ -93,7 +93,7 @@
   }
 
   .sign-in-case {
-    padding: 14px 14px 26px;
+    padding: 16px 16px 28px;
   }
 
   .bay .niche {
@@ -106,8 +106,8 @@
 
   .sign-in-side {
     z-index: 2;
-    padding: 0 14px 72px;
-    margin-top: -14px;
+    padding: 0 16px 72px;
+    margin-top: -16px;
   }
 
   .sign-in-theme {
@@ -116,6 +116,6 @@
   }
 
   .slip {
-    padding: 28px 22px 24px;
+    padding: 28px 24px 24px;
   }
 }

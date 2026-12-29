@@ -103,7 +103,7 @@
 .book-record {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 2px;
   font-size: var(--t-sm);
 }
@@ -198,7 +198,7 @@
   }
 
   .book-text {
-    padding-top: 66px;
+    padding-top: 68px;
   }
 }
 
@@ -230,7 +230,7 @@
 @media (max-width: 720px) {
   .book-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 36px 22px;
+    gap: 36px 24px;
   }
 
   .book {

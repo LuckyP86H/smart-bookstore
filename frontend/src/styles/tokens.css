@@ -1,4 +1,3 @@
-/* Hallmark · redesign · genre: editorial · theme: custom "the bookcase" · scope: app · type: Young Serif + Alegreya Sans */
 /* The only file that holds colour values. Light is the shop by day, dark is the
    same shop at night (not an inversion). Everything else refers to these names. */
 :root {
@@ -129,7 +128,7 @@
   --round-m: 6px;
 }
 
-.dark {
+:root[data-theme='dark'] {
   color-scheme: dark;
 
   --wall: oklch(23% 0.029 167);

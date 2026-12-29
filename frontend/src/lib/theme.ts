@@ -18,7 +18,7 @@ let dark = read();
 
 const apply = (next: boolean) => {
   dark = next;
-  document.documentElement.classList.toggle('dark', dark);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   listeners.forEach((l) => l());
 };
 

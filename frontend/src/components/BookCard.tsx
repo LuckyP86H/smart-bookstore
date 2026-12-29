@@ -10,6 +10,7 @@ interface BookCardProps {
   onBuyNow: (book: Book) => void;
   onAddToCart: (book: Book) => void;
   cartQuantity?: number; // Current quantity in cart for this book
+  eagerCover?: boolean; // In the first row, so in view at once
 }
 
 function Stock({ quantity }: { quantity: number }) {
@@ -18,14 +19,14 @@ function Stock({ quantity }: { quantity: number }) {
   return <span className="book-stock is-ok">{quantity} in stock</span>;
 }
 
-function BookCard({ book, onBuyNow, onAddToCart, cartQuantity = 0 }: BookCardProps) {
+function BookCard({ book, onBuyNow, onAddToCart, cartQuantity = 0, eagerCover }: BookCardProps) {
   const isOutOfStock = book.stockQuantity <= 0;
   const canAddToCart = book.stockQuantity > cartQuantity;
 
   return (
     <li className="book" data-book-id={book.id.toString()}>
       <div className="book-stand">
-        <Cover src={book.coverImageUrl} title={book.title} author={book.author} genre={book.genre} />
+        <Cover src={book.coverImageUrl} title={book.title} author={book.author} genre={book.genre} eager={eagerCover} />
         <span className="book-price">${book.price.toFixed(2)}</span>
         <Stock quantity={book.stockQuantity} />
       </div>

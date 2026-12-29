@@ -104,7 +104,8 @@ function Catalogue({
               </button>
             }
           >
-            <span role="alert">{error}</span> Your cart is still here.
+            <span role="alert">{error}</span>
+            {cart.length > 0 && ' Your cart is still here.'}
           </EmptyShelf>
         ) : !loading && books.length === 0 ? (
           <EmptyShelf
@@ -127,10 +128,11 @@ function Catalogue({
           <ul className="book-grid" ref={list}>
             {loading && books.length === 0
               ? Array.from({ length: 12 }, (_, i) => <BookGhost key={i} />)
-              : books.map((book) => (
+              : books.map((book, i) => (
                   <BookCard
                     key={book.id.toString()}
                     book={book}
+                    eagerCover={i < 6}
                     onBuyNow={onBuyNow}
                     onAddToCart={onAddToCart}
                     cartQuantity={cart.find((item) => item.book.id === book.id)?.quantity ?? 0}

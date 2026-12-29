@@ -1,3 +1,8 @@
+/* Hallmark · redesign: full · shape: app screen · genre: editorial · theme: custom "the bookcase" · type: Young Serif + Alegreya Sans */
+/* Hallmark · waive 24b · every odd value is a drawn bookcase part: ribbon, spine, board · the bookcase is drawn to scale, and its shelf edge and spine gaps are parts of the picture, not page spacing */
+/* Hallmark · waive 39b · the only tall controls are the spines of the genre filter · each spine is a book on the shelf, so its height is the drawing and its label runs down it */
+/* Hallmark · dismissed F24 · the chat window needs its edge in the dark theme, where its shadow cannot be seen */
+/* Hallmark · waive 71 · each title has its own small label directly above it · in a review pair the words Listing and Book in the catalogue name the title under them */
 @import './styles/tokens.css';
 @import '@fontsource/young-serif/400.css';
 @import '@fontsource/alegreya-sans/400.css';
@@ -10,7 +15,7 @@
   --font-serif: var(--head);
 }
 
-@variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 html,
 body {
@@ -101,7 +106,8 @@ main:focus {
   cursor: pointer;
   transition:
     transform 0.14s ease-out,
-    background-color 0.14s ease-out;
+    background-color 0.14s ease-out,
+    color 0.14s ease-out;
 }
 
 .btn:active {
@@ -135,7 +141,7 @@ main:focus {
 }
 
 .btn-text {
-  padding: 0 6px;
+  padding: 0 8px;
   color: var(--link);
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -160,7 +166,7 @@ main:focus {
 .btn:disabled {
   background: var(--wall-2);
   color: var(--muted);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1.5px var(--rule);
   text-decoration: none;
   cursor: not-allowed;
   filter: none;
@@ -168,6 +174,7 @@ main:focus {
 
 .btn-text:disabled {
   background: none;
+  box-shadow: none;
 }
 
 .btn-row {
@@ -215,7 +222,8 @@ main:focus {
 }
 
 .field [aria-invalid='true'] {
-  border: 2.5px solid var(--bad);
+  border-color: var(--bad);
+  box-shadow: inset 0 0 0 1px var(--bad);
 }
 
 .field-error {
@@ -239,7 +247,7 @@ main:focus {
 }
 
 .card > p {
-  margin-top: 6px;
+  margin-top: 8px;
   color: var(--ink-2);
 }
 

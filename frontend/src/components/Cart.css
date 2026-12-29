@@ -50,7 +50,7 @@
   display: grid;
   grid-template-columns: 76px minmax(0, 1fr);
   gap: 16px;
-  padding-block: 18px 12px;
+  padding-block: 20px 12px;
   border-bottom: 2px solid var(--rule);
 }
 
@@ -63,7 +63,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .cart-price {
@@ -71,7 +71,7 @@
 }
 
 .cart-remove {
-  margin-left: -6px;
+  margin-left: -8px;
 }
 
 .stepper {
@@ -89,8 +89,9 @@
 }
 
 .stepper .btn:disabled {
-  background: none;
-  opacity: 0.55;
+  background: var(--wall-2);
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1.5px var(--edge);
 }
 
 .cart-undo {
@@ -144,12 +145,12 @@
   .cart-items,
   .cart-empty,
   .cart-foot {
-    padding-inline: 18px;
+    padding-inline: 20px;
   }
 
   .cart-head,
   .cart-undo {
-    padding-left: 18px;
+    padding-left: 20px;
   }
 }
 

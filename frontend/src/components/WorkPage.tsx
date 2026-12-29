@@ -5,7 +5,7 @@ import type { GetWorkResponse, WorkOffer } from '../gen/bookstore_pb';
 import { Genre } from '../gen/bookstore_pb';
 import type { Book } from '../gen/bookstore_pb';
 import { errorText } from '../lib/errors';
-import { capital, kindLabel, plural } from '../lib/format';
+import { capital, kindLabel, languageName, plural } from '../lib/format';
 import { genreLabel, genreSlug } from '../lib/genres';
 import Link from './Link';
 import type { Filters } from '../lib/route';
@@ -188,6 +188,7 @@ function WorkPage({
               title={work.title}
               author={work.authorDisplay}
               genre={genre}
+              eager
             />
           </div>
           <div className="work-heading">
@@ -290,10 +291,10 @@ function WorkPage({
                   <li key={offer.listingId.toString()} className="offer">
                     <span className="offer-price">${offer.price.toFixed(2)}</span>
                     <div className="offer-text">
-                      <h3>
-                        {offer.storeName}{' '}
+                      <div className="offer-store">
+                        <h3>{offer.storeName}</h3>
                         {offer.isSynthetic && <span className="synthetic-badge">Demo data</span>}
-                      </h3>
+                      </div>
                       <p>
                         {offer.stockQuantity > 0 ? (
                           <span className={offer.stockQuantity <= 3 ? 'is-warn' : 'is-ok'}>
@@ -396,7 +397,7 @@ function WorkPage({
                       {[
                         edition.publisher,
                         edition.publishYear > 0 && edition.publishYear,
-                        edition.language,
+                        edition.language && languageName(edition.language),
                         edition.pageCount > 0 && `${edition.pageCount} pages`,
                         edition.isbn13 && `ISBN ${edition.isbn13}`,
                       ]
