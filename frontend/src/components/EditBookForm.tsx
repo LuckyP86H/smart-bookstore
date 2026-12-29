@@ -146,6 +146,7 @@ function EditBookForm({ client, book, onDone }: EditBookFormProps) {
       <label>
         Publication year
         <input
+          disabled={busy}
           value={publicationYear}
           onChange={(e) => setPublicationYear(e.target.value)}
           inputMode="numeric"

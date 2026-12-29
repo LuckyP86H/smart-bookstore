@@ -200,9 +200,16 @@ export function createMerchantService(
     }
   }
 
+function validateListingFields(req: {price:number;publicationYear:number;pageCount:number;genre:Genre}) {
+  if (!Number.isFinite(req.price) || req.price < 0 || req.publicationYear < 0 || req.pageCount < 0 || Genre[req.genre] === undefined) {
+    throw new ConnectError("price, publication year and page count must not be negative, and genre must be a known value", Code.InvalidArgument);
+  }
+}
+
   return {
     async addBook(req, ctx) {
       const identity = requireIdentity(ctx);
+      validateListingFields(req);
       try {
         const book = await createBook(run, identity.storeId, {
           isbn: req.isbn,
@@ -275,18 +282,7 @@ export function createMerchantService(
       // 0 means "unknown" for year/pages (proto3, as at AddBook); a
       // negative value is never a real book and would poison the
       // identity fields Path A/B read. Price must be a real amount.
-      if (
-        !Number.isFinite(req.price) ||
-        req.price < 0 ||
-        req.publicationYear < 0 ||
-        req.pageCount < 0 ||
-        Genre[req.genre] === undefined
-      ) {
-        throw new ConnectError(
-          "price, publication year and page count must not be negative, and genre must be a known value",
-          Code.InvalidArgument,
-        );
-      }
+      validateListingFields(req);
       let result: Awaited<ReturnType<typeof updateBookDetails>>;
       try {
         result = await updateBookDetails(run, req.bookId, identity.storeId, {
