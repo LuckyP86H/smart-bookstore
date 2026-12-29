@@ -131,9 +131,34 @@ describe("UpdateBook", () => {
     expect(json.code).toBe("already_exists");
   });
 
+  it("refuses negative price, year or page count without writing", async () => {
+    for (const bad of [{ price: -1 }, { publicationYear: -5 }, { pageCount: -1 }, { genre: 999 }]) {
+      const { status, json, w } = await updateBook(body(bad), MERCHANT1);
+      expect(status).toBe(400);
+      expect(json.code).toBe("invalid_argument");
+      expect(w.calls.filter((c) => /^\s*(INSERT|UPDATE|DELETE)\b/.test(c.text))).toEqual([]);
+    }
+  });
+
+  it("a whitespace-only title change does not re-resolve", async () => {
+    const { status, json, w } = await updateBook(body({ title: "  Hong lou meng  " }), MERCHANT1);
+    expect(status).toBe(200);
+    expect(json.reresolved ?? false).toBe(false);
+    expect(taskInserts(w)).toHaveLength(0);
+  });
+
   it("refuses an empty title or author", async () => {
     const { status, json } = await updateBook(body({ title: "  " }), MERCHANT1);
     expect(status).toBe(400);
     expect(json.code).toBe("invalid_argument");
+  });
+
+  it("AddBook refuses negative fields, negative stock and unknown genre without writing", async () => {
+    for (const bad of [{ price: -1 }, { publicationYear: -5 }, { pageCount: -1 }, { stockQuantity: -1 }, { genre: 999 }]) {
+      const w = world();
+      const res = await serveConnectRequest(new Request("https://worker.test/bookstore.v1.MerchantService/AddBook", { method: "POST", headers: { "content-type": "application/json", authorization: "Basic " + btoa(MERCHANT1.join(":")) }, body: JSON.stringify({ title: "T", author: "A", price: 1, stockQuantity: 1, ...bad }) }), ENV, w.run, { checker: createTestDoubleCredentialChecker(), begin: w.begin, pathA: { lookupEdition: async () => null }, pathbEnabled: true });
+      expect(res.status).toBe(400);
+      expect(w.calls.filter((c) => /^\s*(INSERT|UPDATE|DELETE)\b/.test(c.text))).toEqual([]);
+    }
   });
 });

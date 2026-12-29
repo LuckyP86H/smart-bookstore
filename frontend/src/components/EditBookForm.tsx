@@ -13,6 +13,7 @@ import './AddBookForm.css';
 type MerchantClient = ReturnType<typeof createMerchantClient>;
 
 const GENRES: [Genre, string][] = [
+  [Genre.GENRE_UNSPECIFIED, 'Unspecified'],
   [Genre.FICTION, 'Fiction'],
   [Genre.NON_FICTION, 'Non-Fiction'],
   [Genre.SCIENCE, 'Science'],
@@ -58,9 +59,9 @@ function EditBookForm({ client, book, onDone }: EditBookFormProps) {
     setMessage(null);
     const year = publicationYear.trim() === '' ? 0 : Number(publicationYear);
     const pages = pageCount.trim() === '' ? 0 : Number(pageCount);
-    const priceValue = Number(price);
-    if (!Number.isInteger(year) || !Number.isInteger(pages)) {
-      setError('Year and page count must be whole numbers.');
+    const priceValue = price.trim() === '' ? Number.NaN : Number(price);
+    if (!Number.isInteger(year) || !Number.isInteger(pages) || year < 0 || pages < 0) {
+      setError('Year and page count must be whole numbers, not negative.');
       return;
     }
     if (!Number.isFinite(priceValue) || priceValue < 0) {
@@ -93,8 +94,10 @@ function EditBookForm({ client, book, onDone }: EditBookFormProps) {
         setError('Another of your listings already has this ISBN.');
       } else if (err instanceof ConnectError && err.code === Code.NotFound) {
         setError('This listing is no longer yours to edit.');
+      } else if (err instanceof ConnectError && err.code === Code.InvalidArgument) {
+        setError('Some details are not valid. Check the fields and try again.');
       } else {
-        setError(err instanceof Error ? err.message : 'Save failed');
+        setError('Save failed. Please try again.');
       }
     } finally {
       setBusy(false);
@@ -102,33 +105,33 @@ function EditBookForm({ client, book, onDone }: EditBookFormProps) {
   };
 
   return (
-    <div className="add-book-form">
+    <div className="add-book-form" onChange={() => { setMessage(null); setError(null); }}>
       <h2>Edit listing</h2>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {message && (
-        <p className="add-book-message">
+        <p className="add-book-message" role="status">
           {message} <button onClick={onDone}>Back to books</button>
         </p>
       )}
       <label>
         ISBN (blank if the book has none)
-        <input value={isbn} onChange={(e) => setIsbn(e.target.value)} />
+        <input disabled={busy} value={isbn} onChange={(e) => setIsbn(e.target.value)} />
       </label>
       <label>
         Title
-        <input value={title} onChange={(e) => setTitle(e.target.value)} required />
+        <input disabled={busy} value={title} onChange={(e) => setTitle(e.target.value)} required />
       </label>
       <label>
         Author
-        <input value={author} onChange={(e) => setAuthor(e.target.value)} required />
+        <input disabled={busy} value={author} onChange={(e) => setAuthor(e.target.value)} required />
       </label>
       <label>
         Publisher
-        <input value={publisher} onChange={(e) => setPublisher(e.target.value)} />
+        <input disabled={busy} value={publisher} onChange={(e) => setPublisher(e.target.value)} />
       </label>
       <label>
         Genre
-        <select value={genre} onChange={(e) => setGenre(Number(e.target.value) as Genre)}>
+        <select disabled={busy} value={genre} onChange={(e) => setGenre(Number(e.target.value) as Genre)}>
           {GENRES.map(([value, label]) => (
             <option key={value} value={value}>
               {label}
@@ -138,11 +141,12 @@ function EditBookForm({ client, book, onDone }: EditBookFormProps) {
       </label>
       <label>
         Description
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
+        <textarea disabled={busy} value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
       </label>
       <label>
         Publication year
         <input
+          disabled={busy}
           value={publicationYear}
           onChange={(e) => setPublicationYear(e.target.value)}
           inputMode="numeric"
@@ -150,15 +154,15 @@ function EditBookForm({ client, book, onDone }: EditBookFormProps) {
       </label>
       <label>
         Page count
-        <input value={pageCount} onChange={(e) => setPageCount(e.target.value)} inputMode="numeric" />
+        <input disabled={busy} value={pageCount} onChange={(e) => setPageCount(e.target.value)} inputMode="numeric" />
       </label>
       <label>
         Language
-        <input value={language} onChange={(e) => setLanguage(e.target.value)} />
+        <input disabled={busy} value={language} onChange={(e) => setLanguage(e.target.value)} />
       </label>
       <label>
         Price
-        <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" />
+        <input disabled={busy} value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" />
       </label>
       <div className="edit-book-actions">
         <button type="button" onClick={save} disabled={busy || title.trim() === '' || author.trim() === ''}>
