@@ -61,6 +61,10 @@ interface WorkPageProps {
   isMerchant?: boolean;
 }
 
+// Reference data can list dozens of subjects, enough to push the offers
+// off the screen.
+const FEW_SUBJECTS = 8;
+
 function WorkPage({
   client,
   bookId,
@@ -78,6 +82,7 @@ function WorkPage({
   const [shelfKind, setShelfKind] = useState('shelf');
   const [shelfMessage, setShelfMessage] = useState<string | null>(null);
   const [creatingShelf, setCreatingShelf] = useState(false);
+  const [allSubjects, setAllSubjects] = useState(false);
   const [fetchedBook, setFetchedBook] = useState<Book | null>(null);
   const book = listedBook ?? fetchedBook;
   usePageTitle(work?.title ?? 'Book');
@@ -203,10 +208,20 @@ function WorkPage({
                 {genre !== Genre.GENRE_UNSPECIFIED && (
                   <li className={`work-genre cloth-${genreSlug(genre)}`}>{genreLabel(genre)}</li>
                 )}
-                {work.categories.map((category) => (
+                {work.categories.slice(0, allSubjects ? undefined : FEW_SUBJECTS).map((category) => (
                   <li key={category}>{category}</li>
                 ))}
               </ul>
+            )}
+            {work.categories.length > FEW_SUBJECTS && (
+              <button
+                type="button"
+                className="btn btn-text work-more"
+                aria-expanded={allSubjects}
+                onClick={() => setAllSubjects(!allSubjects)}
+              >
+                {allSubjects ? 'Show fewer subjects' : `Show all ${work.categories.length} subjects`}
+              </button>
             )}
           </div>
 

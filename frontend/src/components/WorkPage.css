@@ -1,4 +1,4 @@
-.niche .back-link {
+.niche :is(.back-link, .work-more) {
   color: var(--case-ink-2);
 }
 
@@ -75,6 +75,10 @@
 .work-categories > .work-genre {
   background: var(--c);
   color: var(--f);
+}
+
+.work-more {
+  margin: 4px 0 0 -8px;
 }
 
 .work-rating {
