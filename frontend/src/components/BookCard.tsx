@@ -11,6 +11,7 @@ interface BookCardProps {
   onAddToCart: (book: Book) => void;
   cartQuantity?: number; // Current quantity in cart for this book
   eagerCover?: boolean; // In the first row, so in view at once
+  canEdit?: boolean; // Set only on the signed-in merchant's own listings
 }
 
 function Stock({ quantity }: { quantity: number }) {
@@ -19,7 +20,7 @@ function Stock({ quantity }: { quantity: number }) {
   return <span className="book-stock is-ok">{quantity} in stock</span>;
 }
 
-function BookCard({ book, onBuyNow, onAddToCart, cartQuantity = 0, eagerCover }: BookCardProps) {
+function BookCard({ book, onBuyNow, onAddToCart, cartQuantity = 0, eagerCover, canEdit }: BookCardProps) {
   const isOutOfStock = book.stockQuantity <= 0;
   const canAddToCart = book.stockQuantity > cartQuantity;
 
@@ -63,6 +64,15 @@ function BookCard({ book, onBuyNow, onAddToCart, cartQuantity = 0, eagerCover }:
         <p className="book-store">
           {book.storeName} {book.isSynthetic && <span className="synthetic-badge">Demo data</span>}
         </p>
+        {canEdit && (
+          <Link
+            className="btn btn-text book-edit"
+            to={{ view: 'edit', id: book.id }}
+            aria-label={`Edit listing: ${book.title}`}
+          >
+            Edit listing
+          </Link>
+        )}
       </div>
       {cartQuantity > 0 && <p className="book-in-cart">{cartQuantity} in cart</p>}
       <div className="book-actions">

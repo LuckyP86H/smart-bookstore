@@ -13,8 +13,8 @@
   },
   "dependencies": {
     "@bufbuild/protobuf": "^2.17.0",
-    "@connectrpc/connect": "2.4.1",
-    "@connectrpc/connect-web": "2.4.1",
+    "@connectrpc/connect": "2.4.2",
+    "@connectrpc/connect-web": "2.4.2",
     "@fontsource/alegreya-sans": "^6.0.1",
     "@fontsource/young-serif": "^6.0.1",
     "react": "19.3.1",
@@ -27,7 +27,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
@@ -35,6 +35,6 @@
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.76.0",
-    "vite": "^8.4.4"
+    "vite": "^8.4.6"
   }
 }

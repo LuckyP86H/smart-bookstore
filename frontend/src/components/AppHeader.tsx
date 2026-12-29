@@ -75,7 +75,7 @@ function AppHeader({
   onSignOut,
 }: AppHeaderProps) {
   const items: { view: View; label: string; on: View[] }[] = [
-    { view: 'books', label: 'Books', on: ['books', 'work'] },
+    { view: 'books', label: 'Books', on: ['books', 'work', 'edit'] },
     { view: 'shelves', label: 'Shelves & bundles', on: ['shelves', 'shelf'] },
     ...(isMerchant
       ? [

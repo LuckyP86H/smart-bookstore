@@ -1188,18 +1188,22 @@ export interface RescoreSummary {
  */
 export async function rescoreResiduePairs(
   deps: PathBDeps,
-  opts: { all?: boolean; limit?: number | null } = {},
+  opts: { all?: boolean; limit?: number | null; listingId?: bigint } = {},
 ): Promise<RescoreSummary> {
   if (!deps.enabled) return { scanned: 0, written: 0 };
-  const all = opts.all === true;
+  // `listingId`: every pair with this listing on either side (§16.6 item
+  // 43, after the merchant edits the listing), whatever its recipe.
+  const listingId = opts.listingId ?? null;
+  const all = opts.all === true || listingId !== null;
   const limit = opts.limit === undefined ? (all ? null : RESCORE_BATCH) : opts.limit;
   const rows = await deps.run(
     `SELECT n.listing_id, n.candidate_listing_id, n.bands
      FROM (${NEWEST_LISTING_PAIR_SQL}) n
-     WHERE $1::boolean OR coalesce(n.bands->>'bands_recipe', '') <> $2
+     WHERE ($1::boolean OR coalesce(n.bands->>'bands_recipe', '') <> $2)
+       AND ($4::bigint IS NULL OR n.listing_id = $4 OR n.candidate_listing_id = $4)
      ORDER BY n.id ASC
      LIMIT $3`,
-    [all, LISTING_BANDS_RECIPE, limit],
+    [all, LISTING_BANDS_RECIPE, limit, listingId],
   );
   if (rows.length === 0) return { scanned: 0, written: 0 };
   const model = await loadPathBModel(deps.run);

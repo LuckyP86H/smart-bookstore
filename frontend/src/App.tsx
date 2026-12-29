@@ -13,6 +13,7 @@ import Cart from './components/Cart';
 import Catalogue from './components/Catalogue';
 import Chat from './components/Chat';
 import CreationPage, { CreationsList } from './components/CreationPage';
+import EditBookForm from './components/EditBookForm';
 import Footer from './components/Footer';
 import ReviewBand from './components/ReviewBand';
 import SignIn from './components/SignIn';
@@ -94,7 +95,7 @@ function App() {
   const [filters, setFilters] = useState(route.filters);
   if (route.view === 'books' && route.filters !== filters) setFilters(route.filters);
 
-  const merchantOnly = route.view === 'add' || route.view === 'review';
+  const merchantOnly = ['add', 'edit', 'review'].includes(route.view);
   const view = merchantOnly && !isMerchant ? 'books' : route.view;
 
   // Memoized so the client identity only changes when credentials do —
@@ -329,6 +330,7 @@ function App() {
             cart={cart}
             onBuyNow={setBuying}
             onAddToCart={addToCart}
+            ownStore={isMerchant ? user.username : null}
             foundId={foundId}
             onFoundDone={clearFound}
           />
@@ -356,6 +358,18 @@ function App() {
               navigate({ view: 'books' });
               reloadBooks();
             }}
+          />
+        )}
+        {view === 'edit' && route.id !== null && merchantClient && (
+          <EditBookForm
+            key={page}
+            client={merchantClient}
+            customerClient={customerClient}
+            bookId={route.id}
+            book={books.find((book) => book.id === route.id)}
+            storeName={user.username}
+            filters={filters}
+            onSaved={reloadBooks}
           />
         )}
         {view === 'review' && merchantClient && <ReviewBand client={merchantClient} />}

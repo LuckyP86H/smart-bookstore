@@ -25,6 +25,8 @@ interface CatalogueProps {
   cart: CartItem[];
   onBuyNow: (book: Book) => void;
   onAddToCart: (book: Book) => void;
+  /** The signed-in merchant's store, whose listings can be edited. */
+  ownStore: string | null;
   /** A book the assistant pointed to: scrolled to, then marked for a moment. */
   foundId: string | null;
   onFoundDone: () => void;
@@ -44,6 +46,7 @@ function Catalogue({
   cart,
   onBuyNow,
   onAddToCart,
+  ownStore,
   foundId,
   onFoundDone,
 }: CatalogueProps) {
@@ -133,6 +136,7 @@ function Catalogue({
                     key={book.id.toString()}
                     book={book}
                     eagerCover={i < 6}
+                    canEdit={ownStore !== null && book.storeName === ownStore}
                     onBuyNow={onBuyNow}
                     onAddToCart={onAddToCart}
                     cartQuantity={cart.find((item) => item.book.id === book.id)?.quantity ?? 0}

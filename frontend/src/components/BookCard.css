@@ -134,6 +134,11 @@
   line-height: 1.6;
 }
 
+.book-edit {
+  align-self: start;
+  margin-left: -8px;
+}
+
 .book-in-cart {
   margin-top: 8px;
   color: var(--ok);

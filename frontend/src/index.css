@@ -184,6 +184,21 @@ main:focus {
   gap: 8px 12px;
 }
 
+/* ---- Way back ---- */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.back-link:hover {
+  text-decoration-thickness: 2px;
+}
+
 /* ---- Fields ---- */
 .field {
   display: block;

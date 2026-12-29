@@ -6,7 +6,7 @@ import { GENRES } from './genres';
 // Back, Forward, reload and shared links all work. A query string (not a
 // path) means the server needs no extra routes.
 
-export type View = 'books' | 'work' | 'shelves' | 'shelf' | 'add' | 'review';
+export type View = 'books' | 'work' | 'shelves' | 'shelf' | 'add' | 'edit' | 'review';
 
 export interface Filters {
   search: string;
@@ -18,7 +18,7 @@ export interface Filters {
 
 export interface Route {
   view: View;
-  /** The listing (work) or creation (shelf) that is open. */
+  /** The listing (work, edit) or creation (shelf) that is open. */
   id: bigint | null;
   filters: Filters;
 }
@@ -31,7 +31,7 @@ export const NO_FILTERS: Filters = {
   maxPrice: 0,
 };
 
-const VIEWS: View[] = ['books', 'work', 'shelves', 'shelf', 'add', 'review'];
+const VIEWS: View[] = ['books', 'work', 'shelves', 'shelf', 'add', 'edit', 'review'];
 const NAVIGATE = 'bookstore:navigate';
 
 const price = (value: string | null): number => {
@@ -44,7 +44,7 @@ export function parseRoute(search: string): Route {
   const rawId = q.get('id') ?? '';
   const id = /^\d{1,18}$/.test(rawId) ? BigInt(rawId) : null;
   let view = VIEWS.find((v) => v === q.get('view')) ?? 'books';
-  if ((view === 'work' || view === 'shelf') && id === null) view = 'books';
+  if ((view === 'work' || view === 'edit' || view === 'shelf') && id === null) view = 'books';
   return {
     view,
     id,
