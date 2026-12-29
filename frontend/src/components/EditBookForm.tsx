@@ -5,6 +5,7 @@ import type { createCustomerClient, createMerchantClient } from '../api/client';
 import { Genre, type Book } from '../gen/bookstore_pb';
 import { errorText } from '../lib/errors';
 import { GENRES } from '../lib/genres';
+import { validateListingFields } from '../lib/listing';
 import type { Filters } from '../lib/route';
 import { usePageTitle } from '../lib/usePageTitle';
 import { Cover } from './Jacket';
@@ -57,15 +58,10 @@ function Fields({ client, book, filters, onSaved }: {
 
   /** Reports every problem at once, and moves to the first. */
   const isValid = (): boolean => {
-    const wholeNumber = (text: string) => /^\d*$/.test(text.trim());
-    const problems: Partial<Record<Field, string>> = {};
-    if (title.trim() === '') problems.title = 'Enter the title.';
-    if (author.trim() === '') problems.author = 'Enter the author.';
-    if (!wholeNumber(publicationYear)) problems.publicationYear = 'Use digits only, like 2008.';
-    if (!wholeNumber(pageCount)) problems.pageCount = 'Use digits only, like 431.';
-    if (price.trim() === '' || !Number.isFinite(Number(price)) || Number(price) < 0) {
-      problems.price = 'Enter a price, like 12.50.';
-    }
+    const problems = validateListingFields(
+      { title, author, publicationYear, pageCount, price },
+      { requirePositivePrice: false },
+    );
     setFieldErrors(problems);
     const first = (Object.keys(problems) as Field[])[0];
     if (first) form.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();

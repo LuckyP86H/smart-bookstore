@@ -30,7 +30,7 @@ function BuyDialog({ title, storeName, price, onBuy, onClose }: BuyDialogProps) 
   };
 
   return (
-    <Modal className="buy-dialog" label={state === 'done' ? 'Purchase complete' : 'Confirm purchase'} onClose={onClose}>
+    <Modal className="buy-dialog" label={state === 'done' ? 'Purchase complete' : 'Confirm purchase'} onClose={onClose} locked={state === 'busy'}>
       <div className="buy-panel">
         {state === 'done' ? (
           <>
@@ -59,7 +59,7 @@ function BuyDialog({ title, storeName, price, onBuy, onClose }: BuyDialogProps) 
               <button type="button" className="btn btn-buy" disabled={state === 'busy'} onClick={buy}>
                 {state === 'busy' ? 'Buying' : `Buy for ${amount}`}
               </button>
-              <button className="btn btn-line">Keep browsing</button>
+              <button className="btn btn-line" disabled={state === 'busy'}>Keep browsing</button>
             </form>
           </>
         )}

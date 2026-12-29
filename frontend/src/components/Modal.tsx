@@ -5,11 +5,13 @@ interface ModalProps {
   label: string;
   className: string;
   onClose: () => void;
+  /** While a purchase is in flight, Escape and backdrop clicks do not close. */
+  locked?: boolean;
   children: ReactNode;
 }
 
 /** A native modal dialog: focus moves in and is held, Escape closes, focus returns. */
-function Modal({ label, className, onClose, children }: ModalProps) {
+function Modal({ label, className, onClose, locked = false, children }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useLayoutEffect(() => {
@@ -28,8 +30,11 @@ function Modal({ label, className, onClose, children }: ModalProps) {
         // StrictMode reopens the dialog before this event arrives.
         if (!ref.current?.open) onClose();
       }}
+      onCancel={(e) => {
+        if (locked) e.preventDefault();
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) ref.current?.close();
+        if (!locked && e.target === ref.current) ref.current?.close();
       }}
     >
       {children}

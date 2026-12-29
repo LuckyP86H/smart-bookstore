@@ -45,12 +45,12 @@ function Cart({ items, removed, onUndo, onUpdateQuantity, onRemove, onCheckout, 
   };
 
   return (
-    <Modal className="cart" label="Cart" onClose={onClose}>
+    <Modal className="cart" label="Cart" onClose={onClose} locked={busy}>
       <div className="cart-panel" ref={panel} tabIndex={-1}>
         <div className="cart-head">
           <h2>Your cart</h2>
           <form method="dialog">
-            <button className="btn btn-icon" aria-label="Close cart">
+            <button className="btn btn-icon" aria-label="Close cart" disabled={busy}>
               <Icon name="close" />
             </button>
           </form>
@@ -130,6 +130,7 @@ function Cart({ items, removed, onUndo, onUpdateQuantity, onRemove, onCheckout, 
               <button
                 type="button"
                 className="btn"
+                disabled={busy}
                 ref={undoButton}
                 onClick={() => {
                   onUndo();

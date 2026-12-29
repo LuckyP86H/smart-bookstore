@@ -42,7 +42,9 @@ const price = (value: string | null): number => {
 export function parseRoute(search: string): Route {
   const q = new URLSearchParams(search);
   const rawId = q.get('id') ?? '';
-  const id = /^\d{1,18}$/.test(rawId) ? BigInt(rawId) : null;
+  // Ids start at 1; 0 is the proto default, never a real listing or shelf.
+  const parsed = /^\d{1,18}$/.test(rawId) ? BigInt(rawId) : null;
+  const id = parsed !== null && parsed > 0n ? parsed : null;
   let view = VIEWS.find((v) => v === q.get('view')) ?? 'books';
   if ((view === 'work' || view === 'edit' || view === 'shelf') && id === null) view = 'books';
   return {

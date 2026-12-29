@@ -5,6 +5,7 @@ import { Genre, type CopyrightQuestion, type IdentityCandidate } from '../gen/bo
 import { errorText } from '../lib/errors';
 import { toEvidence, plainWords, vetoText } from '../lib/evidence';
 import { GENRES } from '../lib/genres';
+import { validateListingFields } from '../lib/listing';
 import { usePageTitle } from '../lib/usePageTitle';
 import EvidenceList from './EvidenceList';
 import { Jacket } from './Jacket';
@@ -147,16 +148,10 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
 
   /** Reports every problem at once, and moves to the first. */
   const isValid = (): boolean => {
-    const wholeNumber = (text: string) => /^\d*$/.test(text.trim());
-    const problems: Partial<Record<Field, string>> = {};
-    if (title.trim() === '') problems.title = 'Enter the title.';
-    if (author.trim() === '') problems.author = 'Enter the author.';
-    if (!wholeNumber(publicationYear)) problems.publicationYear = 'Use digits only, like 2008.';
-    if (!wholeNumber(pageCount)) problems.pageCount = 'Use digits only, like 431.';
-    if (!(Number(price) > 0)) problems.price = 'Enter a price above $0, like 12.50.';
-    if (stockQuantity.trim() === '' || !wholeNumber(stockQuantity)) {
-      problems.stockQuantity = 'Enter a whole number, 0 or more.';
-    }
+    const problems = validateListingFields(
+      { title, author, publicationYear, pageCount, price, stockQuantity },
+      { requirePositivePrice: true },
+    );
     setFieldErrors(problems);
     const first = (Object.keys(problems) as Field[])[0];
     if (first) form.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();

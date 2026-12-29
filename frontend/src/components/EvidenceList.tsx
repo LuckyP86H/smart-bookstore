@@ -15,7 +15,7 @@ function EvidenceList({ evidence }: { evidence: Evidence[] }) {
             {fields.map((e) => (
               <dd key={e.field}>
                 {e.field}
-                {verdict !== 'missing' && <span> {e.band}</span>}
+                {e.band !== 'missing' && <span> {e.band}</span>}
               </dd>
             ))}
           </div>
