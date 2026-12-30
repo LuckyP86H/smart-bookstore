@@ -17,15 +17,27 @@
 //     and a pre-existing auto-link that stops agreeing is removed.
 //   * Multiple guard-passing candidates NEVER auto-link either: each
 //     is recorded as proposed evidence for the review band (Step 6).
+//   * A person's decision outranks the ISBN (plan §3.6: assertions are
+//     constraints the derivation must respect). Path A leaves a
+//     confirmed link alone, does not pull a listing out of a residue
+//     group a person put it in, and never links to an edition or work a
+//     person rejected for this listing (readDecisions).
+//   * An automatic link never outlives the ISBN it was derived from.
+//     When the merchant clears or changes the ISBN and the new value
+//     gives no single edition, the old link is removed with a receipt
+//     (removeStaleLink). A person's confirmed link is never removed
+//     this way, and neither is a link whose ISBN is unchanged: there a
+//     miss only means the fallback lookup was unavailable.
 //   * Google Books is never consulted here. The only fallback for an
 //     index miss is ONE Open Library ISBN lookup (injected, rate-
 //     limited + memoised by the caller); its result only counts when
 //     the edition it names is already in the reference tables — the
 //     API response itself is never persisted (§4.1).
 //
-// A listing added through AddBook gets exactly one Path A pass, at add
-// time. Re-derivation over existing listings is a later step's batch
-// job (the tasks table), not something AddBook retries silently.
+// A listing gets one Path A pass when it is added, and another when an
+// edit changes an identity field (UpdateBook). A reference refresh
+// re-runs it over every ISBN'd listing (scripts/refresh). AddBook
+// never retries silently.
 
 import { finishRun, startRun } from "../ai/runs";
 import {
@@ -54,12 +66,27 @@ export interface ListingForLinking {
   author: string;
 }
 
+/** `staleLinkRemoved`: the pass found no single edition and removed the
+ * automatic link an earlier ISBN had produced. */
 export type LinkOutcome =
-  | { status: "no_isbn" }
-  | { status: "invalid_isbn" }
-  | { status: "no_candidate"; isbn13: string }
-  | { status: "ambiguous"; isbn13: string; candidateCount: number }
+  | { status: "no_isbn"; staleLinkRemoved: boolean }
+  | { status: "invalid_isbn"; staleLinkRemoved: boolean }
+  | { status: "no_candidate"; isbn13: string; staleLinkRemoved: boolean }
+  | {
+      status: "ambiguous";
+      isbn13: string;
+      candidateCount: number;
+      staleLinkRemoved: boolean;
+    }
   | { status: "demoted"; isbn13: string; bands: AgreementBands }
+  /** A person already decided: `confirmed` keeps their link as it is,
+   * `rejected` means every edition this ISBN names was refused. */
+  | {
+      status: "asserted";
+      isbn13: string;
+      decision: "confirmed" | "rejected";
+      staleLinkRemoved: boolean;
+    }
   | {
       status: "linked" | "already_linked";
       isbn13: string;
@@ -81,6 +108,10 @@ interface ExistingLink {
   editionRefId: bigint | null;
   workRefId: bigint | null;
   localWorkId: bigint | null;
+  status: string | null;
+  /** The ISBN-13 the link was derived from (listing_facets, written by
+   * writeLink in the link's own transaction). */
+  derivedIsbn13: string | null;
 }
 
 function toBigIntOrNull(value: unknown): bigint | null {
@@ -157,7 +188,9 @@ async function getExistingLink(
   listingId: bigint,
 ): Promise<ExistingLink | null> {
   const rows = await run(
-    `SELECT edition_ref_id, work_ref_id, local_work_id
+    `SELECT edition_ref_id, work_ref_id, local_work_id, status,
+            (SELECT f.isbn13 FROM listing_facets f
+             WHERE f.listing_id = $1) AS derived_isbn13
      FROM listing_links WHERE listing_id = $1`,
     [listingId],
   );
@@ -168,7 +201,59 @@ async function getExistingLink(
     editionRefId: toBigIntOrNull(rows[0]["edition_ref_id"]),
     workRefId: toBigIntOrNull(rows[0]["work_ref_id"]),
     localWorkId: toBigIntOrNull(rows[0]["local_work_id"]),
+    status: toTextOrNull(rows[0]["status"]),
+    derivedIsbn13: toTextOrNull(rows[0]["derived_isbn13"]),
   };
+}
+
+interface Decisions {
+  rejectedEditions: Set<bigint>;
+  rejectedWorks: Set<bigint>;
+  /** A standing listing↔listing 'same' names this listing (either side). */
+  groupedByPerson: boolean;
+}
+
+/**
+ * The standing human decisions about a listing: the latest assertion per
+ * pair wins (§16.6 item 41), as in pathb.ts deriveListingInTx, and as
+ * there the assertion's level is not consulted. A listing↔listing pair
+ * is unordered.
+ */
+async function readDecisions(
+  run: QueryRunner,
+  listingId: bigint,
+): Promise<Decisions> {
+  const rows = await run(
+    `SELECT CASE WHEN left_id = $1 THEN right_kind ELSE left_kind END AS kind,
+            CASE WHEN left_id = $1 THEN right_id ELSE left_id END AS target_id,
+            relation
+     FROM public.assertions
+     WHERE (left_kind = 'listing' AND left_id = $1)
+        OR (left_kind = 'listing' AND right_kind = 'listing' AND right_id = $1)
+     ORDER BY id ASC`,
+    [listingId],
+  );
+  const latest = new Map<string, { kind: string; id: bigint; relation: string }>();
+  for (const row of rows) {
+    const kind = String(row["kind"] ?? "");
+    const id = toBigIntOrNull(row["target_id"]) ?? 0n;
+    latest.set(`${kind}|${id}`, { kind, id, relation: String(row["relation"] ?? "") });
+  }
+  const decisions: Decisions = {
+    rejectedEditions: new Set(),
+    rejectedWorks: new Set(),
+    groupedByPerson: false,
+  };
+  for (const { kind, id, relation } of latest.values()) {
+    if (relation === "same") {
+      if (kind === "listing") decisions.groupedByPerson = true;
+    } else if (kind === "ref_edition") {
+      decisions.rejectedEditions.add(id);
+    } else if (kind === "ref_work") {
+      decisions.rejectedWorks.add(id);
+    }
+  }
+  return decisions;
 }
 
 async function insertEvidence(
@@ -177,16 +262,30 @@ async function insertEvidence(
   candidate: Candidate,
   bands: AgreementBands,
   outcome: "auto_linked" | "proposed" | "rejected",
+  opts: { unlessUnchanged?: boolean } = {},
 ): Promise<bigint> {
   // The schema's exactly-one-candidate CHECK: an evidence row names
   // ONE candidate. For Path A that is the edition the ISBN resolved
   // to (the work is reached through the edition, never named twice).
+  // `unlessUnchanged`: Path A re-runs on edits and refreshes, so a
+  // proposal or rejection identical to its newest Path A row (no model
+  // version) is not written again (§3.6: a rejected pair is never
+  // re-proposed unchanged). Returns 0 when nothing was written.
   const rows = await runner(
     `INSERT INTO evidence
        (listing_id, candidate_edition_id, candidate_work_id,
         candidate_local_work_id, model_version_id, total_score, weights,
         bands, outcome)
-     VALUES ($1, $2, NULL, NULL, NULL, $3, $4::jsonb, $5::jsonb, $6)
+     SELECT $1::bigint, $2::bigint, NULL, NULL, NULL, $3::numeric,
+            $4::jsonb, $5::jsonb, $6::text
+     WHERE NOT ($7::boolean AND EXISTS (
+       SELECT 1 FROM (
+         SELECT bands, outcome FROM evidence
+         WHERE listing_id = $1::bigint AND candidate_edition_id = $2::bigint
+           AND model_version_id IS NULL
+         ORDER BY id DESC LIMIT 1
+       ) newest
+       WHERE newest.bands = $5::jsonb AND newest.outcome = $6::text))
      RETURNING id`,
     [
       listingId,
@@ -195,6 +294,7 @@ async function insertEvidence(
       { isbn: 1 },
       bands,
       outcome,
+      opts.unlessUnchanged === true,
     ],
   );
   return toBigIntOrNull(rows[0]?.["id"]) ?? 0n;
@@ -387,6 +487,7 @@ async function writeDemotion(
       named.candidate,
       named.bands,
       "rejected",
+      { unlessUnchanged: true },
     );
     return;
   }
@@ -419,6 +520,66 @@ async function writeDemotion(
 }
 
 /**
+ * Removes the automatic edition link an EARLIER ISBN produced, when the
+ * listing's current ISBN no longer yields a single edition. Returns
+ * whether a link was removed.
+ *
+ * `isbn13` is the current canonical ISBN, or null when it is blank or
+ * invalid. The ISBN facet moves with the link: Path B reads it as an
+ * identifier witness, so a leftover value would keep proposing the
+ * edition the merchant just corrected away.
+ */
+async function removeStaleLink(
+  deps: PathADeps,
+  listing: ListingForLinking,
+  isbn13: string | null,
+  reason: "no_isbn" | "invalid_isbn" | "no_candidate" | "ambiguous" | "rejected",
+): Promise<boolean> {
+  const existing = await getExistingLink(deps.run, listing.id);
+  if (
+    existing === null ||
+    existing.status !== "automatic" ||
+    existing.editionRefId === null ||
+    (isbn13 !== null && existing.derivedIsbn13 === isbn13)
+  ) {
+    return false;
+  }
+  let removed = false;
+  await deps.begin(async (tx) => {
+    // Re-checked in the statement: a person may have confirmed the link
+    // since it was read.
+    const rows = await tx(
+      `DELETE FROM listing_links WHERE listing_id = $1
+         AND status = 'automatic' AND edition_ref_id = $2
+       RETURNING listing_id`,
+      [listing.id, existing.editionRefId],
+    );
+    if (rows.length === 0) return;
+    await tx(
+      `UPDATE listing_facets SET isbn13 = $2, updated_at = now()
+       WHERE listing_id = $1`,
+      [listing.id, isbn13],
+    );
+    await appendIdentityEvent(tx, {
+      listingId: listing.id,
+      eventType: "unlink",
+      actor: "path-a",
+      fromState: linkStateJson(existing),
+      toState: { link: null },
+      evidenceIds: [],
+      manifest: {
+        path: "a",
+        isbn13,
+        previous_isbn13: existing.derivedIsbn13,
+        reason: `stale_isbn:${reason}`,
+      },
+    });
+    removed = true;
+  });
+  return removed;
+}
+
+/**
  * One Path A pass over one listing. See the module header for the
  * rules; the outcome is returned (never thrown) for every data-shaped
  * situation — only infrastructure failures (DB down) propagate.
@@ -428,11 +589,32 @@ export async function linkListingPathA(
   listing: ListingForLinking,
 ): Promise<LinkOutcome> {
   if (listing.isbn.trim() === "") {
-    return { status: "no_isbn" };
+    return {
+      status: "no_isbn",
+      staleLinkRemoved: await removeStaleLink(deps, listing, null, "no_isbn"),
+    };
   }
   const isbn13 = canonicalISBN13(listing.isbn);
   if (isbn13 === null) {
-    return { status: "invalid_isbn" };
+    return {
+      status: "invalid_isbn",
+      staleLinkRemoved: await removeStaleLink(deps, listing, null, "invalid_isbn"),
+    };
+  }
+
+  const existing = await getExistingLink(deps.run, listing.id);
+  const decisions = await readDecisions(deps.run, listing.id);
+  if (
+    existing !== null &&
+    (existing.status === "confirmed" ||
+      (existing.localWorkId !== null && decisions.groupedByPerson))
+  ) {
+    return {
+      status: "asserted",
+      isbn13,
+      decision: "confirmed",
+      staleLinkRemoved: false,
+    };
   }
 
   let source: "isbn_index" | "open_library" = "isbn_index";
@@ -455,11 +637,28 @@ export async function linkListingPathA(
 
   // An edition with no work cannot be a listing_links target (the
   // schema requires edition+work together), so it is not a candidate.
-  const linkable = candidates.filter(
+  const named = candidates.filter(
     (c): c is Candidate & { workRefId: bigint } => c.workRefId !== null,
   );
+  const linkable = named.filter(
+    (c) =>
+      !decisions.rejectedEditions.has(c.editionId) &&
+      !decisions.rejectedWorks.has(c.workRefId),
+  );
+  if (named.length > 0 && linkable.length === 0) {
+    return {
+      status: "asserted",
+      isbn13,
+      decision: "rejected",
+      staleLinkRemoved: await removeStaleLink(deps, listing, isbn13, "rejected"),
+    };
+  }
   if (linkable.length === 0) {
-    return { status: "no_candidate", isbn13 };
+    return {
+      status: "no_candidate",
+      isbn13,
+      staleLinkRemoved: await removeStaleLink(deps, listing, isbn13, "no_candidate"),
+    };
   }
 
   const scored = linkable.map((candidate) => ({
@@ -467,7 +666,6 @@ export async function linkListingPathA(
     bands: agreementBands(listing, candidate),
   }));
   const passing = scored.filter((s) => bandsPass(s.bands));
-  const existing = await getExistingLink(deps.run, listing.id);
 
   if (passing.length === 1) {
     const { candidate, bands } = passing[0];
@@ -509,19 +707,26 @@ export async function linkListingPathA(
     // done here rather than parked.
     await deps.begin(async (tx) => {
       for (const { candidate, bands } of passing) {
-        await insertEvidence(tx, listing.id, candidate, bands, "proposed");
+        await insertEvidence(tx, listing.id, candidate, bands, "proposed", {
+          unlessUnchanged: true,
+        });
       }
     });
-    return { status: "ambiguous", isbn13, candidateCount: passing.length };
+    return {
+      status: "ambiguous",
+      isbn13,
+      candidateCount: passing.length,
+      staleLinkRemoved: await removeStaleLink(deps, listing, isbn13, "ambiguous"),
+    };
   }
 
   // Candidates exist but none agree: the lying-ISBN demotion. The
-  // named candidate is the least-disagreeing one, for the evidence row.
-  const named = [...scored].sort(
+  // candidate recorded is the least-disagreeing one, for the evidence row.
+  const closest = [...scored].sort(
     (a, b) => bandsScore(b.bands) - bandsScore(a.bands),
   )[0];
-  await writeDemotion(deps, listing, isbn13, named, existing);
-  return { status: "demoted", isbn13, bands: named.bands };
+  await writeDemotion(deps, listing, isbn13, closest, existing);
+  return { status: "demoted", isbn13, bands: closest.bands };
 }
 
 export interface LocalPrefill {
