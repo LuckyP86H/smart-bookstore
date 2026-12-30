@@ -1,0 +1,63 @@
+.reversibility {
+  padding: 24px;
+  border: 2px dashed var(--edge);
+  border-radius: var(--round-s);
+}
+
+.reversibility > p {
+  max-width: 66ch;
+  color: var(--ink-2);
+}
+
+.reversibility-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.reversibility-row .field {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.reversibility-row .btn {
+  min-height: 48px;
+}
+
+.snapshots {
+  margin-top: 24px;
+  overflow-x: auto;
+}
+
+.snapshots table {
+  width: 100%;
+  margin-bottom: 8px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.snapshots caption {
+  font: 400 1.2rem/1.4 var(--head);
+  text-align: left;
+}
+
+.snapshots :is(th, td) {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1.5px solid var(--rule);
+  font-weight: 500;
+}
+
+.snapshots thead th {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+
+.snapshots tbody th {
+  min-width: 112px;
+}
+
+.snapshots td {
+  font-variant-numeric: tabular-nums;
+}

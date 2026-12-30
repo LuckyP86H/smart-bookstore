@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { createMerchantClient } from '../api/client';
 import type { ReviewProposal } from '../gen/bookstore_pb';
+import { Genre } from '../gen/bookstore_pb';
+import { errorText } from '../lib/errors';
+import { toEvidence, vetoText } from '../lib/evidence';
+import { plural } from '../lib/format';
+import { usePageTitle } from '../lib/usePageTitle';
+import EvidenceList from './EvidenceList';
+import { Jacket } from './Jacket';
 import './ReviewBand.css';
 
 // The review band (P4 PR 5, plan §3.5/§9 Step 6): proposed evidence,
@@ -46,11 +53,13 @@ function parseBands(json: string): BandsShape {
 }
 
 function ReviewBand({ client }: ReviewBandProps) {
+  usePageTitle('Review band');
   const [proposals, setProposals] = useState<ReviewProposal[]>([]);
   const [enabled, setEnabled] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
 
   // One fetch used by the mount effect and by reloads after an action.
   // The initial state is already "loading", so the effect sets state
@@ -66,7 +75,7 @@ function ReviewBand({ client }: ReviewBandProps) {
         setError(null);
       } catch (err) {
         if (isCancelled()) return;
-        setError(err instanceof Error ? err.message : 'Failed to load the review band');
+        setError(errorText(err, 'The suggestions could not be loaded.'));
       } finally {
         if (!isCancelled()) setLoading(false);
       }
@@ -85,6 +94,7 @@ function ReviewBand({ client }: ReviewBandProps) {
   }, [load]);
 
   const act = async (proposal: ReviewProposal, relation: 'same' | 'not_same') => {
+    setBusy(true);
     setError(null);
     setNotice(null);
     const isListingPair = proposal.candidateListingId !== 0n;
@@ -100,78 +110,135 @@ function ReviewBand({ client }: ReviewBandProps) {
       if (isListingPair) {
         setNotice(
           relation === 'same'
-            ? `Recorded as the same book — the residue grouping re-ran (listing ${out.linkStatus}).`
-            : 'Recorded as not the same — these two listings will not be grouped, and the proposal is removed.',
+            ? `Saved as the same book. The listings were grouped again (listing ${out.linkStatus}).`
+            : 'Saved as different books. These two listings won’t be grouped, and the suggestion is gone.',
         );
       } else {
         setNotice(
           relation === 'same'
-            ? `Confirmed: listing linked (${out.linkStatus}).`
-            : `Recorded as not the same — this proposal is suppressed from now on (${out.suppressedProposals} suppressed).`,
+            ? `Saved as the same book. The listing is linked (${out.linkStatus}).`
+            : `Saved as different books. This pair won’t be suggested again (${plural(out.suppressedProposals, 'suggestion')} removed).`,
         );
       }
       setLoading(true);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Assertion failed');
+      setError(errorText(err, 'Your answer was not saved.'));
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="review-band">
-      <h2>Review band — proposed identity links</h2>
-      <p className="review-band-intro">
-        Every proposal below is a machine suggestion with its evidence shown. Nothing here links
-        automatically: a person confirms or rejects each one, and the decision is stored as an
-        assertion the derivation must respect.
+    <div className="wrap page">
+      <h1>Are these the same book?</h1>
+      <p className="lead">
+        Each pair is a machine suggestion with its evidence. Nothing is linked until a person confirms
+        it, and your answer is kept.
       </p>
-      {loading && <p>Loading proposals…</p>}
-      {error && <p className="error">{error}</p>}
-      {notice && <p className="review-band-notice">{notice}</p>}
-      {!loading && !enabled && (
-        <p>Identity serving is currently disabled, so the band is empty.</p>
+      {/* One live region that is always present, so each change is announced. */}
+      <div role="status" className="review-status">
+        {loading && <p>{proposals.length > 0 ? 'Refreshing' : 'Loading suggestions'}</p>}
+        {notice && <p className="message">{notice}</p>}
+        {!loading && !error && !enabled && (
+          <p className="message">Suggestions are turned off right now, so there is nothing to review.</p>
+        )}
+        {!loading && !error && enabled && proposals.length === 0 && (
+          <p className="message">
+            Nothing to review. A listing without an ISBN stays a separate book until there is evidence
+            for a match.
+          </p>
+        )}
+      </div>
+      {error && (
+        <div className="message message-bad btn-row" role="alert">
+          {error}
+          <button
+            type="button"
+            className="btn btn-text"
+            onClick={() => {
+              setLoading(true);
+              void load();
+            }}
+          >
+            Load again
+          </button>
+        </div>
       )}
-      {!loading && enabled && proposals.length === 0 && (
-        <p>No proposals waiting. ISBN-less listings rest as their own works until evidence proposes a link.</p>
-      )}
-      <ul className="review-proposals">
+      <ul className="proposals">
         {proposals.map((p) => {
           const bands = parseBands(p.bandsJson);
+          const isListingPair = p.candidateListingId !== 0n;
+          const other = isListingPair
+            ? { title: p.candidateListingTitle, author: p.candidateListingAuthor }
+            : { title: p.workTitle, author: '' };
+          const workVeto = vetoText(bands.work_veto);
+          const editionVeto = vetoText(bands.edition_veto);
           return (
-            <li key={p.evidenceId.toString()} className="review-proposal">
-              <div className="review-proposal-head">
-                <strong>{p.listingTitle}</strong>
-                {p.listingAuthor && <> by {p.listingAuthor}</>}
-                {p.candidateListingId !== 0n ? (
-                  <>
-                    {' → possibly the same book as listing: '}
-                    <strong>{p.candidateListingTitle}</strong>
-                    {p.candidateListingAuthor && <> by {p.candidateListingAuthor}</>}
-                  </>
-                ) : (
-                  <>
-                    {' → proposed work: '}
-                    <strong>{p.workTitle}</strong>
-                  </>
-                )}
-                {' · score '}
-                {p.score.toFixed(2)}
+            <li key={p.evidenceId.toString()} className="card proposal">
+              <div className="proposal-books" aria-hidden="true">
+                <Jacket title={p.listingTitle} author={p.listingAuthor} genre={Genre.HISTORY} />
+                <Jacket title={other.title} author={other.author} genre={Genre.TECHNOLOGY} />
               </div>
-              <div className="review-evidence">
-                Evidence bands: identifier {bands.identifier_band ?? '—'} · title{' '}
-                {bands.title_band ?? '—'} · author {bands.author_band ?? '—'} · year{' '}
-                {bands.year_band ?? '—'} · publisher {bands.publisher_band ?? '—'} · language{' '}
-                {bands.language_band ?? '—'} · pages {bands.pages_band ?? '—'}
-                {(bands.work_veto?.length ?? 0) > 0 && (
-                  <> · work veto: {bands.work_veto?.join(', ')}</>
+              <div>
+                <dl className="proposal-pair">
+                  <div>
+                    <dt>Listing</dt>
+                    <dd>
+                      <h2>{p.listingTitle}</h2>
+                      {p.listingAuthor}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{isListingPair ? 'Another listing' : 'Book in the catalogue'}</dt>
+                    <dd>
+                      <h2>{other.title}</h2>
+                      {other.author}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="quiet">Match score {p.score.toFixed(2)}</p>
+                <EvidenceList
+                  evidence={toEvidence([
+                    ['Identifier', bands.identifier_band],
+                    ['Title', bands.title_band],
+                    ['Author', bands.author_band],
+                    ['Year', bands.year_band],
+                    ['Publisher', bands.publisher_band],
+                    ['Language', bands.language_band],
+                    ['Pages', bands.pages_band],
+                  ])}
+                />
+                {workVeto && (
+                  <p className="is-bad">
+                    <b>Against the same book:</b> {workVeto}
+                  </p>
                 )}
-                {(bands.edition_veto?.length ?? 0) > 0 && (
-                  <> · edition veto: {bands.edition_veto?.join(', ')}</>
+                {editionVeto && (
+                  <p className="is-bad">
+                    <b>Against the same edition:</b> {editionVeto}
+                  </p>
                 )}
-              </div>
-              <div className="review-actions">
-                <button onClick={() => act(p, 'same')}>Confirm — same work</button>
-                <button onClick={() => act(p, 'not_same')}>Not the same</button>
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="btn btn-go"
+                    disabled={busy}
+                    onClick={() => act(p, 'same')}
+                    aria-label={`Yes, same book: ${p.listingTitle} and ${other.title}`}
+                  >
+                    Yes, same book
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-line"
+                    disabled={busy}
+                    onClick={() => act(p, 'not_same')}
+                    aria-label={`No, different books: ${p.listingTitle} and ${other.title}`}
+                  >
+                    No, different books
+                  </button>
+                </div>
               </div>
             </li>
           );

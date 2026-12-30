@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import './Chat.css';
 import { API_BASE_URL } from '../api/baseUrl';
+import Icon from './Icon';
+import './Chat.css';
 
 interface BookRecommendation {
   book_id: number;
@@ -19,47 +20,57 @@ interface ChatMessage {
 }
 
 interface ChatProps {
+  open: boolean;
+  onClose: () => void;
   username: string;
   password: string;
-  onBookClick?: (bookId: number) => void;
+  onBookClick: (bookId: number, title: string) => void;
 }
 
 const WELCOME_MESSAGE: ChatMessage = {
   role: 'assistant',
-  content: "Hi! I'm your AI book assistant. Ask me for recommendations or help finding your next great read.",
+  content: 'Ask for a recommendation, or describe a book you half remember.',
   timestamp: new Date(),
 };
 
 // Quick-start prompts that teach users what the assistant can do
 const SUGGESTIONS = [
-  'Recommend sci-fi books',
+  'Recommend science fiction',
   'Something about entrepreneurship',
   'Books for learning to code',
-  'A gripping mystery novel',
+  'A mystery novel',
 ];
 
-function Chat({ username, password, onBookClick }: ChatProps) {
+function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isOpen, setIsOpen] = useState(false);
   const [lastFailedMessage, setLastFailedMessage] = useState<string | null>(null);
   // The deployed Worker answers /api/ai/chat with 501 until Act 2
   // (the AI containers are out). That is a known, honest state — not
   // a connection problem — so it gets its own flag: no "check your
   // connection" message and no retry button that can never succeed.
   const [assistantUnavailable, setAssistantUnavailable] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const windowRef = useRef<HTMLElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  // Keep the newest message in view, scrolling only the list, not the page
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading]);
+    messagesRef.current?.scrollTo({ top: messagesRef.current.scrollHeight });
+  }, [messages, isLoading, open]);
 
-  // Focus the input whenever the chat opens
+  // Focus moves in when the chat opens and back to its opener when it closes
   useEffect(() => {
-    if (isOpen) inputRef.current?.focus();
-  }, [isOpen]);
+    if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const input = inputRef.current;
+    if (input && !input.disabled) input.focus();
+    else windowRef.current?.focus();
+    return () => {
+      if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
+    };
+  }, [open]);
 
   const sendMessage = useCallback(async (text?: string) => {
     const messageText = (text ?? inputMessage).trim();
@@ -102,7 +113,7 @@ function Chat({ username, password, onBookClick }: ChatProps) {
           ...prev,
           {
             role: 'assistant',
-            content: "The book assistant isn't available yet — it's planned for a later release. You can still browse and search the catalogue as usual.",
+            content: 'The book assistant isn’t available yet. It’s planned for a later release. You can still browse and search the catalogue.',
             timestamp: new Date(),
           },
         ]);
@@ -131,7 +142,7 @@ function Chat({ username, password, onBookClick }: ChatProps) {
         ...prev,
         {
           role: 'assistant',
-          content: "Sorry, I couldn't reach the assistant. Check your connection and try again.",
+          content: 'The assistant couldn’t be reached. Check your connection and try again.',
           timestamp: new Date(),
           error: true,
         },
@@ -163,156 +174,107 @@ function Chat({ username, password, onBookClick }: ChatProps) {
 
   const showSuggestions = messages.length <= 1 && !isLoading && !assistantUnavailable;
 
+  if (!open) return null;
+
   return (
-    <>
-      {/* Floating Chat Button */}
-      <button
-        className={`chat-toggle ${isOpen ? 'open' : ''}`}
-        onClick={() => setIsOpen(!isOpen)}
-        aria-label={isOpen ? 'Close AI book assistant' : 'Open AI book assistant'}
-        aria-expanded={isOpen}
-      >
-        {isOpen ? (
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-            <path d="M18 6L6 18M6 6l12 12" />
-          </svg>
-        ) : (
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4L12 3z" />
-            <path d="M19 14l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9L19 14z" />
-          </svg>
-        )}
-      </button>
+    <section
+      ref={windowRef}
+      className="chat"
+      role="dialog"
+      aria-label="Book assistant"
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
+    >
+      <div className="chat-head">
+        <div>
+          <h2>Book assistant</h2>
+          <p>Answers are written by AI</p>
+        </div>
+        <button type="button" className="btn" onClick={startNewChat} disabled={isLoading}>
+          New chat
+        </button>
+        <button type="button" className="btn btn-icon" onClick={onClose} aria-label="Close chat">
+          <Icon name="close" />
+        </button>
+      </div>
 
-      {/* Chat Window */}
-      {isOpen && (
-        <div className="chat-window" role="dialog" aria-label="AI book assistant">
-          <div className="chat-header">
-            <div className="chat-header-info">
-              <h3>Book Assistant</h3>
-              <p>AI-powered recommendations</p>
-            </div>
-            <button
-              className="chat-new"
-              onClick={startNewChat}
-              disabled={isLoading}
-              title="Start a new conversation"
-              aria-label="Start a new conversation"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              New chat
-            </button>
-          </div>
-
-          <div className="chat-messages" aria-live="polite">
-            {messages.map((msg, idx) => (
-              <div key={idx} className={`message ${msg.role}${msg.error ? ' error' : ''}`}>
-                <div className="message-content">
-                  <div className="message-text">{msg.content}</div>
-
-                  {msg.error && lastFailedMessage && (
-                    <button className="chat-retry" onClick={retryLastMessage}>
-                      Try again
-                    </button>
-                  )}
-
-                  {/* Show recommended books if any */}
-                  {msg.books && msg.books.length > 0 && (
-                    <div className="recommended-books">
-                      <div className="books-header">Recommended for you</div>
-                      {msg.books.map((book) => (
-                        <button
-                          key={book.book_id}
-                          className="book-recommendation"
-                          onClick={() => onBookClick?.(book.book_id)}
-                          title="Show this book in the store"
-                        >
-                          <div className="book-rec-main">
-                            <div className="book-title">{book.title}</div>
-                            <div className="book-author">by {book.author}</div>
-                            <div className="book-reason">{book.reason}</div>
-                          </div>
-                          <div className="book-score" aria-label={`${(book.relevance_score * 100).toFixed(0)} percent match`}>
-                            {(book.relevance_score * 100).toFixed(0)}%
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="message-time">
-                  {msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </div>
-              </div>
-            ))}
-
-            {isLoading && (
-              <div className="message assistant">
-                <div className="message-content">
-                  <div className="typing-indicator" aria-label="Assistant is typing">
-                    <span></span>
-                    <span></span>
-                    <span></span>
-                  </div>
-                </div>
-              </div>
+      <div className="chat-messages" ref={messagesRef} role="log" aria-label="Conversation" tabIndex={0}>
+        {messages.map((msg, idx) => (
+          <div key={idx} className={`chat-message chat-${msg.role}${msg.error ? ' chat-failed' : ''}`}>
+            <p>{msg.content}</p>
+            {msg.error && lastFailedMessage && (
+              <button type="button" className="btn btn-line" onClick={retryLastMessage}>
+                Try again
+              </button>
             )}
-
-            <div ref={messagesEndRef} />
+            {msg.books?.map((book) => (
+              <button
+                key={book.book_id}
+                type="button"
+                className="chat-book"
+                onClick={() => {
+                  onClose();
+                  onBookClick(book.book_id, book.title);
+                }}
+              >
+                <strong>{book.title}</strong>
+                <span>{book.author}</span>
+                <span>{book.reason}</span>
+                <span>{(book.relevance_score * 100).toFixed(0)} percent match. Show on the shelf</span>
+              </button>
+            ))}
+            {idx > 0 && (
+              <time dateTime={msg.timestamp.toISOString()}>
+                {msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </time>
+            )}
           </div>
+        ))}
+        {isLoading && <p className="chat-message chat-assistant">Looking through the shelves</p>}
+      </div>
 
-          {showSuggestions && (
-            <div className="chat-suggestions" aria-label="Suggested questions">
-              {SUGGESTIONS.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  className="chat-suggestion"
-                  onClick={() => sendMessage(suggestion)}
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {assistantUnavailable && (
-            <div className="chat-unavailable" role="status">
-              The book assistant isn't available yet — planned for a later release.
-            </div>
-          )}
-
-          <div className="chat-input-container">
-            <textarea
-              ref={inputRef}
-              className="chat-input"
-              value={inputMessage}
-              onChange={(e) => setInputMessage(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={assistantUnavailable ? 'Assistant unavailable for now' : 'Ask about books…'}
-              rows={1}
-              disabled={isLoading || assistantUnavailable}
-              aria-label="Message the book assistant"
-            />
+      {showSuggestions && (
+        <div className="chat-suggestions" role="group" aria-label="Suggested questions">
+          {SUGGESTIONS.map((suggestion) => (
             <button
-              className="chat-send"
-              onClick={() => sendMessage()}
-              disabled={!inputMessage.trim() || isLoading || assistantUnavailable}
-              aria-label="Send message"
+              key={suggestion}
+              type="button"
+              className="btn btn-line"
+              onClick={() => sendMessage(suggestion)}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
-              </svg>
+              {suggestion}
             </button>
-          </div>
-
-          <div className="chat-footer">
-            <span className="chat-hint">AI-generated — may make mistakes. Verify important details.</span>
-          </div>
+          ))}
         </div>
       )}
-    </>
+
+      <div className="chat-foot">
+        <div className="chat-entry field">
+          <textarea
+            ref={inputRef}
+            value={inputMessage}
+            onChange={(e) => setInputMessage(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={assistantUnavailable ? 'Not available yet' : 'Ask about books'}
+            rows={1}
+            disabled={isLoading || assistantUnavailable}
+            aria-label="Message the book assistant"
+          />
+          <button
+            type="button"
+            className="btn btn-go btn-icon"
+            onClick={() => sendMessage()}
+            disabled={!inputMessage.trim() || isLoading || assistantUnavailable}
+            aria-label="Send message"
+          >
+            <Icon name="send" />
+          </button>
+        </div>
+        <p>AI can make mistakes. Check important details.</p>
+      </div>
+    </section>
   );
 }
 

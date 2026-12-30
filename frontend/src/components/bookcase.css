@@ -1,0 +1,528 @@
+/* ---- Cloth: one per genre, values in tokens.css ---- */
+.cloth-all {
+  --c: var(--cloth-all);
+  --f: var(--foil-all);
+  --k: var(--band-all);
+}
+
+.cloth-none {
+  --c: var(--cloth-none);
+  --f: var(--foil-none);
+  --k: var(--band-none);
+}
+
+.cloth-fiction {
+  --c: var(--cloth-fiction);
+  --f: var(--foil-fiction);
+  --k: var(--band-fiction);
+}
+
+.cloth-non-fiction {
+  --c: var(--cloth-non-fiction);
+  --f: var(--foil-non-fiction);
+  --k: var(--band-non-fiction);
+}
+
+.cloth-science {
+  --c: var(--cloth-science);
+  --f: var(--foil-science);
+  --k: var(--band-science);
+}
+
+.cloth-history {
+  --c: var(--cloth-history);
+  --f: var(--foil-history);
+  --k: var(--band-history);
+}
+
+.cloth-biography {
+  --c: var(--cloth-biography);
+  --f: var(--foil-biography);
+  --k: var(--band-biography);
+}
+
+.cloth-mystery {
+  --c: var(--cloth-mystery);
+  --f: var(--foil-mystery);
+  --k: var(--band-mystery);
+}
+
+.cloth-romance {
+  --c: var(--cloth-romance);
+  --f: var(--foil-romance);
+  --k: var(--band-romance);
+}
+
+.cloth-fantasy {
+  --c: var(--cloth-fantasy);
+  --f: var(--foil-fantasy);
+  --k: var(--band-fantasy);
+}
+
+.cloth-science-fiction {
+  --c: var(--cloth-science-fiction);
+  --f: var(--foil-science-fiction);
+  --k: var(--band-science-fiction);
+}
+
+.cloth-thriller {
+  --c: var(--cloth-thriller);
+  --f: var(--foil-thriller);
+  --k: var(--band-thriller);
+}
+
+.cloth-horror {
+  --c: var(--cloth-horror);
+  --f: var(--foil-horror);
+  --k: var(--band-horror);
+}
+
+.cloth-self-help {
+  --c: var(--cloth-self-help);
+  --f: var(--foil-self-help);
+  --k: var(--band-self-help);
+}
+
+.cloth-business {
+  --c: var(--cloth-business);
+  --f: var(--foil-business);
+  --k: var(--band-business);
+}
+
+.cloth-technology {
+  --c: var(--cloth-technology);
+  --f: var(--foil-technology);
+  --k: var(--band-technology);
+}
+
+.cloth-children {
+  --c: var(--cloth-children);
+  --f: var(--foil-children);
+  --k: var(--band-children);
+}
+
+/* ---- Furniture ---- */
+.case {
+  background: var(--case);
+  color: var(--case-ink);
+}
+
+.niche {
+  display: flow-root;
+  background: var(--case-deep);
+  color: var(--case-ink);
+  box-shadow: var(--shade-niche);
+}
+
+.board {
+  position: relative;
+  z-index: 1;
+  height: 15px;
+  background: linear-gradient(var(--board-lit) 0 3px, var(--board) 3px);
+  box-shadow: var(--shade-board);
+}
+
+/* ---- Spines ---- */
+.spine {
+  position: relative;
+  display: inline-flex;
+  flex: var(--w, 1) 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: calc(var(--h) * 1%);
+  border-radius: 4px 4px 0 0;
+  background: var(--round), var(--weave), var(--c);
+  color: var(--f);
+  font: 400 1.06rem/1 var(--head);
+}
+
+.spine > span {
+  background: var(--c);
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+
+.spine::before,
+.spine::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 3px;
+  background: var(--f);
+  opacity: 0.75;
+}
+
+.spine::before {
+  top: 9px;
+}
+
+.spine::after {
+  bottom: 9px;
+}
+
+.bind-double::before,
+.bind-double::after {
+  height: 8px;
+  background: linear-gradient(var(--f) 0 2px, transparent 2px 6px, var(--f) 6px);
+}
+
+.bind-foot::before,
+.bind-plain::before,
+.bind-plain::after,
+.bind-label::before,
+.bind-label::after {
+  height: 0;
+}
+
+.bind-foot::after {
+  bottom: 0;
+  height: 14px;
+  background: var(--k);
+  opacity: 1;
+}
+
+.bind-label > span {
+  padding: 11px 4px;
+  border: 1.5px solid var(--f);
+  border-radius: 2px;
+}
+
+.bind-cord::before,
+.bind-cord::after {
+  height: 9px;
+  background: var(--cord);
+  opacity: 1;
+}
+
+.bind-cord::before {
+  top: 14px;
+}
+
+.bind-cord::after {
+  bottom: 14px;
+}
+
+/* ---- Genre shelf: the spines are the genre filter ---- */
+.genre-shelf {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 186px;
+  margin-bottom: -26px;
+  padding-block: 18px 26px;
+  pointer-events: none;
+}
+
+.genre-shelf .spine {
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.14s ease-out;
+}
+
+.genre-shelf .bind-foot {
+  padding-bottom: 14px;
+}
+
+.genre-shelf .spine:hover {
+  transform: translateY(-6px);
+}
+
+/* The chosen spine stands tallest, with a ribbon over the shelf edge. */
+.genre-shelf .spine[aria-pressed='true'] {
+  height: 100%;
+  margin-top: -14px;
+  padding-bottom: 12px;
+}
+
+.genre-shelf .spine[aria-pressed='true']::after {
+  right: auto;
+  bottom: -25px;
+  left: 50%;
+  width: 15px;
+  height: 35px;
+  margin-left: -7.5px;
+  background: var(--gold);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  opacity: 1;
+}
+
+/* ---- Spines used as decoration ---- */
+.row-of-books {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.row-of-books .spine {
+  flex: 0 1 var(--wd, 42px);
+  min-width: 0;
+}
+
+.spine-leaning {
+  margin-right: 28px;
+  transform: rotate(-9deg) translate(6px, 2px);
+  transform-origin: 0 100%;
+}
+
+.pile {
+  display: flex;
+  flex: 0 0 150px;
+  flex-direction: column;
+  margin-inline: 12px;
+}
+
+.pile > span {
+  display: block;
+  height: 27px;
+  border-radius: 3px;
+  background: var(--lying), var(--c);
+  box-shadow:
+    inset 12px 0 0 -8px var(--f),
+    inset -26px 0 0 -20px var(--f);
+}
+
+/* ---- Jackets: drawn when a listing has no cover image ---- */
+.jacket {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 2px 4px 4px 2px;
+  background: var(--weave), var(--c);
+  color: var(--f);
+  box-shadow: var(--cast);
+  container-type: inline-size;
+}
+
+/* "Turned" swaps cloth and lettering for a second colourway. */
+.jacket-turned {
+  --c0: var(--c);
+  background: var(--weave), var(--f);
+  color: var(--c);
+}
+
+.jacket::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--hinge);
+}
+
+.jacket-art {
+  position: absolute;
+  inset: 0;
+}
+
+.jacket-title,
+.jacket-author {
+  position: absolute;
+  z-index: 1;
+  right: 8cqi;
+  left: 12cqi;
+}
+
+.jacket-title {
+  top: 12cqi;
+  font: 400 13.4cqi/1.06 var(--head);
+  letter-spacing: -0.015em;
+  overflow-wrap: break-word;
+}
+
+.jacket-title-long {
+  font-size: 11cqi;
+}
+
+.jacket-title-longest {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 9.4cqi;
+  line-height: 1.1;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.jacket-author {
+  bottom: 9cqi;
+  overflow: hidden;
+  font: 500 7.6cqi/1.15 var(--body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* sun */
+.design-sun .jacket-art {
+  inset: 74cqi auto auto 32cqi;
+  width: 96cqi;
+  height: 96cqi;
+  border-radius: 50%;
+  background: var(--k);
+}
+
+.design-sun .jacket-author,
+.design-waves .jacket-author {
+  right: auto;
+  max-width: 78cqi;
+  padding: 1.5cqi 3cqi 1.5cqi 0;
+  background: var(--c);
+}
+
+.jacket-turned:is(.design-sun, .design-waves) .jacket-author {
+  background: var(--f);
+}
+
+/* label */
+.design-label {
+  background: var(--weave), linear-gradient(var(--c) 0 26%, var(--paper) 26% 72%, var(--c) 72%);
+}
+
+.design-label.jacket-turned {
+  background: var(--weave), linear-gradient(var(--f) 0 26%, var(--paper) 26% 72%, var(--f) 72%);
+}
+
+.design-label .jacket-title {
+  top: 46cqi;
+  color: var(--paper-ink);
+}
+
+.design-label .jacket-art {
+  inset: 13cqi auto auto 12cqi;
+  width: 14cqi;
+  height: 14cqi;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* arches */
+.design-arches .jacket-title {
+  top: auto;
+  bottom: 27cqi;
+}
+
+.design-arches .jacket-art {
+  inset: 0 0 auto;
+  height: 62cqi;
+  background: repeating-radial-gradient(circle at 54% 100%, var(--k) 0 6cqi, var(--c) 6cqi 12cqi, var(--f) 12cqi 14cqi, var(--c) 14cqi 20cqi);
+}
+
+.design-arches.jacket-turned .jacket-art {
+  background: repeating-radial-gradient(circle at 54% 100%, var(--k) 0 6cqi, var(--f) 6cqi 12cqi, var(--c) 12cqi 14cqi, var(--f) 14cqi 20cqi);
+}
+
+/* stripes */
+.design-stripes .jacket-art {
+  inset: auto 0 25cqi;
+  height: 39cqi;
+  background: repeating-linear-gradient(90deg, currentColor 0 5cqi, var(--k) 5cqi 10cqi, transparent 10cqi 15cqi);
+}
+
+/* initial */
+.design-initial .jacket-art {
+  inset: auto -4cqi -31cqi auto;
+  color: var(--k);
+  font: 400 118cqi/1 var(--head);
+}
+
+.design-initial .jacket-author {
+  top: 60cqi;
+  bottom: auto;
+}
+
+/* peak */
+.design-peak .jacket-art {
+  inset: auto 0 0;
+  height: 78cqi;
+  background: var(--k);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.design-peak .jacket-author {
+  right: auto;
+  max-width: 78cqi;
+  padding: 1.5cqi 3cqi;
+  background: var(--f);
+  color: var(--c);
+}
+
+.design-peak.jacket-turned .jacket-author {
+  background: var(--c);
+  color: var(--f);
+}
+
+/* frame */
+.design-frame .jacket-art {
+  inset: 7cqi 6cqi 7cqi 10cqi;
+  border: 1.6cqi solid currentColor;
+  outline: 0.7cqi solid currentColor;
+  outline-offset: -3.4cqi;
+}
+
+.design-frame :is(.jacket-title, .jacket-author) {
+  right: 13cqi;
+  left: 18cqi;
+  text-align: center;
+}
+
+.design-frame .jacket-title {
+  top: 38cqi;
+}
+
+.design-frame .jacket-author {
+  bottom: 20cqi;
+}
+
+/* waves */
+.design-waves .jacket-art {
+  inset: 50cqi 0 0;
+  background: radial-gradient(circle at 50% 100%, var(--k) 0 47%, transparent 47.6%) 0 0 / 25cqi 12.5cqi;
+}
+
+/* ---- A real cover ---- */
+.cover-image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 1px;
+  filter: var(--shade-cover);
+}
+
+/* Still laid out, so a lazy image is fetched when it comes near the screen. */
+.cover-waiting {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+@media (max-width: 1060px) {
+  .genre-shelf {
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: var(--gutter);
+    overflow-x: auto;
+    pointer-events: auto;
+    scrollbar-width: none;
+  }
+
+  .genre-shelf .spine {
+    flex: 0 0 calc(58px * var(--w, 1));
+  }
+}
+
+@media (max-width: 720px) {
+  .genre-shelf {
+    height: 160px;
+    padding-top: 16px;
+  }
+
+  .genre-shelf .spine {
+    flex-basis: calc(47px * var(--w, 1));
+    font-size: 0.94rem;
+  }
+
+  .bind-label > span {
+    padding: 8px 3px;
+  }
+}

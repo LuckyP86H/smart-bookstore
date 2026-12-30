@@ -1,0 +1,42 @@
+.evidence {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 16px 24px;
+}
+
+.evidence > div {
+  padding-top: 8px;
+  border-top: 3px solid var(--rule);
+}
+
+.evidence dt {
+  font-weight: 700;
+}
+
+.evidence dd {
+  font-size: var(--t-sm);
+}
+
+.evidence dd > span {
+  color: var(--muted);
+}
+
+.evidence > .evidence-agrees {
+  border-color: var(--ok);
+}
+
+.evidence > .evidence-close {
+  border-color: var(--gold);
+}
+
+.evidence > .evidence-differs {
+  border-color: var(--bad);
+}
+
+.evidence-agrees dt {
+  color: var(--ok);
+}
+
+.evidence-differs dt {
+  color: var(--bad);
+}

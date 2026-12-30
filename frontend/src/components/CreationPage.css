@@ -1,0 +1,84 @@
+.creation-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 40px;
+  padding-top: 12px;
+}
+
+.creation-hero > div:first-child {
+  min-width: 0;
+  padding-bottom: 32px;
+}
+
+.creation-hero h1 {
+  max-width: 24ch;
+  font-size: var(--t-4xl);
+}
+
+.derivation {
+  margin-top: 12px;
+  font-size: var(--t-lg);
+}
+
+.creation-hero .row-of-books {
+  flex: none;
+  height: 200px;
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 16px;
+  border-top: 2px solid var(--rule);
+}
+
+.member h3 {
+  font-size: 1.25rem;
+}
+
+.creations {
+  margin-top: 32px;
+}
+
+.creations-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 40px 36px;
+}
+
+.creations-grid .row-of-books {
+  height: 180px;
+  padding-inline: 24px;
+}
+
+.creations-grid h2 {
+  margin-top: 16px;
+  font-size: 1.4rem;
+}
+
+.creations-grid a:hover h2 {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.18em;
+}
+
+.creations-grid a .spine {
+  transition: transform 0.16s ease-out;
+}
+
+.creations-grid a:hover .spine {
+  transform: translateY(-4px);
+}
+
+@media (max-width: 720px) {
+  .creation-hero h1 {
+    font-size: 1.75rem;
+  }
+
+  .creation-hero .row-of-books {
+    display: none;
+  }
+}

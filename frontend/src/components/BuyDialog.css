@@ -1,0 +1,25 @@
+.buy-dialog {
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  margin: auto;
+  border-top: 6px solid var(--gold);
+  border-radius: 0 0 8px 8px;
+  background: var(--sheet);
+  box-shadow: var(--shade-float);
+}
+
+.buy-panel {
+  padding: 28px;
+}
+
+.buy-panel h2 {
+  font-size: 1.6rem;
+}
+
+.buy-panel p {
+  margin-top: 12px;
+}
+
+.buy-panel form {
+  margin-top: 24px;
+}

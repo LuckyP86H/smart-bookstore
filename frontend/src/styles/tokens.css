@@ -1,0 +1,163 @@
+/* The only file that holds colour values. Light is the shop by day, dark is the
+   same shop at night (not an inversion). Everything else refers to these names. */
+:root {
+  color-scheme: light;
+
+  /* Room */
+  --wall: oklch(92.8% 0.024 50);
+  --wall-2: oklch(88.8% 0.031 48);
+  --sheet: oklch(98% 0.009 55);
+  --well: oklch(95.5% 0.014 52);
+  --ink: oklch(24% 0.035 165);
+  --ink-2: oklch(36% 0.035 165);
+  --muted: oklch(43% 0.03 160);
+  --rule: oklch(80% 0.035 42);
+  --edge: oklch(52% 0.04 150);
+
+  /* Painted bookcase */
+  --case: oklch(31% 0.056 166);
+  --case-deep: oklch(25.5% 0.047 166);
+  --board: oklch(39% 0.064 166);
+  --board-lit: oklch(52% 0.07 164);
+  --case-ink: oklch(95.5% 0.018 60);
+  --case-ink-2: oklch(85% 0.032 110);
+
+  /* Tomato buys, gold marks demo data and the current choice, green adds */
+  --tomato: oklch(51% 0.175 31);
+  --tomato-ink: oklch(98% 0.01 55);
+  --link: oklch(46% 0.16 31);
+  --ticket: oklch(97.5% 0.012 60);
+  --gold: oklch(81% 0.145 80);
+  --gold-ink: oklch(24% 0.035 165);
+  --go: oklch(33% 0.06 166);
+  --go-hover: oklch(39% 0.064 166);
+  --go-ink: oklch(97% 0.012 60);
+  --ok: oklch(40% 0.09 158);
+  --warn: oklch(43% 0.1 60);
+  --bad: oklch(45% 0.165 28);
+  --focus: oklch(46% 0.16 31);
+  --veil: oklch(14% 0.03 168 / 0.6);
+
+  /* Shadows */
+  --cast: 0 1px 1px oklch(24% 0.05 165 / 0.28), 0 7px 12px -5px oklch(24% 0.05 165 / 0.45);
+  --lift: 0 1px 0 oklch(80% 0.035 42), 0 12px 28px -18px oklch(24% 0.05 165 / 0.5);
+  --shade-niche: inset 0 10px 14px -8px oklch(12% 0.03 168 / 0.75);
+  --shade-board: 0 9px 14px -6px oklch(18% 0.04 165 / 0.55);
+  --shade-ticket: 0 2px 5px oklch(18% 0.04 165 / 0.35);
+  --shade-cover: drop-shadow(0 5px 6px oklch(18% 0.04 165 / 0.4));
+  --shade-float: 0 18px 50px -10px oklch(10% 0.03 168 / 0.65);
+
+  /* Book cloth: shading and weave laid over any colour */
+  --weave:
+    repeating-linear-gradient(0deg, oklch(100% 0 0 / 0.028) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, oklch(10% 0 0 / 0.028) 0 1px, transparent 1px 3px);
+  --round: linear-gradient(90deg, oklch(10% 0.02 60 / 0.34), oklch(100% 0 0 / 0.15) 13%, transparent 26% 76%, oklch(10% 0.02 60 / 0.26));
+  --hinge: linear-gradient(90deg, oklch(10% 0.02 60 / 0.3) 0, oklch(100% 0 0 / 0.22) 2.5%, oklch(10% 0.02 60 / 0.16) 5.5%, transparent 9%);
+  --cord: linear-gradient(oklch(100% 0 0 / 0.28), oklch(10% 0.02 60 / 0.32));
+  --lying: linear-gradient(oklch(100% 0 0 / 0.18), transparent 40%, oklch(10% 0.02 60 / 0.25));
+  --paper: #fbeedd;
+  --paper-ink: #1c2e2a;
+
+  /* One cloth, one lettering and one band colour per genre */
+  --cloth-all: #ecd9c6;
+  --foil-all: #17382c;
+  --band-all: #c33f27;
+  --cloth-none: #4d5f57;
+  --foil-none: #fdf0df;
+  --band-none: #d99a33;
+  --cloth-fiction: #ad3d28;
+  --foil-fiction: #fff1e2;
+  --band-fiction: #e9a63c;
+  --cloth-non-fiction: #d99a33;
+  --foil-non-fiction: #1b352a;
+  --band-non-fiction: #a53a24;
+  --cloth-science: #1f6965;
+  --foil-science: #fdf0df;
+  --band-science: #e9a63c;
+  --cloth-history: #6d4427;
+  --foil-history: #fbe7cc;
+  --band-history: #d99a33;
+  --cloth-biography: #dfa192;
+  --foil-biography: #47141c;
+  --band-biography: #ad3d28;
+  --cloth-mystery: #25345a;
+  --foil-mystery: #f3d594;
+  --band-mystery: #c04f35;
+  --cloth-romance: #9c3450;
+  --foil-romance: #ffe9e2;
+  --band-romance: #eeb3a2;
+  --cloth-fantasy: #54324a;
+  --foil-fantasy: #f4cdbd;
+  --band-fantasy: #d99a33;
+  --cloth-science-fiction: #32568f;
+  --foil-science-fiction: #fdf0df;
+  --band-science-fiction: #e9a63c;
+  --cloth-thriller: #2d2322;
+  --foil-thriller: #f4a287;
+  --band-thriller: #ad3d28;
+  --cloth-horror: #7a2422;
+  --foil-horror: #ffe3d2;
+  --band-horror: #2a1413;
+  --cloth-self-help: #aab56b;
+  --foil-self-help: #1d3626;
+  --band-self-help: #1f6965;
+  --cloth-business: #d3c096;
+  --foil-business: #2b2a4f;
+  --band-business: #ad3d28;
+  --cloth-technology: #8fb4c0;
+  --foil-technology: #17304a;
+  --band-technology: #b8452e;
+  --cloth-children: #e6c04c;
+  --foil-children: #213a6e;
+  --band-children: #b8452e;
+
+  /* Type */
+  --head: 'Young Serif', 'Noto Serif SC', 'Songti SC', serif;
+  --body: 'Alegreya Sans', 'Noto Sans SC', 'PingFang SC', sans-serif;
+  --t-xs: 0.95rem;
+  --t-sm: 1.03rem;
+  --t-md: 1.125rem;
+  --t-lg: 1.25rem;
+  --t-xl: 1.5rem;
+  --t-2xl: 1.8rem;
+  --t-3xl: 2.5rem;
+  --t-4xl: 3rem;
+
+  --gutter: 48px;
+  --round-s: 4px;
+  --round-m: 6px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --wall: oklch(23% 0.029 167);
+  --wall-2: oklch(28% 0.034 167);
+  --sheet: oklch(28.5% 0.035 166);
+  --well: oklch(24% 0.03 167);
+  --ink: oklch(94% 0.018 50);
+  --ink-2: oklch(85% 0.024 55);
+  --muted: oklch(76% 0.026 70);
+  --rule: oklch(39% 0.036 166);
+  --edge: oklch(62% 0.045 160);
+
+  --case: oklch(30.5% 0.052 166);
+  --case-deep: oklch(18% 0.03 168);
+  --board: oklch(39% 0.06 166);
+  --board-lit: oklch(54% 0.075 164);
+
+  --tomato: oklch(70% 0.15 34);
+  --tomato-ink: oklch(19% 0.04 30);
+  --link: oklch(76% 0.12 38);
+  --ticket: oklch(91% 0.024 58);
+  --go: oklch(88% 0.035 50);
+  --go-hover: oklch(95.5% 0.018 60);
+  --go-ink: oklch(22% 0.035 166);
+  --ok: oklch(80% 0.1 158);
+  --warn: oklch(83% 0.12 78);
+  --bad: oklch(77% 0.125 30);
+  --focus: oklch(83% 0.13 78);
+
+  --cast: 0 0 0 1px oklch(94% 0.018 50 / 0.1), 0 7px 12px -4px oklch(10% 0.02 168 / 0.8);
+  --lift: inset 0 0 0 1px oklch(36% 0.034 166);
+}

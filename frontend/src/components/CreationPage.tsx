@@ -2,8 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { createCustomerClient } from '../api/client';
 import type { Creation } from '../gen/bookstore_pb';
+import { errorText } from '../lib/errors';
+import { capital, kindLabel, plural } from '../lib/format';
+import Link from './Link';
+import { usePageTitle } from '../lib/usePageTitle';
+import EmptyShelf from './EmptyShelf';
+import { RowOfBooks } from './Spines';
 import './WorkPage.css';
-import './synthetic-badge.css';
+import './CreationPage.css';
 
 // A born-identified creation's page (plan §3.8 / §8, PR 6): a shelf,
 // bundle, reading list or derived entry whose HEADER IS ITS
@@ -65,15 +71,16 @@ interface CreationPageProps {
   creationId: bigint;
   /** The signed-in user; only the creator may edit (the server enforces it). */
   username: string;
-  onBack: () => void;
 }
 
-function CreationPage({ client, creationId, username, onBack }: CreationPageProps) {
+function CreationPage({ client, creationId, username }: CreationPageProps) {
   const [creation, setCreation] = useState<Creation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [addId, setAddId] = useState('');
   const [editMessage, setEditMessage] = useState<string | null>(null);
+  const [editFailed, setEditFailed] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+  usePageTitle(creation?.title ?? 'Shelf');
 
   useEffect(() => {
     let cancelled = false;
@@ -84,9 +91,9 @@ function CreationPage({ client, creationId, username, onBack }: CreationPageProp
       } catch (err) {
         if (cancelled) return;
         if (err instanceof ConnectError && err.code === Code.NotFound) {
-          setError('This creation does not exist.');
+          setError('There is no shelf or bundle at this address.');
         } else {
-          setError(err instanceof Error ? err.message : 'Failed to load the creation');
+          setError(errorText(err, 'It could not be loaded.'));
         }
       }
     })();
@@ -99,6 +106,7 @@ function CreationPage({ client, creationId, username, onBack }: CreationPageProp
 
   const edit = async (add: bigint[], remove: bigint[]) => {
     setEditMessage(null);
+    setEditFailed(false);
     try {
       const response = await client.updateCreationMembers({
         creationId,
@@ -106,51 +114,106 @@ function CreationPage({ client, creationId, username, onBack }: CreationPageProp
         removeListingIds: remove,
       });
       setCreation(response.creation ?? null);
-      setEditMessage('Membership updated — the edit was appended to the identity log.');
+      setEditMessage(`${add.length > 0 ? 'Listing added' : 'Listing removed'}. The change was saved to the identity log.`);
       reload();
     } catch (err) {
+      setEditFailed(true);
       if (err instanceof ConnectError && err.code === Code.PermissionDenied) {
         setEditMessage('Only the creator can edit this.');
       } else {
-        setEditMessage(err instanceof Error ? err.message : 'Edit failed');
+        setEditMessage(errorText(err, 'The change was not saved.'));
       }
     }
   };
 
-  return (
-    <div className="work-page">
-      <button className="work-back" onClick={onBack}>
-        ← Back
-      </button>
-      {error && <p className="error">{error}</p>}
-      {!creation && !error && <p>Loading…</p>}
-      {creation && (
-        <>
-          <h2 className="work-title">{creation.title}</h2>
-          <p className="work-author">
-            {creation.kind.replace('_', ' ')} · created by {creation.createdBy}
-          </p>
-          {/* The header IS the derivation (§8). */}
-          <p className="work-derivation-header">{derivationHeader(creation)}</p>
+  const addListing = () => {
+    const trimmed = addId.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      setEditFailed(true);
+      setEditMessage('Enter the listing’s number, using digits only.');
+      return;
+    }
+    void edit([BigInt(trimmed)], []);
+    setAddId('');
+  };
 
-          <h3>Members ({creation.memberCount})</h3>
+  const back = (
+    <Link className="back-link" to={{ view: 'shelves' }}>
+      Back to shelves
+    </Link>
+  );
+
+  if (!creation) {
+    return (
+      <div className="wrap page">
+        {back}
+        {error ? (
+          <>
+            <h1>This page didn’t load</h1>
+            <p className="lead" role="alert">
+              {error}
+            </p>
+          </>
+        ) : (
+          <p role="status">Loading the shelf</p>
+        )}
+      </div>
+    );
+  }
+
+  const kind = kindLabel(creation.kind);
+  const canEdit = creation.createdBy === username;
+  const message = editMessage && (
+    <p
+      className={editFailed ? 'field-error' : 'message'}
+      id="edit-message"
+      role={editFailed ? 'alert' : 'status'}
+    >
+      {editMessage}
+    </p>
+  );
+
+  return (
+    <article>
+      <div className="niche">
+        <div className="wrap creation-hero">
+          <div>
+            {back}
+            <h1>{creation.title}</h1>
+            <p className="work-author">
+              {capital(kind)} by {creation.createdBy}
+            </p>
+            {/* The header IS the derivation (§8). */}
+            <p className="derivation">{derivationHeader(creation)}</p>
+          </div>
+          <MemberSpines creation={creation} />
+        </div>
+      </div>
+      <div className="board" />
+
+      <div className="wrap columns">
+        <section>
+          <h2>{plural(creation.memberCount, 'listing')}</h2>
+          {!editFailed && message}
           {creation.members.length === 0 ? (
-            <p className="work-empty">No members yet — add a listing below.</p>
+            <p className="quiet">This {kind} is empty. {canEdit && 'Add a listing by its number.'}</p>
           ) : (
-            <ul className="work-offers">
+            <ul>
               {creation.members.map((member) => (
-                <li key={member.listingId.toString()} className="work-offer">
-                  <span className="work-offer-store">{member.listingTitle}</span>
-                  <span>via {member.storeName}</span>
-                  {member.editionTitle && (
-                    <span>
-                      edition “{member.editionTitle}”
-                    </span>
-                  )}
-                  <span>listing {member.listingId.toString()}</span>
-                  {creation.createdBy === username && (
+                <li key={member.listingId.toString()} className="member">
+                  <div>
+                    <h3>{member.listingTitle}</h3>
+                    <p>From {member.storeName}</p>
+                    <p className="quiet">
+                      Listing {member.listingId.toString()}
+                      {member.editionTitle && `, edition: ${member.editionTitle}`}
+                    </p>
+                  </div>
+                  {canEdit && (
                     <button
-                      className="work-offer-buy"
+                      type="button"
+                      className="btn btn-text"
+                      aria-label={`Remove ${member.listingTitle}, listing ${member.listingId}`}
                       onClick={() => edit([], [member.listingId])}
                     >
                       Remove
@@ -160,50 +223,64 @@ function CreationPage({ client, creationId, username, onBack }: CreationPageProp
               ))}
             </ul>
           )}
-
-          {creation.createdBy !== username ? (
-            <p className="work-empty">Only {creation.createdBy} can edit this {creation.kind.replace('_', ' ')}.</p>
+        </section>
+        <aside>
+          {canEdit ? (
+            <section className="card">
+              <h2>Add a listing</h2>
+              <p>Only you can edit this {kind}.</p>
+              <form
+                className="stack"
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addListing();
+                }}
+              >
+                <label className="field">
+                  Listing number
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="92"
+                    value={addId}
+                    onChange={(e) => setAddId(e.target.value)}
+                    aria-invalid={editFailed}
+                    aria-describedby={editMessage ? 'edit-message' : undefined}
+                  />
+                </label>
+                {editFailed && message}
+                <button type="submit" className="btn btn-go" disabled={addId.trim() === ''}>
+                  Add listing
+                </button>
+              </form>
+            </section>
           ) : (
-          <div className="work-create-row">
-            <input
-              type="text"
-              inputMode="numeric"
-              placeholder="Listing id to add"
-              value={addId}
-              onChange={(e) => setAddId(e.target.value)}
-            />
-            <button
-              onClick={() => {
-                const trimmed = addId.trim();
-                if (trimmed === '') return;
-                if (!/^\d+$/.test(trimmed)) {
-                  setEditMessage('Enter a numeric listing id.');
-                  return;
-                }
-                void edit([BigInt(trimmed)], []);
-                setAddId('');
-              }}
-              disabled={addId.trim() === ''}
-            >
-              Add listing
-            </button>
-          </div>
+            <p className="quiet">
+              Only {creation.createdBy} can edit this {kind}.
+            </p>
           )}
-          {editMessage && <p className="work-buy-message">{editMessage}</p>}
-        </>
-      )}
-    </div>
+        </aside>
+      </div>
+    </article>
   );
 }
 
-export function CreationsList({
-  client,
-  onOpen,
-}: {
-  client: CustomerClient;
-  onOpen: (creationId: bigint) => void;
-}) {
-  const [creations, setCreations] = useState<Creation[]>([]);
+/** One spine per member, up to what fits. */
+function MemberSpines({ creation }: { creation: Creation }) {
+  return (
+    <RowOfBooks
+      count={Math.min(creation.memberCount, 9)}
+      seed={Number(creation.id % 1000n) * 37 + 11}
+      height={[70, 22]}
+      width={[38, 10]}
+    />
+  );
+}
+
+export function CreationsList({ client }: { client: CustomerClient }) {
+  usePageTitle('Shelves and bundles');
+  const [creations, setCreations] = useState<Creation[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -213,9 +290,7 @@ export function CreationsList({
         const response = await client.listCreations({});
         if (!cancelled) setCreations(response.creations);
       } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load shelves');
-        }
+        if (!cancelled) setError(errorText(err, 'The shop could not be reached.'));
       }
     })();
     return () => {
@@ -224,33 +299,50 @@ export function CreationsList({
   }, [client]);
 
   return (
-    <div className="work-page">
-      <h2>Shelves &amp; bundles</h2>
-      <p className="work-empty">
-        Born-identified creations (§3.8): each one&apos;s page header is the derivation it
-        was built from.
+    <div className="wrap page">
+      <h1>Shelves and bundles</h1>
+      <p className="lead">
+        Each one records the listings it was built from, who made it and when. To start one, open a book
+        and save its offers.
       </p>
-      {error && <p className="error">{error}</p>}
-      {creations.length === 0 && !error && (
-        <p className="work-empty">None yet — create one from any work page&apos;s offers.</p>
+      {error ? (
+        <EmptyShelf title="The shelves didn’t load">
+          <span role="alert">{error}</span>
+        </EmptyShelf>
+      ) : creations === null ? (
+        <p className="creations" role="status">
+          Loading shelves
+        </p>
+      ) : creations.length === 0 ? (
+        <EmptyShelf
+          title="No shelves yet"
+          action={
+            <Link className="btn btn-go" to={{ view: 'books' }}>
+              Find a book to start from
+            </Link>
+          }
+        >
+          Open any book and choose Save these offers.
+        </EmptyShelf>
+      ) : (
+        <ul className="creations creations-grid">
+          {creations.map((creation) => (
+            <li key={creation.id.toString()}>
+              <Link to={{ view: 'shelf', id: creation.id }}>
+                <div className="niche">
+                  <MemberSpines creation={creation} />
+                </div>
+                <div className="board" />
+                <h2>{creation.title}</h2>
+              </Link>
+              <p className="quiet">
+                {capital(kindLabel(creation.kind))} by {creation.createdBy},{' '}
+                {plural(creation.memberCount, 'listing')}
+              </p>
+            </li>
+          ))}
+        </ul>
       )}
-      <ul className="work-offers">
-        {creations.map((creation) => (
-          <li key={creation.id.toString()} className="work-offer">
-            <button
-              type="button"
-              className="book-title-button"
-              onClick={() => onOpen(creation.id)}
-            >
-              {creation.title}
-            </button>
-            <span>
-              {creation.kind.replace('_', ' ')} · {creation.memberCount} member
-              {creation.memberCount === 1 ? '' : 's'} · by {creation.createdBy}
-            </span>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

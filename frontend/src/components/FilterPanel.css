@@ -1,81 +1,147 @@
-/* Reference the main CSS file for @apply support with custom theme */
-@import "../index.css" reference;
-
-/* ============================================
-   FILTER PANEL - RESPONSIVE WITH DARK MODE
-   ============================================ */
-
-.filter-panel {
-  @apply w-full lg:w-72 lg:min-w-[280px];
-  @apply bg-white dark:bg-gray-800;
-  @apply rounded-2xl;
-  @apply shadow-soft dark:shadow-none dark:border dark:border-gray-700;
-  @apply p-4 md:p-6;
-  @apply h-fit;
-  @apply lg:sticky lg:top-24;
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-.filter-panel h3 {
-  @apply text-lg font-semibold;
-  @apply text-gray-800 dark:text-gray-100;
-  @apply mb-4 md:mb-6;
+.filter-bar,
+.filter-more {
+  display: flex;
 }
 
-.filter-group {
-  @apply mb-4;
+.filter-bar {
+  padding: 8px 4px;
+  border-radius: var(--round-m);
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1.5px var(--edge);
 }
 
-.filter-group label {
-  @apply block mb-2;
-  @apply text-sm font-medium;
-  @apply text-gray-600 dark:text-gray-400;
+.filter-bar label {
+  position: relative;
+  padding: 4px 16px;
+  border-left: 1.5px solid var(--edge);
+  color: var(--muted);
+  font-size: var(--t-xs);
+  font-weight: 500;
+  line-height: 1.25;
 }
 
-.filter-group input,
-.filter-group select {
-  @apply w-full;
-  @apply px-3 py-2.5;
-  @apply bg-gray-50 dark:bg-gray-700;
-  @apply border-2 border-gray-200 dark:border-gray-600;
-  @apply rounded-lg;
-  @apply text-sm;
-  @apply text-gray-800 dark:text-gray-100;
-  @apply placeholder-gray-400 dark:placeholder-gray-500;
-  @apply focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20;
-  @apply transition-all duration-200;
+.filter-bar .filter-search {
+  width: 300px;
+  padding-left: 48px;
+  border-left: 0;
 }
 
-.filter-group select {
-  @apply cursor-pointer;
-  @apply appearance-none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%239ca3af'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0.75rem center;
-  background-size: 1rem;
-  padding-right: 2.5rem;
+.filter-search > svg {
+  position: absolute;
+  top: calc(50% - 11px);
+  left: 14px;
+  color: var(--ink-2);
 }
 
-.filter-group input[type="number"] {
-  appearance: textfield;
-  -moz-appearance: textfield;
+.filter-author {
+  width: 150px;
 }
 
-.filter-group input[type="number"]::-webkit-outer-spin-button,
-.filter-group input[type="number"]::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+.filter-price {
+  width: 122px;
 }
 
-.btn-clear-filters {
-  @apply w-full mt-4;
-  @apply py-2.5 px-4;
-  @apply bg-transparent;
-  @apply text-primary-600 dark:text-primary-400;
-  @apply border-2 border-primary-500 dark:border-primary-400;
-  @apply rounded-lg;
-  @apply font-semibold text-sm;
-  @apply cursor-pointer;
-  @apply hover:bg-primary-600 hover:text-white hover:border-primary-600;
-  @apply dark:hover:bg-primary-600 dark:hover:text-white;
-  @apply transition-colors duration-200;
+.filter-bar input {
+  display: block;
+  width: 100%;
+  min-height: 24px;
+  background: none;
+  color: var(--ink);
+  font-size: var(--t-md);
+  font-weight: 400;
+}
+
+.filter-bar input:focus {
+  outline: none;
+}
+
+.filter-bar label:focus-within {
+  border-radius: 3px;
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.filter-bar input::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.filter-toggle {
+  display: none;
+}
+
+@media (max-width: 1340px) {
+  .filter-bar .filter-search {
+    width: 230px;
+  }
+
+  .filter-author {
+    width: 134px;
+  }
+}
+
+@media (max-width: 1160px) {
+  .filters {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .filter-bar {
+    flex: 1;
+  }
+
+  .filter-bar .filter-search {
+    flex: 1;
+    width: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  .filters {
+    align-items: flex-start;
+  }
+
+  .filter-bar {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .filter-bar .filter-search {
+    flex: 1 1 100%;
+    padding-right: 8px;
+  }
+
+  .filter-more {
+    display: none;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .filters-open .filter-more {
+    display: flex;
+  }
+
+  .filter-bar .filter-more label {
+    flex: 1 1 40%;
+    width: auto;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1.5px solid var(--edge);
+    border-left: 0;
+  }
+
+  .filter-bar .filter-more .filter-author {
+    flex-basis: 100%;
+  }
+
+  .filter-toggle {
+    display: inline-flex;
+    min-height: 58px;
+  }
 }

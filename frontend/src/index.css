@@ -1,99 +1,339 @@
-/* Import Google Fonts - must be before @import "tailwindcss" */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+/* Hallmark · redesign: full · shape: app screen · genre: editorial · theme: custom "the bookcase" · type: Young Serif + Alegreya Sans */
+/* Hallmark · waive 24b · every odd value is a drawn bookcase part: ribbon, spine, board · the bookcase is drawn to scale, and its shelf edge and spine gaps are parts of the picture, not page spacing */
+/* Hallmark · waive 39b · the only tall controls are the spines of the genre filter · each spine is a book on the shelf, so its height is the drawing and its label runs down it */
+/* Hallmark · dismissed F24 · the chat window needs its edge in the dark theme, where its shadow cannot be seen */
+/* Hallmark · waive 71 · each title has its own small label directly above it · in a review pair the words Listing and Book in the catalogue name the title under them */
+@import './styles/tokens.css';
+@import '@fontsource/young-serif/400.css';
+@import '@fontsource/alegreya-sans/400.css';
+@import '@fontsource/alegreya-sans/500.css';
+@import '@fontsource/alegreya-sans/700.css';
+@import 'tailwindcss';
 
-@import "tailwindcss";
-
-/* Tailwind CSS v4 Theme Configuration */
-@theme {
-  /* Primary colors (violet) */
-  --color-primary-50: #f5f3ff;
-  --color-primary-100: #ede9fe;
-  --color-primary-200: #ddd6fe;
-  --color-primary-300: #c4b5fd;
-  --color-primary-400: #a78bfa;
-  --color-primary-500: #8b5cf6;
-  --color-primary-600: #7c3aed;
-  --color-primary-700: #6d28d9;
-  --color-primary-800: #5b21b6;
-  --color-primary-900: #4c1d95;
-
-  /* Accent colors (fuchsia) */
-  --color-accent-50: #fdf4ff;
-  --color-accent-100: #fae8ff;
-  --color-accent-200: #f5d0fe;
-  --color-accent-300: #f0abfc;
-  --color-accent-400: #e879f9;
-  --color-accent-500: #d946ef;
-  --color-accent-600: #c026d3;
-  --color-accent-700: #a21caf;
-  --color-accent-800: #86198f;
-  --color-accent-900: #701a75;
-
-  /* Custom shadows */
-  --shadow-soft: 0 2px 15px -3px rgba(0, 0, 0, 0.07), 0 10px 20px -2px rgba(0, 0, 0, 0.04);
-  --shadow-soft-lg: 0 10px 40px -15px rgba(0, 0, 0, 0.1);
-
-  /* Font family */
-  --font-family-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+@theme inline {
+  --font-sans: var(--body);
+  --font-serif: var(--head);
 }
 
-/* Enable class-based dark mode */
-@variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
-/* Base styles */
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+html,
+body {
+  overflow-x: clip;
 }
 
 body {
-  font-family: var(--font-family-sans);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  background: var(--wall);
+  color: var(--ink);
+  font: 400 var(--t-md) / 1.45 var(--body);
+  font-variant-numeric: lining-nums;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Dark mode base */
-.dark {
-  color-scheme: dark;
+h1,
+h2,
+h3 {
+  font-family: var(--head);
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* Young Serif has one weight. */
+b,
+strong {
+  font-weight: 700;
 }
 
-::-webkit-scrollbar-track {
-  background: #f3f4f6;
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 3px;
 }
 
-.dark ::-webkit-scrollbar-track {
-  background: #1f2937;
+.case :focus-visible {
+  outline-color: var(--gold);
 }
 
-::-webkit-scrollbar-thumb {
-  background: #a78bfa;
-  border-radius: 9999px;
+main:focus {
+  outline: none;
 }
 
-.dark ::-webkit-scrollbar-thumb {
-  background: #7c3aed;
+/* ---- Layout ---- */
+.wrap {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: var(--gutter);
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #8b5cf6;
+.page {
+  padding-block: 40px 80px;
 }
 
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: #6d28d9;
+.page h1 {
+  font-size: var(--t-3xl);
 }
 
-/* Smooth transitions for theme changes */
-*, *::before, *::after {
-  transition-property: background-color, border-color, color;
-  transition-duration: 200ms;
-  transition-timing-function: ease-in-out;
+.lead {
+  max-width: 62ch;
+  margin-top: 8px;
+  color: var(--ink-2);
+}
+
+.sr-only-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---- Buttons ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--round-s);
+  font: 700 var(--t-sm) / 1.1 var(--body);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.14s ease-out,
+    background-color 0.14s ease-out,
+    color 0.14s ease-out;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-go {
+  background: var(--go);
+  color: var(--go-ink);
+}
+
+.btn-go:hover {
+  background: var(--go-hover);
+}
+
+.btn-buy {
+  background: var(--tomato);
+  color: var(--tomato-ink);
+}
+
+.btn-buy:hover {
+  filter: brightness(1.06);
+}
+
+.btn-line {
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+}
+
+.btn-line:hover {
+  background: var(--wall-2);
+}
+
+.btn-text {
+  padding: 0 8px;
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+
+.btn-text:hover {
+  text-decoration-thickness: 2px;
+}
+
+.btn-icon {
+  min-width: 44px;
+  padding: 0;
+}
+
+.btn-wide {
+  width: 100%;
+  min-height: 52px;
+  font-size: var(--t-md);
+}
+
+.btn:disabled {
+  background: var(--wall-2);
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1.5px var(--rule);
+  text-decoration: none;
+  cursor: not-allowed;
+  filter: none;
+}
+
+.btn-text:disabled {
+  background: none;
+  box-shadow: none;
+}
+
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+/* ---- Way back ---- */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.back-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* ---- Fields ---- */
+.field {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  font-weight: 500;
+}
+
+.field small {
+  color: var(--muted);
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.field :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 4px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--round-s);
+  background: var(--sheet);
+  color: var(--ink);
+  font: 400 var(--t-md) / 1.4 var(--body);
+}
+
+.field ::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.field textarea {
+  min-height: 104px;
+  resize: vertical;
+}
+
+.field [aria-invalid='true'] {
+  border-color: var(--bad);
+  box-shadow: inset 0 0 0 1px var(--bad);
+}
+
+.field-error {
+  margin-top: 4px;
+  color: var(--bad);
+  font-size: var(--t-sm);
+  font-weight: 500;
+}
+
+/* ---- Surfaces and messages ---- */
+.card {
+  padding: 24px;
+  border-radius: var(--round-s);
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: var(--lift);
+}
+
+.card :is(h2, h3) {
+  font-size: 1.35rem;
+}
+
+.card > p {
+  margin-top: 8px;
+  color: var(--ink-2);
+}
+
+.stack {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.message {
+  padding: 12px 16px;
+  border-radius: var(--round-s);
+  background: var(--sheet);
+  box-shadow: var(--lift);
+}
+
+.message-bad {
+  color: var(--bad);
+  font-weight: 500;
+}
+
+.quiet {
+  color: var(--muted);
+}
+
+.is-ok {
+  color: var(--ok);
+}
+
+.is-warn {
+  color: var(--warn);
+}
+
+.is-bad {
+  color: var(--bad);
+}
+
+/* ---- Dialogs: the browser supplies the focus trap, Escape and focus return ---- */
+dialog {
+  color: var(--ink);
+}
+
+dialog::backdrop {
+  background: var(--veil);
+}
+
+@media (max-width: 1340px) {
+  :root {
+    --gutter: 32px;
+  }
+}
+
+@media (max-width: 720px) {
+  :root {
+    --gutter: 18px;
+    --t-3xl: 1.95rem;
+    --t-4xl: 2rem;
+    --t-2xl: 1.6rem;
+  }
+
+  .page {
+    padding-block: 28px 64px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
 }

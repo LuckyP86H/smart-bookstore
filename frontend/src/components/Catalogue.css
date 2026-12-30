@@ -1,0 +1,49 @@
+.catalogue {
+  padding-bottom: 64px;
+}
+
+.catalogue-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-block: 24px 28px;
+}
+
+.catalogue-title {
+  margin-right: auto;
+}
+
+.catalogue-title h1 {
+  font-size: var(--t-3xl);
+}
+
+.catalogue-ask {
+  display: none;
+}
+
+@media (max-width: 1160px) {
+  .catalogue-head {
+    flex-wrap: wrap;
+  }
+
+  .catalogue-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .catalogue-ask {
+    display: inline-flex;
+  }
+
+  .catalogue-head .filters {
+    width: 100%;
+  }
+}
+
+@media (max-width: 720px) {
+  .catalogue-head {
+    gap: 12px;
+    padding-block: 16px 20px;
+  }
+}
