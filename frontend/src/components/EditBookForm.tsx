@@ -8,6 +8,7 @@ import { GENRES } from '../lib/genres';
 import { validateListingFields } from '../lib/listing';
 import type { Filters } from '../lib/route';
 import { usePageTitle } from '../lib/usePageTitle';
+import CoverPicker from './CoverPicker';
 import { Cover } from './Jacket';
 import Link from './Link';
 import './AddBookForm.css';
@@ -51,6 +52,7 @@ function Fields({ client, book, filters, onSaved }: {
   const [genre, setGenre] = useState<Genre>(book.genre);
   const [description, setDescription] = useState(book.description);
   const [price, setPrice] = useState(String(book.price));
+  const [cover, setCover] = useState(book.coverImageUrl);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,7 +88,7 @@ function Fields({ client, book, filters, onSaved }: {
         publicationYear: Number(publicationYear),
         pageCount: Number(pageCount),
         language: language.trim(),
-        coverImageUrl: book.coverImageUrl,
+        coverImageUrl: cover,
         description,
         price: Number(price),
       });
@@ -123,7 +125,7 @@ function Fields({ client, book, filters, onSaved }: {
     <div className="add-book">
       <div className="add-book-preview">
         <div>
-          <Cover src={book.coverImageUrl} title={title || 'Title'} author={author || 'Author'} genre={genre} eager />
+          <Cover src={cover} title={title || 'Title'} author={author || 'Author'} genre={genre} eager />
         </div>
         <p className="quiet">What buyers see</p>
       </div>
@@ -206,6 +208,11 @@ function Fields({ client, book, filters, onSaved }: {
             />
             {problem('price')}
           </label>
+          <CoverPicker
+            value={cover}
+            onChange={setCover}
+            {...{ isbn, title, author, publisher, publicationYear, genre }}
+          />
         </fieldset>
 
         <div className="add-book-end">

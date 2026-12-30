@@ -4,11 +4,13 @@ import type { createMerchantClient } from '../api/client';
 import { Genre, type CopyrightQuestion, type IdentityCandidate } from '../gen/bookstore_pb';
 import { errorText } from '../lib/errors';
 import { toEvidence, plainWords, vetoText } from '../lib/evidence';
+import { coverForIsbn, coverUrl } from '../lib/covers';
 import { GENRES } from '../lib/genres';
 import { validateListingFields } from '../lib/listing';
 import { usePageTitle } from '../lib/usePageTitle';
 import EvidenceList from './EvidenceList';
-import { Jacket } from './Jacket';
+import CoverPicker from './CoverPicker';
+import { Cover } from './Jacket';
 import './AddBookForm.css';
 
 // Assisted entry (P4 PR 5, plan §3.5): the add-book form is one of
@@ -59,6 +61,8 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [stockQuantity, setStockQuantity] = useState('1');
+  const [cover, setCover] = useState('');
+  const isbnNow = useRef('');
   const [candidates, setCandidates] = useState<IdentityCandidate[] | null>(null);
   const [question, setQuestion] = useState<CopyrightQuestion | null>(null);
   const [answers, setAnswers] = useState<Answer[]>([]);
@@ -97,6 +101,18 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
         'The earlier attempt added a listing but did not link it. You have changed the title or author since, so Add book will create a new listing with your changes.',
       );
     }
+  };
+  /** The ISBN names one edition, so its cover can be filled in unasked. */
+  const fillCover = async () => {
+    const asked = isbn;
+    if (cover !== '' || createdBookId !== null) return;
+    const id = await coverForIsbn(asked).catch(() => null);
+    if (id !== null && isbnNow.current === asked) setCover((chosen) => chosen || coverUrl(id));
+  };
+  const editIsbn = (value: string) => {
+    setIsbn(value);
+    isbnNow.current = value;
+    if (createdBookId === null) setCover('');
   };
   const clearCandidates = () => {
     setCandidates(null);
@@ -169,10 +185,9 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
       // in): the form now has a genre picker and a description field,
       // so a merchant-added book carries the merchant's OWN genre and
       // words instead of a hardcoded Genre.FICTION and an empty
-      // description. The cover still submits empty: a cover URL the
-      // form didn't source itself has the §4.6 persistence question,
-      // and AddBook's behaviour is unchanged either way — only the
-      // form's inputs changed.
+      // description. The cover is only ever an Open Library link the
+      // form found itself (lib/covers.ts), never one from Google
+      // Books, which §4.6 forbids keeping.
       let bookId = createdBookId ?? 0n;
       if (bookId === 0n) {
         const added = await client.addBook({
@@ -184,7 +199,7 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
           publicationYear: Number(publicationYear) || 0,
           pageCount: Number(pageCount) || 0,
           language,
-          coverImageUrl: '',
+          coverImageUrl: cover,
           description,
           price: Number(price) || 0,
           stockQuantity: Number(stockQuantity) || 0,
@@ -241,15 +256,15 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
     <div className="wrap page">
       <h1>Add a book</h1>
       <p className="lead">
-        Fill in what is printed on the copy you have. The jacket shows what buyers see when there is no
-        cover image.
+        Fill in what is printed on the copy you have. Add the ISBN or look for a cover to show the
+        real one.
       </p>
       <div className="add-book">
         <div className="add-book-preview">
           <div>
-            <Jacket title={title || 'Title'} author={author || 'Author'} genre={genre} />
+            <Cover src={cover} title={title || 'Title'} author={author || 'Author'} genre={genre} eager />
           </div>
-          <p className="quiet">Preview of the jacket</p>
+          <p className="quiet">What buyers see</p>
         </div>
 
         <form ref={form} onSubmit={submit} noValidate>
@@ -275,7 +290,7 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
             </label>
             <label className="field span-half">
               ISBN <small>(leave blank if there is none)</small>
-              <input value={isbn} onChange={(e) => setIsbn(e.target.value)} />
+              <input value={isbn} onChange={(e) => editIsbn(e.target.value)} onBlur={fillCover} />
             </label>
             <label className="field span-half">
               Genre
@@ -335,6 +350,12 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
               />
               {problem('stockQuantity')}
             </label>
+            <CoverPicker
+              value={cover}
+              onChange={setCover}
+              disabled={busy || createdBookId !== null}
+              {...{ isbn, title, author, publisher, publicationYear, genre }}
+            />
           </div>
 
           {isbn.trim() === '' && candidates === null && (
