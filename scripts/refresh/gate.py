@@ -221,12 +221,19 @@ def small(tmp: Path, driver: Path, asserter: Path) -> None:
             refused = True
         check("an older or repeated snapshot is refused and writes nothing", refused
               and drill._all(conn, "select count(*), max(snapshot_id) from public.ref_works") == before)
-    try:
-        drill.require_local("postgres://u@db.example.com:5432/postgres")
-        refused = False
-    except Refused:
-        refused = True
-    check("a non-local database is refused", refused)
+    refused = True
+    for bad in ("postgres://u@db.example.com:5432/postgres",
+                # hostaddr, a second host, and a service file can each
+                # redirect an otherwise local-looking DSN.
+                "postgres://u@127.0.0.1:5432/postgres?hostaddr=203.0.113.9",
+                "postgres://u@127.0.0.1,db.example.com:5432/postgres",
+                "postgres://u@127.0.0.1:5432/postgres?service=live"):
+        try:
+            drill.require_local(bad)
+            refused = False
+        except Refused:
+            pass
+    check("a non-local database is refused, however it is spelled", refused)
 
 
 def drill_hashes(data_dir: Path) -> list[dict]:

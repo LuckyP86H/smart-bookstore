@@ -502,6 +502,14 @@ async function writeDemotion(
       "rejected",
     );
     await tx(`DELETE FROM listing_links WHERE listing_id = $1`, [listing.id]);
+    // The facet tracks the listing's current ISBN, as in removeStaleLink:
+    // left at the old value it would keep witnessing for the edition
+    // just unlinked when the ISBN itself was the edit.
+    await tx(
+      `UPDATE listing_facets SET isbn13 = $2, updated_at = now()
+       WHERE listing_id = $1`,
+      [listing.id, isbn13],
+    );
     await appendIdentityEvent(tx, {
       listingId: listing.id,
       eventType: "unlink",
@@ -675,6 +683,18 @@ export async function linkListingPathA(
       existing.workRefId === candidate.workRefId &&
       existing.localWorkId === null
     ) {
+      // The same edition can be reached by a different ISBN (an edit, or
+      // a refresh that reassigns it). The link is unchanged, but the
+      // facet Path B reads as a witness must name the current ISBN.
+      if (existing.derivedIsbn13 !== isbn13) {
+        await deps.run(
+          `INSERT INTO listing_facets (listing_id, isbn13)
+           VALUES ($1, $2)
+           ON CONFLICT (listing_id) DO UPDATE SET
+             isbn13 = EXCLUDED.isbn13, updated_at = now()`,
+          [listing.id, isbn13],
+        );
+      }
       return {
         status: "already_linked",
         isbn13,

@@ -38,7 +38,23 @@ const ACTOR = "snapshot-refresh";
 
 async function main(): Promise<void> {
   const dsn = process.argv[2];
-  if (!dsn || !/@(127\.0\.0\.1|localhost)[:/]/.test(dsn)) {
+  // Parse, do not pattern-match: a local-looking string in the path or
+  // password must not pass, and libpq query parameters (host, hostaddr,
+  // service) can redirect the connection away from the URL's host.
+  let local = false;
+  try {
+    const url = new URL(dsn ?? "");
+    const hosts = [url.hostname, url.searchParams.get("host"), url.searchParams.get("hostaddr")]
+      .flatMap((h) => (h ?? "").split(","))
+      .filter((h) => h !== "");
+    local =
+      !url.searchParams.has("service") &&
+      hosts.length > 0 &&
+      hosts.every((h) => h === "127.0.0.1" || h === "localhost");
+  } catch {
+    local = false;
+  }
+  if (!dsn || !local) {
     throw new Error("refresh_driver: refusing a non-local DSN");
   }
   const db = createDb({ HYPERDRIVE: { connectionString: dsn } } as unknown as Env);

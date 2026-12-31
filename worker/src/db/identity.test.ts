@@ -171,6 +171,44 @@ describe("linkListingPathA", () => {
     expect(callsTo(stub.calls, "INSERT INTO evidence")).toHaveLength(0);
   });
 
+  it("moves the ISBN facet when the same edition is reached by a new ISBN", async () => {
+    const stub = makeStub({
+      candidates: [EJ_EDITION],
+      existingLink: {
+        edition_ref_id: 11n,
+        work_ref_id: 21n,
+        local_work_id: null,
+        status: "automatic",
+        derived_isbn13: "9780804429573",
+      },
+    });
+    const outcome = await linkListingPathA(stub, HONEST);
+    expect(outcome.status).toBe("already_linked");
+    const facets = callsTo(stub.calls, "INSERT INTO listing_facets");
+    expect(facets).toHaveLength(1);
+    expect(facets[0].values).toEqual([55n, "9780134685991"]);
+    expect(callsTo(stub.calls, "INSERT INTO listing_links")).toHaveLength(0);
+    expect(callsTo(stub.calls, "INSERT INTO evidence")).toHaveLength(0);
+  });
+
+  it("moves the ISBN facet to the current ISBN when a link is demoted", async () => {
+    const stub = makeStub({
+      candidates: [EJ_EDITION],
+      existingLink: {
+        edition_ref_id: 11n,
+        work_ref_id: 21n,
+        local_work_id: null,
+        status: "automatic",
+        derived_isbn13: "9780804429573",
+      },
+    });
+    const outcome = await linkListingPathA(stub, LYING);
+    expect(outcome.status).toBe("demoted");
+    const facets = callsTo(stub.calls, "UPDATE listing_facets");
+    expect(facets).toHaveLength(1);
+    expect(facets[0].values).toEqual([56n, "9780134685991"]);
+  });
+
   it("makes no attempt for missing or invalid ISBNs", async () => {
     const stub = makeStub({ candidates: [EJ_EDITION] });
     expect(

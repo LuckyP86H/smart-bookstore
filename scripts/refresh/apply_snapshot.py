@@ -43,9 +43,16 @@ class Refused(RuntimeError):
 
 
 def require_local(url: str) -> None:
-    """The drill is for scratch databases only (plan §16.5: no live writes)."""
-    host = conninfo_to_dict(url).get("host")
-    if host not in ("127.0.0.1", "localhost"):
+    """The drill is for scratch databases only (plan §16.5: no live writes).
+
+    Every host the connection could actually use must be local: libpq
+    takes a comma-separated host list, `hostaddr` overrides `host` for
+    the connection itself, and a `service` names hosts from a file this
+    check cannot see.
+    """
+    parts = conninfo_to_dict(url)
+    hosts = [h for key in ("host", "hostaddr") for h in (parts.get(key) or "").split(",") if h]
+    if parts.get("service") or not hosts or any(h not in ("127.0.0.1", "localhost") for h in hosts):
         raise Refused("refusing a database that is not 127.0.0.1 / localhost")
 
 

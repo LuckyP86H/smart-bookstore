@@ -93,7 +93,9 @@ def diff_links(before: list[tuple], after: list[tuple]) -> list[dict]:
     out = []
     for lid in sorted(old.keys() | new.keys()):
         a, b = old.get(lid), new.get(lid)
-        if a and b and a[1:4] == b[1:4]:
+        # Status counts as a change: confirmed -> automatic (or the
+        # reverse) must be reported and carry a receipt like any relink.
+        if a and b and a[1:5] == b[1:5]:
             continue
         kind = "linked" if a is None else "unlinked" if b is None else "relinked"
         out.append({"listing": lid, "title": (b or a)[5], "change": kind,
