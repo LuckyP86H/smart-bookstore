@@ -60,7 +60,6 @@ export async function findCovers(query: CoverQuery, get: Get = getJson): Promise
     docs.map((d) => get(`${SITE}${d.key}/editions.json?limit=200`) as Promise<{ entries?: Edition[] }>),
   );
   const lists = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
-  if (docs.length > 0 && lists.length === 0) throw new Error('Open Library did not answer');
 
   const publisher = query.publisher.trim().toLowerCase();
   // Whole words only, either way round: "Ace" is not "Space Books", and
@@ -84,5 +83,7 @@ export async function findCovers(query: CoverQuery, get: Get = getJson): Promise
     choices.set(id, label || 'Edition details not recorded');
     if (choices.size === MOST_SHOWN) break;
   }
+  // "None" is only true when every work answered.
+  if (choices.size === 0 && lists.length < docs.length) throw new Error('Open Library did not answer');
   return [...choices].map(([id, label]) => ({ id, label }));
 }

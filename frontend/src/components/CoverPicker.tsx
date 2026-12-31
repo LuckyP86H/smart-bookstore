@@ -38,18 +38,15 @@ function CoverPicker({ value, onChange, disabled = false, ...book }: CoverPicker
         coverForIsbn(isbn),
         title.trim() === '' ? Promise.resolve([]) : findCovers(book),
       ]);
-      if (
-        exactResult.status === 'rejected' &&
-        (othersResult.status === 'rejected' || title.trim() === '')
-      ) {
-        throw exactResult.reason;
-      }
       const exact = exactResult.status === 'fulfilled' ? exactResult.value : null;
       const others = othersResult.status === 'fulfilled' ? othersResult.value : [];
       const found = [
         ...(exact ? [{ id: exact, label: 'Matches this ISBN' }] : []),
         ...others.filter((c) => c.id !== exact),
       ];
+      // "No cover" is only true when every lookup answered.
+      const failed = [exactResult, othersResult].find((r) => r.status === 'rejected');
+      if (found.length === 0 && failed) throw failed.reason;
       setResult({
         asked,
         choices: found,

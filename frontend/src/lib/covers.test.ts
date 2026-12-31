@@ -77,6 +77,15 @@ describe('findCovers', () => {
     expect(await findCovers(query, get)).toEqual([{ id: 9, label: 'Ace, 1990' }]);
   });
 
+  it('does not report "none" when a work failed to load', async () => {
+    const get = async (url: string) => {
+      if (url.includes('/search.json')) return { docs: [{ key: '/works/OL1W' }, { key: '/works/OL2W' }] };
+      if (url.includes('OL1W')) throw new Error('down');
+      return { entries: [] };
+    };
+    await expect(findCovers(query, get)).rejects.toThrow();
+  });
+
   it('shows at most twelve, and escapes what was typed', async () => {
     const { asked, get } = library(Array.from({ length: 30 }, (_, i) => ({ covers: [i + 1] })));
     expect(await findCovers({ ...query, title: 'A & B?' }, get)).toHaveLength(12);
