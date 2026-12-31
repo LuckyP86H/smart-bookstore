@@ -37,7 +37,11 @@ interface StubConfig {
     edition_ref_id: bigint | null;
     work_ref_id: bigint | null;
     local_work_id: bigint | null;
+    status?: string;
+    derived_isbn13?: string | null;
   } | null;
+  /** Oldest first, as the module reads them. */
+  assertions?: { kind: string; target_id: bigint; relation: string }[];
 }
 
 function makeStub(config: StubConfig) {
@@ -53,6 +57,9 @@ function makeStub(config: StubConfig) {
     }
     if (text.includes("FROM listing_links WHERE")) {
       return rows(config.existingLink ? [config.existingLink] : []);
+    }
+    if (text.includes("FROM public.assertions")) {
+      return rows(config.assertions ?? []);
     }
     if (text.includes("INSERT INTO ai_runs")) {
       return [{ id: 42 }];
@@ -164,6 +171,44 @@ describe("linkListingPathA", () => {
     expect(callsTo(stub.calls, "INSERT INTO evidence")).toHaveLength(0);
   });
 
+  it("moves the ISBN facet when the same edition is reached by a new ISBN", async () => {
+    const stub = makeStub({
+      candidates: [EJ_EDITION],
+      existingLink: {
+        edition_ref_id: 11n,
+        work_ref_id: 21n,
+        local_work_id: null,
+        status: "automatic",
+        derived_isbn13: "9780804429573",
+      },
+    });
+    const outcome = await linkListingPathA(stub, HONEST);
+    expect(outcome.status).toBe("already_linked");
+    const facets = callsTo(stub.calls, "INSERT INTO listing_facets");
+    expect(facets).toHaveLength(1);
+    expect(facets[0].values).toEqual([55n, "9780134685991"]);
+    expect(callsTo(stub.calls, "INSERT INTO listing_links")).toHaveLength(0);
+    expect(callsTo(stub.calls, "INSERT INTO evidence")).toHaveLength(0);
+  });
+
+  it("moves the ISBN facet to the current ISBN when a link is demoted", async () => {
+    const stub = makeStub({
+      candidates: [EJ_EDITION],
+      existingLink: {
+        edition_ref_id: 11n,
+        work_ref_id: 21n,
+        local_work_id: null,
+        status: "automatic",
+        derived_isbn13: "9780804429573",
+      },
+    });
+    const outcome = await linkListingPathA(stub, LYING);
+    expect(outcome.status).toBe("demoted");
+    const facets = callsTo(stub.calls, "UPDATE listing_facets");
+    expect(facets).toHaveLength(1);
+    expect(facets[0].values).toEqual([56n, "9780134685991"]);
+  });
+
   it("makes no attempt for missing or invalid ISBNs", async () => {
     const stub = makeStub({ candidates: [EJ_EDITION] });
     expect(
@@ -173,7 +218,148 @@ describe("linkListingPathA", () => {
       (await linkListingPathA(stub, { ...HONEST, isbn: "9780134685992" }))
         .status,
     ).toBe("invalid_isbn");
-    expect(stub.calls).toHaveLength(0);
+    // Only the existing link is read: no join, no writes.
+    expect(callsTo(stub.calls, "FROM isbn_index i")).toHaveLength(0);
+    expect(stub.calls.filter((c) => !/^\s*SELECT\b/.test(c.text))).toEqual([]);
+  });
+
+  describe("a person's decision outranks the ISBN", () => {
+    const writes = (stub: ReturnType<typeof makeStub>) =>
+      stub.calls.filter((c) => /^\s*(INSERT|UPDATE|DELETE)\b/.test(c.text));
+    const link = (over: object) => ({
+      edition_ref_id: 99n as bigint | null,
+      work_ref_id: 98n as bigint | null,
+      local_work_id: null as bigint | null,
+      ...over,
+    });
+
+    it("leaves a confirmed link alone though the ISBN names another edition", async () => {
+      const stub = makeStub({
+        candidates: [EJ_EDITION],
+        existingLink: link({ status: "confirmed" }),
+      });
+      const outcome = await linkListingPathA(stub, HONEST);
+      expect(outcome).toMatchObject({ status: "asserted", decision: "confirmed" });
+      expect(writes(stub)).toEqual([]);
+    });
+
+    it("does not demote (delete) a confirmed link either", async () => {
+      const stub = makeStub({
+        candidates: [EJ_EDITION],
+        existingLink: link({ status: "confirmed" }),
+      });
+      expect((await linkListingPathA(stub, LYING)).status).toBe("asserted");
+      expect(writes(stub)).toEqual([]);
+    });
+
+    it.each([
+      ["work", { kind: "ref_work", target_id: 21n, relation: "not_same" }],
+      ["edition", { kind: "ref_edition", target_id: 11n, relation: "not_same" }],
+    ])("never re-links a %s the person rejected", async (_n, assertion) => {
+      const stub = makeStub({ candidates: [EJ_EDITION], assertions: [assertion] });
+      const outcome = await linkListingPathA(stub, HONEST);
+      expect(outcome).toMatchObject({ status: "asserted", decision: "rejected" });
+      expect(writes(stub)).toEqual([]);
+    });
+
+    it("links again once the latest assertion lifts the rejection", async () => {
+      const stub = makeStub({
+        candidates: [EJ_EDITION],
+        assertions: [
+          { kind: "ref_work", target_id: 21n, relation: "not_same" },
+          { kind: "ref_work", target_id: 21n, relation: "same" },
+        ],
+      });
+      expect((await linkListingPathA(stub, HONEST)).status).toBe("linked");
+    });
+
+    it("keeps a residue group a person made, but lets an ungrouped residue listing graduate", async () => {
+      const existingLink = link({
+        edition_ref_id: null,
+        work_ref_id: null,
+        local_work_id: 5n,
+        status: "automatic",
+      });
+      const grouped = makeStub({
+        candidates: [EJ_EDITION],
+        existingLink,
+        assertions: [{ kind: "listing", target_id: 77n, relation: "same" }],
+      });
+      expect((await linkListingPathA(grouped, HONEST)).status).toBe("asserted");
+      expect(writes(grouped)).toEqual([]);
+      const alone = makeStub({ candidates: [EJ_EDITION], existingLink });
+      expect((await linkListingPathA(alone, HONEST)).status).toBe("linked");
+    });
+  });
+
+  describe("a link whose ISBN was cleared or changed", () => {
+    const LINK = {
+      edition_ref_id: 11n,
+      work_ref_id: 21n,
+      local_work_id: null,
+      status: "automatic",
+      derived_isbn13: "9780134685991",
+    };
+    const OTHER_ISBN = "9780804429573";
+    const writes = (stub: ReturnType<typeof makeStub>) =>
+      stub.calls.filter((c) => /^\s*(INSERT|UPDATE|DELETE)\b/.test(c.text));
+
+    it.each([
+      ["cleared", "", [], "no_isbn", null],
+      ["changed to an invalid one", "9780134685992", [], "invalid_isbn", null],
+      ["changed to one with no edition", OTHER_ISBN, [], "no_candidate", OTHER_ISBN],
+      [
+        "changed to an ambiguous one",
+        OTHER_ISBN,
+        [EJ_EDITION, { ...EJ_EDITION, edition_id: 12n }],
+        "ambiguous",
+        OTHER_ISBN,
+      ],
+    ])("%s: the old link and ISBN facet go, with one receipt", async (_n, isbn, candidates, status, facet) => {
+      const stub = makeStub({ candidates, existingLink: LINK });
+      const outcome = await linkListingPathA(stub, { ...HONEST, isbn });
+      expect(outcome).toMatchObject({ status, staleLinkRemoved: true });
+      expect(callsTo(stub.calls, "DELETE FROM listing_links")).toHaveLength(1);
+      expect(callsTo(stub.calls, "UPDATE listing_facets")[0].values).toEqual([55n, facet]);
+      const events = callsTo(stub.calls, "INSERT INTO public.identity_events");
+      expect(events).toHaveLength(1);
+      expect(identityEventRecord(events[0].text, events[0].values)).toMatchObject({
+        event_type: "unlink",
+        actor: "path-a",
+        manifest: { previous_isbn13: "9780134685991", reason: `stale_isbn:${status}` },
+      });
+    });
+
+    it("keeps a person's confirmed link", async () => {
+      const stub = makeStub({ existingLink: { ...LINK, status: "confirmed" } });
+      const outcome = await linkListingPathA(stub, { ...HONEST, isbn: "" });
+      expect(outcome).toEqual({ status: "no_isbn", staleLinkRemoved: false });
+      expect(writes(stub)).toEqual([]);
+    });
+
+    it("keeps a residue local-work link", async () => {
+      const stub = makeStub({
+        existingLink: { ...LINK, edition_ref_id: null, work_ref_id: null, local_work_id: 5n },
+      });
+      const outcome = await linkListingPathA(stub, { ...HONEST, isbn: "" });
+      expect(outcome).toEqual({ status: "no_isbn", staleLinkRemoved: false });
+      expect(writes(stub)).toEqual([]);
+    });
+
+    it("keeps the link when the ISBN is unchanged and the fallback is down", async () => {
+      const stub = makeStub({ candidates: [], existingLink: LINK });
+      const outcome = await linkListingPathA(
+        {
+          ...stub,
+          lookupEdition: async () => {
+            throw new Error("network down");
+          },
+        },
+        { ...HONEST, isbn: "978-0-13-468599-1" },
+      );
+      expect(outcome).toMatchObject({ status: "no_candidate", staleLinkRemoved: false });
+      expect(writes(stub)).toEqual([]);
+    });
   });
 
   it("canonicalises a hyphenated ISBN-13 before joining", async () => {

@@ -2157,7 +2157,11 @@ export async function assertIdentity(
   };
 }
 
-/** The review band: proposed evidence, best score first, with bands. */
+/** The review band: proposed evidence, best score first, with bands.
+ * Only the newest row of a pair is shown: an edit or a reference
+ * refresh re-scores a pair by adding a row, and the older one stays as
+ * history. Path A rows (no model version) and Path B rows are separate
+ * series, so a lying-ISBN rejection does not hide a scored proposal. */
 export interface ReviewProposal {
   evidenceId: bigint;
   listingId: bigint;
@@ -2194,6 +2198,12 @@ export async function listReviewBand(
      LEFT JOIN public.ref_works w ON w.id = e.work_ref_id
      LEFT JOIN public.books cb ON cb.id = ev.candidate_listing_id
      WHERE ev.outcome = 'proposed'
+       AND NOT EXISTS (
+         SELECT 1 FROM public.evidence newer
+         WHERE newer.listing_id = ev.listing_id
+           AND newer.candidate_edition_id = ev.candidate_edition_id
+           AND (newer.model_version_id IS NULL) = (ev.model_version_id IS NULL)
+           AND newer.id > ev.id)
        AND (ev.candidate_listing_id IS NULL
             OR ev.id IN (SELECT n.id FROM (${NEWEST_LISTING_PAIR_SQL}) n))
      ORDER BY ev.total_score DESC NULLS LAST, ev.id ASC
