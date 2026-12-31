@@ -1,0 +1,69 @@
+.cover-picker {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.cover-picker legend {
+  margin-bottom: 4px;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  font-weight: 500;
+}
+
+.cover-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 20px 16px;
+  width: 100%;
+}
+
+.cover-choice {
+  position: relative;
+  display: grid;
+  grid-template-rows: 148px auto;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--round-s);
+  cursor: pointer;
+}
+
+.cover-choice:hover {
+  background: var(--well);
+}
+
+.cover-choice:has(:checked) {
+  background: var(--well);
+  box-shadow: inset 0 0 0 3px var(--link);
+}
+
+.cover-choice:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.cover-choice-stand {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  min-height: 0;
+}
+
+.cover-choice-stand > .jacket {
+  width: 96px;
+}
+
+.cover-choice-stand > .cover-image {
+  max-height: 148px;
+}
+
+.cover-choice-label {
+  color: var(--muted);
+  font-size: var(--t-xs);
+  overflow-wrap: anywhere;
+}
+
+.cover-choice:has(:checked) .cover-choice-label {
+  color: var(--ink);
+}
