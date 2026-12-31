@@ -6,6 +6,7 @@ import { usePageTitle } from '../lib/usePageTitle';
 import type { CartItem } from '../types/book';
 import BookCard, { BookGhost } from './BookCard';
 import EmptyShelf from './EmptyShelf';
+import FeaturedShelf from './FeaturedShelf';
 import FilterPanel from './FilterPanel';
 import { GenreShelf } from './Spines';
 import Icon from './Icon';
@@ -97,6 +98,10 @@ function Catalogue({
           </button>
           <FilterPanel value={filters} onText={onText} onClear={onClear} />
         </div>
+
+        {!error && !genre && !typed && (
+          <FeaturedShelf books={books} loading={loading} cart={cart} onAddToCart={onAddToCart} />
+        )}
 
         {error ? (
           <EmptyShelf

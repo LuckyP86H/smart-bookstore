@@ -1,0 +1,155 @@
+.featured {
+  margin-bottom: 48px;
+  border-radius: var(--round-m) var(--round-m) 0 0;
+  background: var(--case-deep);
+  color: var(--case-ink);
+  box-shadow: var(--shade-niche);
+}
+
+.featured h2 {
+  padding: 24px 32px 0;
+  font-size: var(--t-2xl);
+}
+
+.featured-row {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 32px;
+  padding: 16px 32px 0;
+}
+
+/* The book and its card both stand on the board. */
+.featured-book {
+  display: grid;
+  grid-template-columns: minmax(0, 160px) minmax(0, 220px);
+  gap: 16px;
+  align-items: end;
+  min-height: 248px;
+}
+
+.featured-cover {
+  display: flex;
+  align-items: flex-end;
+  height: 240px;
+}
+
+.featured-cover > .jacket {
+  width: 100%;
+}
+
+.talker {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 8px 12px 12px;
+  border-top: 4px solid var(--gold);
+  background: var(--ticket);
+  color: var(--gold-ink);
+  box-shadow: var(--shade-ticket);
+}
+
+.talker-reason {
+  font-weight: 700;
+}
+
+.talker h3 {
+  margin-top: 4px;
+  font-size: var(--t-md);
+  line-height: 1.2;
+}
+
+.talker h3 > * {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.talker h3 a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.talker :focus-visible {
+  outline-color: var(--gold-ink);
+}
+
+.talker-author {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talker-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.talker-price b {
+  font: 400 var(--t-lg) / 1 var(--head);
+}
+
+.talker-add {
+  width: 100%;
+  margin-top: 12px;
+  padding-inline: 12px;
+  background: var(--case);
+  color: var(--case-ink);
+}
+
+.talker-add:hover {
+  background: var(--board);
+}
+
+/* Too narrow for three abreast: the row slides, with the next book in view. */
+@media (max-width: 1060px) {
+  .featured-row {
+    grid-auto-columns: minmax(310px, 1fr);
+    gap: 24px;
+    padding-inline: 24px;
+    overflow-x: auto;
+    scroll-padding-inline: 24px;
+    scroll-snap-type: x proximity;
+  }
+
+  .featured-book {
+    scroll-snap-align: start;
+  }
+
+  .featured h2 {
+    padding-inline: 24px;
+  }
+}
+
+@media (max-width: 720px) {
+  .featured {
+    margin: 0 calc(var(--gutter) * -1) 32px;
+    border-radius: 0;
+  }
+
+  .featured h2 {
+    padding: 16px var(--gutter) 0;
+    font-size: var(--t-xl);
+  }
+
+  .featured-row {
+    grid-auto-columns: min(300px, 82vw);
+    gap: 20px;
+    padding: 12px var(--gutter) 0;
+    scroll-padding-inline: var(--gutter);
+  }
+
+  .featured-book {
+    grid-template-columns: 110px minmax(0, 1fr);
+    gap: 12px;
+    min-height: 236px;
+  }
+}
