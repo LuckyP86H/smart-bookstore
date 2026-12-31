@@ -55,16 +55,24 @@ export async function findCovers(query: CoverQuery, get: Get = getJson): Promise
   const search = new URLSearchParams({ title: query.title.trim(), fields: 'key', limit: '2' });
   if (query.author.trim()) search.set('author', query.author.trim());
   const { docs = [] } = (await get(`${SITE}/search.json?${search}`)) as { docs?: { key: string }[] };
-  const lists = await Promise.all(
+  // One work's editions failing to load must not lose the other's covers.
+  const settled = await Promise.allSettled(
     docs.map((d) => get(`${SITE}${d.key}/editions.json?limit=200`) as Promise<{ entries?: Edition[] }>),
   );
+  const lists = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
+  if (docs.length > 0 && lists.length === 0) throw new Error('Open Library did not answer');
 
   const publisher = query.publisher.trim().toLowerCase();
+  // Whole words only, either way round: "Ace" is not "Space Books", and
+  // a typed "Ace Books" still matches an edition recorded as "Ace".
+  const named = (whole: string, part: string) =>
+    part !== '' &&
+    new RegExp(`(^|[^a-z0-9])${part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(whole);
   const year = Number(query.publicationYear) || 0;
   const distance = (e: Edition): number => {
     const own = Number(yearOf(e.publish_date));
     const years = year && own ? Math.min(Math.abs(own - year), 200) : 200;
-    const same = publisher !== '' && e.publishers?.some((p) => p.toLowerCase().includes(publisher));
+    const same = e.publishers?.some((p) => named(p.toLowerCase(), publisher) || named(publisher, p.toLowerCase()));
     return years - (same ? 100 : 0);
   };
 

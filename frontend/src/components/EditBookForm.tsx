@@ -58,6 +58,15 @@ function Fields({ client, book, filters, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
 
+  // A cover belongs to the edition the ISBN named, as on Add a book:
+  // correcting the ISBN drops it rather than saving the old edition's
+  // cover under the new one. The picker still offers it as the current
+  // cover, so keeping it is one explicit pick.
+  const editIsbn = (value: string) => {
+    if (value !== isbn) setCover('');
+    setIsbn(value);
+  };
+
   /** Reports every problem at once, and moves to the first. */
   const isValid = (): boolean => {
     const problems = validateListingFields(
@@ -157,7 +166,7 @@ function Fields({ client, book, filters, onSaved }: {
           </label>
           <label className="field span-half">
             ISBN <small>(if it has one)</small>
-            <input name="isbn" value={isbn} onChange={(e) => setIsbn(e.target.value)} />
+            <input name="isbn" value={isbn} onChange={(e) => editIsbn(e.target.value)} />
           </label>
           <label className="field span-half">
             Genre

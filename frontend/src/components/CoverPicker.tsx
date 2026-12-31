@@ -31,7 +31,21 @@ function CoverPicker({ value, onChange, disabled = false, ...book }: CoverPicker
   const look = async () => {
     setBusy(true);
     try {
-      const [exact, others] = await Promise.all([coverForIsbn(isbn), findCovers(book)]);
+      // Either lookup on its own is useful: an ISBN alone names its
+      // edition, and a title search needs no ISBN. One failing, or
+      // having nothing to ask, must not lose the other's covers.
+      const [exactResult, othersResult] = await Promise.allSettled([
+        coverForIsbn(isbn),
+        title.trim() === '' ? Promise.resolve([]) : findCovers(book),
+      ]);
+      if (
+        exactResult.status === 'rejected' &&
+        (othersResult.status === 'rejected' || title.trim() === '')
+      ) {
+        throw exactResult.reason;
+      }
+      const exact = exactResult.status === 'fulfilled' ? exactResult.value : null;
+      const others = othersResult.status === 'fulfilled' ? othersResult.value : [];
       const found = [
         ...(exact ? [{ id: exact, label: 'Matches this ISBN' }] : []),
         ...others.filter((c) => c.id !== exact),
@@ -90,7 +104,12 @@ function CoverPicker({ value, onChange, disabled = false, ...book }: CoverPicker
       <p className="quiet" role="status">
         {note || 'Covers come from Open Library.'}
       </p>
-      <button type="button" className="btn btn-line" onClick={look} disabled={busy || title.trim() === ''}>
+      <button
+        type="button"
+        className="btn btn-line"
+        onClick={look}
+        disabled={busy || (title.trim() === '' && isbn.trim() === '')}
+      >
         {busy ? 'Looking' : choices ? 'Look again' : 'Find covers'}
       </button>
     </fieldset>

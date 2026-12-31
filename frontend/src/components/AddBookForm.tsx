@@ -63,6 +63,13 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
   const [stockQuantity, setStockQuantity] = useState('1');
   const [cover, setCover] = useState('');
   const isbnNow = useRef('');
+  // A cover the merchant picked themselves (the drawn jacket included)
+  // is not overridden by the unasked ISBN fill on a later blur.
+  const coverChosen = useRef(false);
+  // Bumped when a submit starts, so a cover fill still in flight then
+  // cannot land afterwards and show a cover the listing was not saved
+  // with. A later blur fills again if the submit did not create it.
+  const coverFillGeneration = useRef(0);
   const [candidates, setCandidates] = useState<IdentityCandidate[] | null>(null);
   const [question, setQuestion] = useState<CopyrightQuestion | null>(null);
   const [answers, setAnswers] = useState<Answer[]>([]);
@@ -105,14 +112,29 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
   /** The ISBN names one edition, so its cover can be filled in unasked. */
   const fillCover = async () => {
     const asked = isbn;
-    if (cover !== '' || createdBookId !== null) return;
+    const generation = coverFillGeneration.current;
+    if (cover !== '' || coverChosen.current || createdBookId !== null) return;
     const id = await coverForIsbn(asked).catch(() => null);
-    if (id !== null && isbnNow.current === asked) setCover((chosen) => chosen || coverUrl(id));
+    if (
+      id !== null &&
+      isbnNow.current === asked &&
+      generation === coverFillGeneration.current &&
+      !coverChosen.current
+    ) {
+      setCover((chosen) => chosen || coverUrl(id));
+    }
   };
   const editIsbn = (value: string) => {
     setIsbn(value);
     isbnNow.current = value;
-    if (createdBookId === null) setCover('');
+    if (createdBookId === null) {
+      setCover('');
+      coverChosen.current = false;
+    }
+  };
+  const chooseCover = (url: string) => {
+    coverChosen.current = true;
+    setCover(url);
   };
   const clearCandidates = () => {
     setCandidates(null);
@@ -177,6 +199,7 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || !isValid()) return;
+    coverFillGeneration.current += 1;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -352,7 +375,7 @@ function AddBookForm({ client, onDone }: AddBookFormProps) {
             </label>
             <CoverPicker
               value={cover}
-              onChange={setCover}
+              onChange={chooseCover}
               disabled={busy || createdBookId !== null}
               {...{ isbn, title, author, publisher, publicationYear, genre }}
             />

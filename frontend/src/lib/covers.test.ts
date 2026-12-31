@@ -59,6 +59,24 @@ describe('findCovers', () => {
     expect(found.map((c) => c.id)).toEqual([3, 2, 1]);
   });
 
+  it('matches a publisher by whole words, not inside another name', async () => {
+    const { get } = library([
+      { covers: [1], publishers: ['Space Books'], publish_date: '1990' },
+      { covers: [2], publishers: ['Ace'], publish_date: '1990' },
+    ]);
+    const found = await findCovers({ ...query, publisher: 'Ace Books', publicationYear: '1990' }, get);
+    expect(found.map((c) => c.id)).toEqual([2, 1]);
+  });
+
+  it('keeps one work’s covers when the other work’s editions fail to load', async () => {
+    const get = async (url: string) => {
+      if (url.includes('/search.json')) return { docs: [{ key: '/works/OL1W' }, { key: '/works/OL2W' }] };
+      if (url.includes('OL1W')) throw new Error('down');
+      return { entries: [{ covers: [9], publishers: ['Ace'], publish_date: '1990' }] };
+    };
+    expect(await findCovers(query, get)).toEqual([{ id: 9, label: 'Ace, 1990' }]);
+  });
+
   it('shows at most twelve, and escapes what was typed', async () => {
     const { asked, get } = library(Array.from({ length: 30 }, (_, i) => ({ covers: [i + 1] })));
     expect(await findCovers({ ...query, title: 'A & B?' }, get)).toHaveLength(12);
