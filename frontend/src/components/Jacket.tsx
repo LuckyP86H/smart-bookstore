@@ -40,6 +40,10 @@ export function Jacket({ title, author, genre }: JacketProps) {
   );
 }
 
+// Covers shown once are in the browser's cache, so another page that shows the
+// same one starts with it instead of flashing the drawn jacket.
+const shown = new Set<string>();
+
 /** The cover image. A drawn jacket stands in while it loads, and stays if there is no cover. */
 export function Cover({
   src,
@@ -51,7 +55,7 @@ export function Cover({
   eager?: boolean;
 }) {
   const [failed, setFailed] = useState('');
-  const [loaded, setLoaded] = useState('');
+  const [loaded, setLoaded] = useState(() => (shown.has(src) ? src : ''));
   if (!src || failed === src) return <Jacket {...book} />;
   return (
     <>
@@ -65,7 +69,10 @@ export function Cover({
         onLoad={(e) => {
           // Open Library answers "no cover" with a 1x1 image.
           if (e.currentTarget.naturalWidth < 10) setFailed(src);
-          else setLoaded(src);
+          else {
+            shown.add(src);
+            setLoaded(src);
+          }
         }}
       />
     </>
