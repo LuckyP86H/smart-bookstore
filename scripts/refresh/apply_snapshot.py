@@ -26,6 +26,7 @@ embed_works.load_work_recipes: the same code the first load used.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -48,8 +49,12 @@ def require_local(url: str) -> None:
     Every host the connection could actually use must be local: libpq
     takes a comma-separated host list, `hostaddr` overrides `host` for
     the connection itself, and a `service` names hosts from a file this
-    check cannot see.
+    check cannot see. PGHOSTADDR and PGSERVICE do the same from the
+    environment, for any URL that does not set them itself.
     """
+    for name in ("PGHOSTADDR", "PGSERVICE"):
+        if os.environ.get(name):
+            raise Refused(f"refusing to run while {name} is set: it can redirect a local URL")
     parts = conninfo_to_dict(url)
     hosts = [h for key in ("host", "hostaddr") for h in (parts.get(key) or "").split(",") if h]
     if parts.get("service") or not hosts or any(h not in ("127.0.0.1", "localhost") for h in hosts):

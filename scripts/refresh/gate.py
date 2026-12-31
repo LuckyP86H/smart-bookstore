@@ -15,11 +15,13 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 import psycopg
 import pyarrow as pa
@@ -234,6 +236,16 @@ def small(tmp: Path, driver: Path, asserter: Path) -> None:
         except Refused:
             pass
     check("a non-local database is refused, however it is spelled", refused)
+    # libpq reads these for any URL that does not set them itself.
+    refused = []
+    for name, value in (("PGHOSTADDR", "203.0.113.9"), ("PGSERVICE", "live")):
+        with mock.patch.dict(os.environ, {name: value}):
+            try:
+                drill.require_local(url_for(db))
+            except Refused:
+                refused.append(name)
+    check("a local URL is refused while the environment can redirect it", refused == ["PGHOSTADDR", "PGSERVICE"],
+          f"refused under {refused}")
 
 
 def drill_hashes(data_dir: Path) -> list[dict]:
@@ -279,6 +291,7 @@ def main() -> None:
     ap.add_argument("--slice", type=Path, help="data dir with parquet/slice_*.parquet: run the real-size rehearsal instead")
     ap.add_argument("--report", type=Path, help="write the rehearsal's diff report here")
     args = ap.parse_args()
+    drill.require_local(url_for("postgres"))  # before anything is dropped
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         driver = drill.bundle(HERE / "refresh_driver.ts", tmp)

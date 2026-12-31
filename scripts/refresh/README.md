@@ -13,7 +13,8 @@ A newer Open Library slice arrives; every listing's identity is derived again; n
 | `simulate.py` | Makes a **simulated** newer slice from a real one. Its edits are invented |
 | `gate.py`, `run_gate.sh` | The gate on scratch Postgres |
 
-**Scratch databases only.** Every entry point refuses a host other than `127.0.0.1` / `localhost`.
+**Scratch databases only.** Every entry point refuses a host other than `127.0.0.1` / `localhost`,
+and refuses to run while `PGHOSTADDR` or `PGSERVICE` is set, since either can redirect a local URL.
 Refreshing the live database is not supported and needs the owner's decision.
 
 ## Why the refresh is in place
@@ -39,7 +40,7 @@ describes the old text. `drill.py` reports how many (`vectors_cleared`). Re-embe
 ```bash
 # scratch cluster, as for the residue gate (port 55431)
 export RESIDUE_GATE_PYTHON=/path/to/venv/bin/python   # psycopg 3, pyarrow
-scripts/refresh/run_gate.sh &                         # 29 checks, about 5 s
+scripts/refresh/run_gate.sh &                         # 30 checks, about 5 s
 scripts/refresh/run_gate.sh --slice "$DATA_DIR" &     # 8 checks, about 25 s
 wait
 ```

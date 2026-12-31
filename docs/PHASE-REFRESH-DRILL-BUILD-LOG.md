@@ -46,10 +46,10 @@ links rest on retired rows.
 
 | Check | Result |
 |---|---|
-| `npm test` | 567/567 after the rebase (13 new here; #158 added the rest) |
+| `npm test` | 569/569 (15 new here; #158 added the rest) |
 | Worker typecheck | clean |
-| Refresh gate | 29/29; real slice 8/8 |
-| Refresh gate against `main`'s `identity.ts` | 28/29: "a second run changes nothing" fails, as it should |
+| Refresh gate | 30/30; real slice 8/8 |
+| Refresh gate against `main`'s `identity.ts` | 28/29 before the last check was added: "a second run changes nothing" fails, as it should |
 | 9A residue gate | 50/50 |
 | PR 5, 6 and 7 Postgres gates | pass |
 | `test_pathb.py`, `test_benchmarks.py`, `scripts/enzh`, `scripts/photo` | 117 passed |
