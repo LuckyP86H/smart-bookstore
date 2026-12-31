@@ -1,4 +1,5 @@
 import type { AnchorHTMLAttributes, MouseEvent } from 'react';
+import { openBook } from '../lib/openBook';
 import { navigate, routeUrl } from '../lib/route';
 import type { Target } from '../lib/route';
 
@@ -12,7 +13,8 @@ function Link({
     onClick?.(e);
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    navigate(to);
+    if (to.view === 'work') openBook(e.currentTarget, to);
+    else navigate(to);
   };
   return <a href={routeUrl(to)} onClick={go} {...rest} />;
 }

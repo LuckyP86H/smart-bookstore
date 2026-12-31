@@ -489,6 +489,13 @@
   filter: var(--shade-cover);
 }
 
+/* Makes a cover on the shelf open its book. */
+.cover-open {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+}
+
 /* Still laid out, so a lazy image is fetched when it comes near the screen. */
 .cover-waiting {
   position: absolute;

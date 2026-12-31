@@ -28,6 +28,10 @@ function BookCard({ book, onBuyNow, onAddToCart, cartQuantity = 0, eagerCover, c
     <li className="book" data-book-id={book.id.toString()}>
       <div className="book-stand">
         <Cover src={book.coverImageUrl} title={book.title} author={book.author} genre={book.genre} eager={eagerCover} />
+        {/* The title is the link that is announced; this one is for the pointer. */}
+        {book.hasWork && (
+          <Link className="cover-open" to={{ view: 'work', id: book.id }} aria-hidden="true" tabIndex={-1} />
+        )}
         <span className="book-price">${book.price.toFixed(2)}</span>
         <Stock quantity={book.stockQuantity} />
       </div>

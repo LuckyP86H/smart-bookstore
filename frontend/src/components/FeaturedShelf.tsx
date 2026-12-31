@@ -40,6 +40,9 @@ function FeaturedShelf({ books, loading, cart, onAddToCart }: FeaturedShelfProps
             <li key={book.id.toString()} className="featured-book">
               <div className="featured-cover">
                 <Cover src={book.coverImageUrl} title={book.title} author={book.author} genre={book.genre} eager />
+                {book.hasWork && (
+                  <Link className="cover-open" to={{ view: 'work', id: book.id }} aria-hidden="true" tabIndex={-1} />
+                )}
               </div>
               <div className="talker">
                 <p className="talker-reason">{says(book, reason)}</p>

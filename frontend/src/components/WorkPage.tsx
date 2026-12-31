@@ -7,6 +7,7 @@ import type { Book } from '../gen/bookstore_pb';
 import { errorText } from '../lib/errors';
 import { capital, kindLabel, languageName, plural } from '../lib/format';
 import { genreLabel, genreSlug } from '../lib/genres';
+import { settleBook } from '../lib/openBook';
 import Link from './Link';
 import type { Filters } from '../lib/route';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -85,7 +86,7 @@ function WorkPage({
   const [allSubjects, setAllSubjects] = useState(false);
   const [fetchedBook, setFetchedBook] = useState<Book | null>(null);
   const book = listedBook ?? fetchedBook;
-  usePageTitle(work?.title ?? 'Book');
+  usePageTitle(work?.title ?? book?.title ?? 'Book');
 
   // GetWork carries no cover or genre. The catalogue usually has them; from a
   // shared link it may not, so ask once. Without them a plain jacket is drawn.
@@ -111,10 +112,13 @@ function WorkPage({
     (async () => {
       try {
         const response = await client.getWork({ bookId });
-        if (!cancelled) {
+        if (cancelled) return;
+        const show = () => {
           setWork(response);
           setError(null);
-        }
+        };
+        if (reloadTick === 0) settleBook(show);
+        else show();
       } catch (err) {
         if (cancelled) return;
         if (err instanceof ConnectError && err.code === Code.NotFound) {
@@ -160,6 +164,31 @@ function WorkPage({
       Back to books
     </Link>
   );
+
+  // The catalogue already knows the cover, title and author, so they are here
+  // at once, in the same places the finished page has them.
+  if (!work && !error && book) {
+    return (
+      <article aria-busy="true">
+        <div className="niche">
+          <div className="wrap work-hero">
+            {back}
+            <div className="work-cover">
+              <Cover src={book.coverImageUrl} title={book.title} author={book.author} genre={book.genre} eager />
+            </div>
+            <div className="work-heading">
+              <h1>{book.title}</h1>
+              {book.author && <p className="work-author">{book.author}</p>}
+            </div>
+            <div className="work-about">
+              <p role="status">Loading the book</p>
+            </div>
+          </div>
+        </div>
+        <div className="board" />
+      </article>
+    );
+  }
 
   if (!work) {
     return (
