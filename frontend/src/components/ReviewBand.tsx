@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { createCustomerClient, createMerchantClient } from '../api/client';
 import type { Book, ReviewProposal } from '../gen/bookstore_pb';
 import { Genre } from '../gen/bookstore_pb';
 import { errorText } from '../lib/errors';
 import { toEvidence, vetoText } from '../lib/evidence';
 import { plural } from '../lib/format';
+import { fetchListingBooks, missingListingIds } from '../lib/reviewCovers';
 import { usePageTitle } from '../lib/usePageTitle';
 import EvidenceList from './EvidenceList';
 import { Cover } from './Jacket';
@@ -56,10 +57,6 @@ function parseBands(json: string): BandsShape {
   }
 }
 
-/** The listings a suggestion is about. A book from the reference data is not one. */
-const listingIds = (p: ReviewProposal) =>
-  p.candidateListingId !== 0n ? [p.listingId, p.candidateListingId] : [p.listingId];
-
 function ReviewBand({ client, customerClient, books }: ReviewBandProps) {
   usePageTitle('Review band');
   const [proposals, setProposals] = useState<ReviewProposal[]>([]);
@@ -69,6 +66,9 @@ function ReviewBand({ client, customerClient, books }: ReviewBandProps) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [fetched, setFetched] = useState<ReadonlyMap<bigint, Book>>(new Map());
+  // Listings already looked up (or tried and failed), so answering one pair
+  // and refreshing the suggestions does not ask for every cover again.
+  const tried = useRef(new Set<bigint>());
 
   // One fetch used by the mount effect and by reloads after an action.
   // The initial state is already "loading", so the effect sets state
@@ -103,33 +103,32 @@ function ReviewBand({ client, customerClient, books }: ReviewBandProps) {
   }, [load]);
 
   // A suggestion carries no genre or cover, so each listing's come from the
-  // catalogue. Ask for the ones it does not have (it may be filtered). Until
-  // they arrive, or if they don't, the jacket is plain rather than a guess.
+  // catalogue. Ask for the ones it does not have (it may be filtered, or on
+  // another page), once each; they fill in as they arrive. Until they do, or
+  // if they don't, the jacket is plain rather than a guess.
   useEffect(() => {
     if (!books) return;
-    const inCatalogue = new Set(books.map((book) => book.id));
-    const missing = new Set(proposals.flatMap(listingIds).filter((id) => !inCatalogue.has(id)));
-    if (missing.size === 0) return;
-    let cancelled = false;
-    (async () => {
-      const found = await Promise.all(
-        [...missing].map((bookId) =>
-          customerClient.getBookDetails({ bookId }).then(
-            (response) => response.book,
-            () => undefined,
-          ),
-        ),
-      );
-      if (cancelled) return;
-      setFetched(new Map(found.flatMap((book) => (book ? [[book.id, book]] : []))));
-    })();
-    return () => {
-      cancelled = true;
-    };
+    const known = new Set([...books.map((book) => book.id), ...tried.current]);
+    const missing = missingListingIds(proposals, known);
+    if (missing.length === 0) return;
+    for (const id of missing) tried.current.add(id);
+    // No cancellation: a book that arrives after the suggestions refresh is
+    // still the same listing's cover, so it joins the cache either way.
+    void fetchListingBooks(
+      missing,
+      async (bookId) => (await customerClient.getBookDetails({ bookId })).book,
+      (id, book) => setFetched((prev) => new Map(prev).set(id, book)),
+    );
   }, [books, customerClient, proposals]);
 
-  const jacket = (title: string, author: string, id: bigint) => {
-    const book = books?.find((b) => b.id === id) ?? fetched.get(id);
+  const inCatalogue = useMemo(
+    () => new Map((books ?? []).map((book) => [book.id, book])),
+    [books],
+  );
+
+  const jacket = (title: string, author: string, id: bigint, eager = false) => {
+    // Id 0 is a book from the reference data: no listing, no cover to find.
+    const book = id === 0n ? undefined : (inCatalogue.get(id) ?? fetched.get(id));
     return (
       <div>
         <Cover
@@ -137,6 +136,7 @@ function ReviewBand({ client, customerClient, books }: ReviewBandProps) {
           title={title}
           author={author}
           genre={book?.genre ?? Genre.GENRE_UNSPECIFIED}
+          eager={eager}
         />
       </div>
     );
@@ -215,7 +215,7 @@ function ReviewBand({ client, customerClient, books }: ReviewBandProps) {
         </div>
       )}
       <ul className="proposals">
-        {proposals.map((p) => {
+        {proposals.map((p, index) => {
           const bands = parseBands(p.bandsJson);
           const isListingPair = p.candidateListingId !== 0n;
           const other = isListingPair
@@ -226,8 +226,8 @@ function ReviewBand({ client, customerClient, books }: ReviewBandProps) {
           return (
             <li key={p.evidenceId.toString()} className="card proposal">
               <div className="proposal-books" aria-hidden="true">
-                {jacket(p.listingTitle, p.listingAuthor, p.listingId)}
-                {jacket(other.title, other.author, p.candidateListingId)}
+                {jacket(p.listingTitle, p.listingAuthor, p.listingId, index === 0)}
+                {jacket(other.title, other.author, p.candidateListingId, index === 0)}
               </div>
               <div>
                 <dl className="proposal-pair">
