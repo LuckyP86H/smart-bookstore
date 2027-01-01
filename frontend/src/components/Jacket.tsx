@@ -65,6 +65,8 @@ export function Cover({
         src={src}
         alt=""
         loading={eager ? 'eager' : 'lazy'}
+        decoding="async"
+        fetchPriority={eager ? 'high' : 'auto'}
         onError={() => setFailed(src)}
         onLoad={(e) => {
           // Open Library answers "no cover" with a 1x1 image.

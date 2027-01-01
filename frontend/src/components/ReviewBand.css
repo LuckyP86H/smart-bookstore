@@ -24,8 +24,13 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
+  align-items: end;
   align-self: end;
   padding-bottom: 13px;
+}
+
+.proposal-books .cover-image {
+  width: 100%;
 }
 
 .proposal-books::after {

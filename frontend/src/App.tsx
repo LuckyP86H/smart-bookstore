@@ -373,7 +373,13 @@ function App() {
             onSaved={reloadBooks}
           />
         )}
-        {view === 'review' && merchantClient && <ReviewBand client={merchantClient} />}
+        {view === 'review' && merchantClient && (
+          <ReviewBand
+            client={merchantClient}
+            customerClient={customerClient}
+            books={loading ? null : books}
+          />
+        )}
       </main>
 
       <Footer />

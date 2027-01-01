@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { createMerchantClient } from '../api/client';
-import type { ReviewProposal } from '../gen/bookstore_pb';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { createCustomerClient, createMerchantClient } from '../api/client';
+import type { Book, ReviewProposal } from '../gen/bookstore_pb';
 import { Genre } from '../gen/bookstore_pb';
 import { errorText } from '../lib/errors';
 import { toEvidence, vetoText } from '../lib/evidence';
 import { plural } from '../lib/format';
+import { fetchListingBooks, missingListingIds } from '../lib/reviewCovers';
 import { usePageTitle } from '../lib/usePageTitle';
 import EvidenceList from './EvidenceList';
-import { Jacket } from './Jacket';
+import { Cover } from './Jacket';
 import './ReviewBand.css';
 
 // The review band (P4 PR 5, plan §3.5/§9 Step 6): proposed evidence,
@@ -27,9 +28,13 @@ import './ReviewBand.css';
 // them apart for good.
 
 type MerchantClient = ReturnType<typeof createMerchantClient>;
+type CustomerClient = ReturnType<typeof createCustomerClient>;
 
 interface ReviewBandProps {
   client: MerchantClient;
+  customerClient: CustomerClient;
+  /** The catalogue's listings, or null while they load. */
+  books: Book[] | null;
 }
 
 interface BandsShape {
@@ -52,7 +57,7 @@ function parseBands(json: string): BandsShape {
   }
 }
 
-function ReviewBand({ client }: ReviewBandProps) {
+function ReviewBand({ client, customerClient, books }: ReviewBandProps) {
   usePageTitle('Review band');
   const [proposals, setProposals] = useState<ReviewProposal[]>([]);
   const [enabled, setEnabled] = useState(true);
@@ -60,6 +65,10 @@ function ReviewBand({ client }: ReviewBandProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [fetched, setFetched] = useState<ReadonlyMap<bigint, Book>>(new Map());
+  // Listings already looked up (or tried and failed), so answering one pair
+  // and refreshing the suggestions does not ask for every cover again.
+  const tried = useRef(new Set<bigint>());
 
   // One fetch used by the mount effect and by reloads after an action.
   // The initial state is already "loading", so the effect sets state
@@ -92,6 +101,46 @@ function ReviewBand({ client }: ReviewBandProps) {
       cancelled = true;
     };
   }, [load]);
+
+  // A suggestion carries no genre or cover, so each listing's come from the
+  // catalogue. Ask for the ones it does not have (it may be filtered, or on
+  // another page), once each; they fill in as they arrive. Until they do, or
+  // if they don't, the jacket is plain rather than a guess.
+  useEffect(() => {
+    if (!books) return;
+    const known = new Set([...books.map((book) => book.id), ...tried.current]);
+    const missing = missingListingIds(proposals, known);
+    if (missing.length === 0) return;
+    for (const id of missing) tried.current.add(id);
+    // No cancellation: a book that arrives after the suggestions refresh is
+    // still the same listing's cover, so it joins the cache either way.
+    void fetchListingBooks(
+      missing,
+      async (bookId) => (await customerClient.getBookDetails({ bookId })).book,
+      (id, book) => setFetched((prev) => new Map(prev).set(id, book)),
+    );
+  }, [books, customerClient, proposals]);
+
+  const inCatalogue = useMemo(
+    () => new Map((books ?? []).map((book) => [book.id, book])),
+    [books],
+  );
+
+  const jacket = (title: string, author: string, id: bigint, eager = false) => {
+    // Id 0 is a book from the reference data: no listing, no cover to find.
+    const book = id === 0n ? undefined : (inCatalogue.get(id) ?? fetched.get(id));
+    return (
+      <div>
+        <Cover
+          src={book?.coverImageUrl ?? ''}
+          title={title}
+          author={author}
+          genre={book?.genre ?? Genre.GENRE_UNSPECIFIED}
+          eager={eager}
+        />
+      </div>
+    );
+  };
 
   const act = async (proposal: ReviewProposal, relation: 'same' | 'not_same') => {
     setBusy(true);
@@ -166,7 +215,7 @@ function ReviewBand({ client }: ReviewBandProps) {
         </div>
       )}
       <ul className="proposals">
-        {proposals.map((p) => {
+        {proposals.map((p, index) => {
           const bands = parseBands(p.bandsJson);
           const isListingPair = p.candidateListingId !== 0n;
           const other = isListingPair
@@ -177,8 +226,8 @@ function ReviewBand({ client }: ReviewBandProps) {
           return (
             <li key={p.evidenceId.toString()} className="card proposal">
               <div className="proposal-books" aria-hidden="true">
-                <Jacket title={p.listingTitle} author={p.listingAuthor} genre={Genre.HISTORY} />
-                <Jacket title={other.title} author={other.author} genre={Genre.TECHNOLOGY} />
+                {jacket(p.listingTitle, p.listingAuthor, p.listingId, index === 0)}
+                {jacket(other.title, other.author, p.candidateListingId, index === 0)}
               </div>
               <div>
                 <dl className="proposal-pair">
