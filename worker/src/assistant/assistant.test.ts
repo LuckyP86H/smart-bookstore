@@ -196,6 +196,19 @@ describe("serveAssistant", () => {
     expect(prompts[0]).toContain("2. Alice | A. Writer");
   });
 
+  it("spells the answer's format out in the prompt (the schema alone lets the model run on)", async () => {
+    let system = "";
+    const { ask } = setup({
+      nearest: [row(1)],
+      model: (input) => {
+        system = (input.messages as { content: string }[])[0].content;
+        return says("Sure.")();
+      },
+    });
+    await ask({ message: "hi" });
+    expect(system).toContain('With no picks: {"reply": string, "picks": []}');
+  });
+
   it("does not hide that nothing fits", async () => {
     const { ask } = setup({ nearest: [row(1)], model: says("Nothing on that right now.") });
     expect(await (await ask({ message: "Something about entrepreneurship" })).json()).toEqual({

@@ -48,12 +48,13 @@ const NEAREST_SQL = `SELECT ${COLUMNS} ${FROM}
 
 // Title and author count double. `\m` matches from the start of a word, so
 // "man" does not find "woman"; the words hold only letters and digits.
+// NON_FICTION is read as one word, or "fiction" would find it.
 const WORDS_SQL = `SELECT * FROM (
     SELECT ${COLUMNS},
       (SELECT count(*) * 2 FROM unnest($1::text[]) w
         WHERE b.title || ' ' || b.author ~* ('\\m' || w))
       + (SELECT count(*) FROM unnest($1::text[]) w
-        WHERE concat_ws(' ', replace(b.genre, '_', ' '), b.description,
+        WHERE concat_ws(' ', replace(replace(b.genre, 'NON_', 'NON'), '_', ' '), b.description,
                         array_to_string(b.categories, ' ')) ~* ('\\m' || w)) AS hits
     ${FROM}
     WHERE b.stock_quantity > 0) found
@@ -115,9 +116,11 @@ export async function candidates(
   embedding: { model: string; vectors: number[][] },
 ): Promise<Candidate[]> {
   const words = searchWords(text);
-  const results = await Promise.all([
-    words.length === 0 ? [] : run(WORDS_SQL, [words]),
-    ...embedding.vectors.map((v) => run(NEAREST_SQL, [`[${v.join(",")}]`, embedding.model])),
-  ]);
-  return onePerBook(results.flat().map(found)).slice(0, MAX_CANDIDATES);
+  // One at a time, so a question holds one database connection, not three:
+  // the pool behind Hyperdrive is small and shared with the whole site.
+  const rows = words.length === 0 ? [] : [...(await run(WORDS_SQL, [words]))];
+  for (const vector of embedding.vectors) {
+    rows.push(...(await run(NEAREST_SQL, [`[${vector.join(",")}]`, embedding.model])));
+  }
+  return onePerBook(rows.map(found)).slice(0, MAX_CANDIDATES);
 }
