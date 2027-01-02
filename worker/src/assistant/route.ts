@@ -104,10 +104,10 @@ async function answer(
   try {
     const model = env.ASSISTANT_MODEL?.trim();
     if (!model) throw new Error("ASSISTANT_MODEL is not configured");
-    // Daily cost cap (proposal step 1): one visitor must not spend the
-    // day's free Workers AI allowance (or Jev balance) alone. Counted
-    // from the ledger, so it holds across isolates; past the cap the
-    // honest word-match fallback answers instead.
+    // Daily cost cap (proposal step 1), shared by all shoppers: keeps the
+    // assistant inside the day's free Workers AI allowance and bounds what
+    // Jev can cost. Counted from the ledger, so it holds across isolates;
+    // past the cap the honest word-match fallback answers instead.
     const cap = Number(env.ASSISTANT_DAILY_LIMIT ?? 800);
     if (Number.isFinite(cap) && cap > 0) {
       const rows = await db.run(
@@ -153,8 +153,9 @@ async function answer(
     let matches: Candidate[] = [];
     try {
       matches = (judged ? fits! : await byWords(db.run, question.message)).slice(0, MAX_MATCHES);
-    } catch {
-      matches = []; // DB down too: still answer honestly, finish the run row.
+    } catch (searchErr) {
+      // DB down too: still answer honestly, finish the run row.
+      log({ event: "assistant_word_search_failed", message: String(searchErr) });
     }
     return {
       reply: toReply(

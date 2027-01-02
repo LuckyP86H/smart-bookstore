@@ -52,10 +52,10 @@ const NEAREST_SQL = `SELECT ${COLUMNS} ${FROM}
 const WORDS_SQL = `SELECT * FROM (
     SELECT ${COLUMNS},
       (SELECT count(*) * 2 FROM unnest($1::text[]) w
-        WHERE b.title || ' ' || b.author ~* (CASE WHEN w ~ '[^\x00-\x7F]' THEN w ELSE '\\m' || w END))
+        WHERE b.title || ' ' || b.author ~* w)
       + (SELECT count(*) FROM unnest($1::text[]) w
         WHERE concat_ws(' ', replace(replace(b.genre, 'NON_', 'NON'), '_', ' '), b.description,
-                        array_to_string(b.categories, ' ')) ~* (CASE WHEN w ~ '[^\x00-\x7F]' THEN w ELSE '\\m' || w END)) AS hits
+                        array_to_string(b.categories, ' ')) ~* w) AS hits
     ${FROM}
     WHERE b.stock_quantity > 0) found
   WHERE hits > 0
@@ -67,6 +67,14 @@ const COMMON = new Set(
     "have i in is it like looking me my novel novels of on or please read reading recommend some something " +
     "suggest that the there this to want what which who with would you").split(" "),
 );
+
+/**
+ * Each word as a Postgres pattern: from the start of a word, or anywhere for
+ * Chinese, which has no spaces to start one. Words are letters and digits
+ * only, so they need no escaping.
+ */
+export const wordPatterns = (words: string[]): string[] =>
+  words.map((w) => (/^[\u3400-\u9fff]+$/u.test(w) ? w : `\\m${w}`));
 
 /** The words of a question worth looking up as words. Unspaced CJK
  * runs also yield character bigrams, so a Chinese sentence can still
@@ -117,7 +125,7 @@ export function onePerBook(rows: Found[]): Candidate[] {
 
 export async function byWords(run: QueryRunner, text: string): Promise<Candidate[]> {
   const words = searchWords(text);
-  return words.length === 0 ? [] : onePerBook((await run(WORDS_SQL, [words])).map(found));
+  return words.length === 0 ? [] : onePerBook((await run(WORDS_SQL, [wordPatterns(words)])).map(found));
 }
 
 export async function candidates(
@@ -129,7 +137,7 @@ export async function candidates(
   // One at a time, so a question holds one database connection, not three:
   // the pool behind Hyperdrive is small and shared with the whole site.
   const sources: QueryRow[][] = [];
-  if (words.length > 0) sources.push([...(await run(WORDS_SQL, [words]))]);
+  if (words.length > 0) sources.push([...(await run(WORDS_SQL, [wordPatterns(words)]))]);
   for (const vector of embedding.vectors) {
     sources.push([...(await run(NEAREST_SQL, [`[${vector.join(",")}]`, embedding.model]))]);
   }

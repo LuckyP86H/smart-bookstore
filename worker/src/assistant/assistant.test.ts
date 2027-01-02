@@ -6,7 +6,7 @@ import type { Env } from "../env";
 import { catalogueText, readAnswer } from "./answer";
 import { resumeJev } from "./judge";
 import { serveAssistant } from "./route";
-import { onePerBook, searchWords, type Candidate } from "./search";
+import { onePerBook, searchWords, wordPatterns, type Candidate } from "./search";
 
 const book = (over: Partial<Candidate> = {}): Candidate => ({
   bookId: 1,
@@ -43,6 +43,12 @@ describe("searchWords", () => {
 
   it("leaves no regular-expression syntax for the query to trip on", () => {
     expect(searchWords("c++ (.*) 50% \\d")).toEqual(["50"]);
+  });
+});
+
+describe("wordPatterns", () => {
+  it("starts at a word, except in Chinese, which has no spaces", () => {
+    expect(wordPatterns(["law", "café", "中国"])).toEqual(["\\mlaw", "\\mcafé", "中国"]);
   });
 });
 
@@ -118,6 +124,7 @@ describe("serveAssistant", () => {
     model?: (input: Record<string, unknown>) => unknown;
     vars?: Partial<Env>;
     ledgerDown?: boolean;
+    askedToday?: number;
   }) {
     const calls: { text: string; values: QueryValue[] }[] = [];
     const prompts: string[] = [];
@@ -128,7 +135,7 @@ describe("serveAssistant", () => {
         calls.push({ text, values });
         if (text.includes("ai_runs")) {
           if (options.ledgerDown) throw new Error("ledger down");
-          return [{ id: 70 }];
+          return [{ id: 70, n: options.askedToday ?? 0 }];
         }
         return (text.includes("<=>") ? options.nearest : options.words) ?? [];
       },
@@ -322,6 +329,44 @@ describe("serveAssistant", () => {
       expect(out).toMatchObject({ mode: "search", judged_by: "jev", books: [{ book_id: 2 }] });
       expect(out.reply).toContain("these books fit");
     });
+
+    it("does not show word matches Jev ruled out when the writing model is down", async () => {
+      jev(0.1);
+      const { ask } = setup({
+        nearest: [row(1)],
+        words: [row(1)],
+        vars,
+        model: () => {
+          throw new Error("allowance used");
+        },
+      });
+      const out = (await (await ask({ message: "tides" })).json()) as { reply: string };
+      expect(out).toMatchObject({ mode: "search", judged_by: "jev", books: [] });
+      expect(out.reply).toContain("nothing in the catalogue fits");
+    });
+  });
+
+  it("sends Postgres no control characters, which it refuses", async () => {
+    const { ask, calls } = setup({ nearest: [row(1)], words: [row(2)], model: says("Here.", []) });
+    await ask({ message: "British law" });
+    // eslint-disable-next-line no-control-regex
+    for (const { text } of calls) expect(text).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f]/);
+  });
+
+  it("past the day's limit, answers by word match and calls no model", async () => {
+    const vars = { ASSISTANT_DAILY_LIMIT: "5" };
+    const over = setup({ words: [row(2)], askedToday: 5, vars, model: says("Here.", []) });
+    expect(await (await over.ask({ message: "law" })).json()).toMatchObject({ mode: "search", books: [{ book_id: 2 }] });
+    expect([over.prompts, over.embedded]).toEqual([[], []]);
+    const under = setup({ nearest: [row(1)], askedToday: 4, vars, model: says("Here.", []) });
+    expect(await (await under.ask({ message: "law" })).json()).toMatchObject({ mode: "assistant" });
+  });
+
+  it("keeps the nearest books when word matches alone would fill the list", async () => {
+    const words = Array.from({ length: 20 }, (_, i) => row(100 + i));
+    const { ask, prompts } = setup({ words, nearest: [row(1)], model: says("Here.", []) });
+    await ask({ message: "law" });
+    expect(prompts[0]).toContain("Book 1 |");
   });
 
   it("records the run without the shopper's words, and answers even if it cannot", async () => {
