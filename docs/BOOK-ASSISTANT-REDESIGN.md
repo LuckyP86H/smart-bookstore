@@ -1,6 +1,6 @@
 # Book assistant: redesign recommendation
 
-2027-01-02. Status: proposed, nothing here is built. The current assistant works again (`worker/src/assistant/`); this is about what should replace it.
+2027-01-02. Status: the Ask page is proposed, not built. Two parts of it already run in the current chat assistant (`worker/src/assistant/`): the daily limit, and Jev as an optional judge of which books fit.
 
 ## Recommendation
 
@@ -36,7 +36,14 @@ Price, genre and author filters stay as they are. For plain browsing of a small 
 | Can the model name it instead? | 11 of 12 famous books, 3 of 10 lesser-known ones, with some invented titles | Useful, but show a guess only after finding it in the reference books |
 | Does the current pick step behave? | 24 of 24, including "nothing fits" and an attempt to override its rules | Keep it |
 
-**Jev for choosing (added the same day, built).** On 32 questions over a pretend shop of 20 books, the current model alone got 30 right in each of two runs; with Jev judging which books fit and the model wording the reply, 32 in each. It also halved the Workers AI cost. The set is small and the 0.5 threshold was chosen on it. Jev is now the "choose" step of the live assistant, optional and with the model alone as its fallback. It is also the best lead for half-remembered books: TypeSafe's own example finds the right film among 5,000 in 78 of 100 requests, though with plot summaries, which our reference books lack.
+**Jev for choosing (added the same day, built).** Two tests, each over a pretend shop of 20 books:
+
+| Test | Model alone | Jev chooses, model writes |
+|---|---|---|
+| 32 questions, used to choose Jev's 0.5 cut-off | 30 and 30 | 32 and 32 |
+| 48 new questions, cut-off and wording fixed beforehand | 45 | 46 |
+
+The second test is the fair one, and it is a tie. Jev's clear gains are half the Workers AI cost, and books that still fit the question when the writing model is down. Both missed the parliamentary bulletin for "what did parliament do in 1996", and with Jev's "no" the writing model cannot bring a book back. Jev is now the "choose" step of the live assistant, optional and with the model alone as its fallback. It is also the best lead for half-remembered books: TypeSafe's own example finds the right film among 5,000 in 78 of 100 requests, though with plot summaries, which our reference books lack.
 
 **Published work**
 
@@ -76,13 +83,13 @@ flowchart LR
 - **Page:** the request shown as editable chips ("British law", "under $15"), book cards with a one-line reason, filters beside them. A follow-up refines the same page. It is a headed list, which suits screen readers better than a chat log.
 - **Worker:** the existing route grows one file per job. It stays stateless, and the browser sends the open book and the last results.
 - **Contracts:** no change to `proto/bookstore.proto`, no migration, same sign-in. Explaining a grouping to shoppers needs a read that leaves out who answered.
-- **Cost:** about 3 neurons to understand and 5 to choose. At up to 8 a question, the free 10,000 a day covers roughly 1,250. Compare and explain need only the first step.
+- **Cost:** about 3 neurons to understand and 5 to choose. At up to 8 a question, the free 10,000 a day covers roughly 1,250; the daily limit stops at 800, which leaves room for listing vectors. With Jev choosing, the second step takes about half the neurons and adds about $0.0002 a question. Compare and explain need only the first step.
 - **When the AI is down:** word search still runs and says so, and the book page's compare and explain buttons need no AI.
 - **Honesty:** demo labels, "nothing fits" and "not sold here" stay visible.
 
 ## Order of work
 
-1. **Test set and spending limit.** About 40 questions in English and Chinese with known answers, a third of them with no good answer. Also a daily cap: one visitor could now use up the day's AI allowance, which listing vectors share.
+1. **Test set.** About 40 questions in English and Chinese with known answers, a third of them with no good answer. The spending limit that was part of this step is built: 800 questions a day for everyone, 10 a minute per address.
 2. **Ask page with find.** Replaces the chat panel once it matches it on the test set.
 3. **Compare copies and "why the same book".** Buttons on the book page as well.
 4. **Half-remembered books,** checked against the reference books.
@@ -99,7 +106,7 @@ Only if all three hold: at least 1 in 10 of 200 real requests fail because they 
 - **Reference gaps.** Some titles are only in their original language ("Il nome della rosa") and many lack an author, so a correct guess can still miss.
 - **Free-plan processor time** is already tight because of password checks. Measure the two-step version before launch.
 - **Models get retired.** The test set is what makes a swap safe.
-- **Word search can't split a Chinese sentence,** so the fallback finds little in Chinese.
+- **Jev is an outside company.** It gets the shopper's question; see "What TypeSafe keeps" in `DEPLOY.md`.
 
 ## Decisions for the owner
 

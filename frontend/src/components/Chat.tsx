@@ -62,14 +62,13 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
     if (!open) return;
     const opener = document.activeElement as HTMLElement | null;
     const input = inputRef.current;
-    if (input && !input.disabled) input.focus();
-    else windowRef.current?.focus();
+    input?.focus();
     return () => {
       if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
     };
   }, [open]);
 
-  const sendMessage = useCallback(async (text?: string) => {
+  const sendMessage = useCallback(async (text?: string, history: ChatMessage[] = messages) => {
     const messageText = (text ?? inputMessage).trim();
     if (!messageText || isLoading) return;
 
@@ -79,15 +78,22 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
       timestamp: new Date(),
     };
 
-    setMessages((prev) => [...prev, userMessage]);
-    setInputMessage('');
+    setMessages([...history, userMessage]);
+    // A suggestion or "Try again" leaves the page once pressed. Focus goes to
+    // the conversation then, not the box, which would open a phone's keyboard.
+    if (text === undefined) {
+      setInputMessage('');
+      inputRef.current?.focus();
+    } else {
+      messagesRef.current?.focus({ preventScroll: true });
+    }
     setLastFailedMessage(null);
     setIsLoading(true);
 
     let problem = 'The assistant couldn’t be reached. Check your connection and try again.';
     try {
       // Build context from the previous user messages (last 3)
-      const context = messages
+      const context = history
         .filter((msg) => msg.role === 'user')
         .slice(-3)
         .map((msg) => msg.content);
@@ -138,9 +144,8 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
 
   const retryLastMessage = () => {
     if (!lastFailedMessage) return;
-    // Drop the failed exchange before retrying so the transcript stays clean
-    setMessages((prev) => prev.slice(0, -2));
-    sendMessage(lastFailedMessage);
+    // Without the failed exchange, or the question is sent as its own context
+    sendMessage(lastFailedMessage, messages.slice(0, -2));
   };
 
   const startNewChat = () => {
@@ -248,7 +253,6 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
             placeholder="Ask about books"
             maxLength={1000}
             rows={1}
-            disabled={isLoading}
             aria-label="Message the book assistant"
           />
           <button

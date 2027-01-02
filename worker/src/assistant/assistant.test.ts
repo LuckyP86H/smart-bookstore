@@ -4,7 +4,6 @@ import type { AuthIdentity } from "../auth/basic";
 import type { Db, QueryRow, QueryValue } from "../db/client";
 import type { Env } from "../env";
 import { catalogueText, readAnswer } from "./answer";
-import { resumeJev } from "./judge";
 import { serveAssistant } from "./route";
 import { onePerBook, searchWords, wordPatterns, type Candidate } from "./search";
 
@@ -283,7 +282,6 @@ describe("serveAssistant", () => {
       );
     afterEach(() => {
       vi.unstubAllGlobals();
-      resumeJev();
     });
 
     it("shows the model only the books Jev chose", async () => {
@@ -360,6 +358,16 @@ describe("serveAssistant", () => {
     expect([over.prompts, over.embedded]).toEqual([[], []]);
     const under = setup({ nearest: [row(1)], askedToday: 4, vars, model: says("Here.", []) });
     expect(await (await under.ask({ message: "law" })).json()).toMatchObject({ mode: "assistant" });
+  });
+
+  it("keeps a limit when the setting is blank or mistyped; only 0 removes it", async () => {
+    const modeWith = async (ASSISTANT_DAILY_LIMIT: string) => {
+      const { ask } = setup({ nearest: [row(1)], askedToday: 800, vars: { ASSISTANT_DAILY_LIMIT }, model: says("Here.", []) });
+      return ((await (await ask({ message: "law" })).json()) as { mode: string }).mode;
+    };
+    expect([await modeWith(""), await modeWith("8oo"), await modeWith("-1"), await modeWith("0")]).toEqual([
+      "search", "search", "search", "assistant",
+    ]);
   });
 
   it("keeps the nearest books when word matches alone would fill the list", async () => {

@@ -59,4 +59,14 @@ describe("checkLoginRateLimit", () => {
     expect(await checkLoginRateLimit(request("/index.html"), env)).toBeNull();
     expect(limit).not.toHaveBeenCalled();
   });
+
+  it("counts assistant questions apart, so chatting does not use up the shop's limit", async () => {
+    const { env, limit } = envWithLimiter(true);
+    const chat = vi.fn(async () => ({ success: false }));
+    Object.assign(env, { ASSISTANT_RATE_LIMITER: { limit: chat } });
+    expect((await checkLoginRateLimit(request("/api/ai/chat"), env))?.status).toBe(429);
+    expect(limit).not.toHaveBeenCalled();
+    expect(await checkLoginRateLimit(request("/api/photos"), env)).toBeNull();
+    expect(chat).toHaveBeenCalledTimes(1);
+  });
 });

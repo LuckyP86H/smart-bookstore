@@ -14,6 +14,12 @@
 // runs before any credential work, so a throttled request also costs no
 // PBKDF2 time. Keyed by client IP; the limit itself (60 per 60 s) lives
 // in the binding configuration (wrangler.jsonc "ratelimits").
+//
+// The book assistant has its own, lower limit (ASSISTANT_RATE_LIMITER, 10
+// per 60 s). Its questions cost AI allowance and share one daily limit, so
+// one address should not use that up in minutes; and people behind one
+// address (an office, a school) should not lose the shop because someone
+// there is chatting.
 
 import type { Env } from "../env";
 
@@ -34,11 +40,12 @@ export async function checkLoginRateLimit(
   request: Request,
   env: Env,
 ): Promise<Response | null> {
-  const limiter = env.LOGIN_RATE_LIMITER;
+  const { pathname } = new URL(request.url);
+  const limiter =
+    (pathname === "/api/ai/chat" ? env.ASSISTANT_RATE_LIMITER : undefined) ?? env.LOGIN_RATE_LIMITER;
   if (limiter === undefined) {
     return null;
   }
-  const { pathname } = new URL(request.url);
   if (!isLoginBearingPath(pathname)) {
     return null;
   }

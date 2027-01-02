@@ -17,6 +17,8 @@ export interface Env {
   // Route B P2: login rate limiting binding (wrangler.jsonc "ratelimits").
   // Optional so local tests without the binding still typecheck and run.
   LOGIN_RATE_LIMITER?: RateLimit;
+  // The same for book-assistant questions, which are limited lower.
+  ASSISTANT_RATE_LIMITER?: RateLimit;
 
   // Optional plain setting (wrangler.jsonc "vars"): PBKDF2 iteration target.
   // Resolved and clamped by auth/constants.ts; unset means the default there.

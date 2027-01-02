@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Db, QueryValue } from "../db/client";
 import type { Env } from "../env";
-import { fittingBooks, resumeJev } from "./judge";
+import { fittingBooks } from "./judge";
 import type { Candidate } from "./search";
 
 const book = (bookId: number, over: Partial<Candidate> = {}): Candidate => ({
@@ -22,10 +22,14 @@ function setup(respond: () => Response) {
   const values: QueryValue[][] = [];
   const logs: Record<string, unknown>[] = [];
   const sent: { headers: Record<string, string>; body: Record<string, any> }[] = [];
+  // The last finished Jev run, as ai_runs would hold it.
+  let last: { status: string; error: string | null; at: number } | null = null;
   let clock = 1_000;
   const db = {
-    run: async (_text: string, v: QueryValue[]) => {
+    run: async (text: string, v: QueryValue[]) => {
       values.push(v);
+      if (text.includes("SELECT status")) return last ? [{ ...last, age_ms: String(clock - last.at) }] : [];
+      if (text.includes("UPDATE")) last = { status: String(v[4]), error: v[5] as string | null, at: clock };
       return [{ id: 5 }];
     },
   } as unknown as Db;
@@ -34,7 +38,6 @@ function setup(respond: () => Response) {
       db,
       parentRunId: 70,
       log: (event) => logs.push(event),
-      now: () => clock,
       fetch: (async (_url: string, init: RequestInit) => {
         sent.push({ headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
         return respond();
@@ -51,8 +54,6 @@ const says = (...p: number[]) => () =>
   });
 
 describe("fittingBooks", () => {
-  beforeEach(resumeJev);
-
   it("keeps the books Jev says fit, best first, in one request", async () => {
     const { ask, sent } = setup(says(0.5, 0.49, 0.98));
     expect((await ask())?.map((b) => b.bookId)).toEqual([13, 11]);
@@ -89,6 +90,28 @@ describe("fittingBooks", () => {
     wait(600_000);
     await ask();
     expect(respond).toHaveBeenCalledTimes(2);
+  });
+
+  it("after a passing failure, waits a minute; a good answer ends the pause", async () => {
+    let status = 500;
+    const respond = vi.fn(() => (status === 200 ? says(1, 1, 1)() : new Response("no", { status })));
+    const { ask, wait } = setup(respond);
+    await ask();
+    wait(59_000);
+    expect(await ask()).toBeNull();
+    status = 200;
+    wait(1_000);
+    expect(await ask()).toHaveLength(3);
+    expect(await ask()).toHaveLength(3);
+    expect(respond).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not use an answer from a version the threshold was not chosen on", async () => {
+    const { ask, logs } = setup(() =>
+      Response.json({ model: "jev-1.17.0", answers: {}, usage: {} }),
+    );
+    expect(await ask()).toBeNull();
+    expect(logs[0].code).toMatch(/version|malformed/);
   });
 
   it("never keeps the shopper's words, even when the API quotes them back", async () => {

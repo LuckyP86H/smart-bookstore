@@ -19,8 +19,12 @@
 //   {"op":"rescore","all":true}  pathb.ts rescoreResiduePairs: stale-recipe
 //                         pairs, or every pair with "all" (§16.6 item 42)
 //   {"op":"band"}         pathb.ts listReviewBand(100): the review band
+//   {"op":"words","text":"…"}  assistant/search.ts byWords: the book
+//                         assistant's word search, whose patterns only a
+//                         real Postgres can refuse
 
 import type { Env } from "../../worker/src/env";
+import { byWords } from "../../worker/src/assistant/search";
 import { createDb } from "../../worker/src/db/client";
 import {
   assertIdentity,
@@ -51,7 +55,7 @@ async function main(): Promise<void> {
           candidateKind: op["kind"] as AssertionInput["candidateKind"],
           candidateId: BigInt(op["candidateId"] as number),
           relation: op["relation"] as AssertionInput["relation"],
-          level: "work",
+          level: (op["level"] as AssertionInput["level"] | undefined) ?? "work",
           assertedBy: "wp9a-gate",
           reason: (op["reason"] as string | undefined) ?? null,
         },
@@ -70,6 +74,8 @@ async function main(): Promise<void> {
       );
     } else if (op["op"] === "band") {
       out = await listReviewBand(db.run, 100);
+    } else if (op["op"] === "words") {
+      out = await byWords(db.run, String(op["text"]));
     } else {
       throw new Error(`derive_driver: unknown op ${JSON.stringify(op["op"])}`);
     }

@@ -69,6 +69,12 @@ function readQuestion(body: string): Question | string {
   return { message, earlier };
 }
 
+/** 0 means no limit. A blank or mistyped setting must not mean that too. */
+function dailyLimit(env: Env): number {
+  const limit = Number(env.ASSISTANT_DAILY_LIMIT?.trim() || NaN);
+  return Number.isFinite(limit) && limit >= 0 ? limit : 800;
+}
+
 const toReply = (
   mode: AssistantReply["mode"],
   reply: string,
@@ -108,8 +114,8 @@ async function answer(
     // assistant inside the day's free Workers AI allowance and bounds what
     // Jev can cost. Counted from the ledger, so it holds across isolates;
     // past the cap the honest word-match fallback answers instead.
-    const cap = Number(env.ASSISTANT_DAILY_LIMIT ?? 800);
-    if (Number.isFinite(cap) && cap > 0) {
+    const cap = dailyLimit(env);
+    if (cap > 0) {
       const rows = await db.run(
         `SELECT count(*) AS n FROM public.ai_runs
           WHERE kind = 'assistant_chat' AND created_at >= date_trunc('day', now())`,
