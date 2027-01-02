@@ -16,6 +16,11 @@ An index of the P4 (books) documents.
 the status line at the top, which names the PR, is kept current. Keep them at their paths, because
 migrations and source comments link to them. The plan's §16 lists every merged PR in order.
 
+## Proposals
+
+- [`BOOK-ASSISTANT-REDESIGN.md`](BOOK-ASSISTANT-REDESIGN.md): what should replace the book
+  assistant's chat panel, and the evidence for it. Not built.
+
 ## Visuals
 
 - [`p4-dispatch-board.svg`](p4-dispatch-board.svg): dispatch board of merged
