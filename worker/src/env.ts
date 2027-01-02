@@ -27,6 +27,10 @@ export interface Env {
   // never hardcoded). worker/src/ai/embeddings.ts throws when unset.
   EMBEDDING_MODEL?: string;
 
+  // Optional plain setting: Workers AI text model of the book assistant
+  // (worker/src/assistant/). Unset, the assistant falls back to word search.
+  ASSISTANT_MODEL?: string;
+
   // Optional plain setting: Path B online serving feature flag
   // (PR 5). The code treats unset or anything but "true" as off;
   // wrangler.jsonc currently ships "true" (2026-11-30), so a durable

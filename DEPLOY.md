@@ -9,9 +9,10 @@ The deployment is one Cloudflare Worker plus a Supabase Postgres database. There
 | ConnectRPC API (`/bookstore.v1.*`) and photo upload (`/api/photos`) | **The Worker** (`worker/src/index.ts`) |
 | Database connection | **Hyperdrive** binding `HYPERDRIVE` |
 | Embeddings | **Workers AI** binding `AI`, model from the `EMBEDDING_MODEL` var (`@cf/baai/bge-m3`) |
+| Book assistant (`/api/ai/chat`) | **The Worker** (`worker/src/assistant/`), text model from the `ASSISTANT_MODEL` var (`@cf/google/gemma-4-26b-a4b-it`) |
 | Task sweep | **Cron trigger** `*/15 * * * *` → `scheduled()` in `worker/src/index.ts` |
 
-Every other `/api/*` path answers **501 until Act 2**. The Go backend and Python AI service are not deployed. They live on the `legacy/go-oracle` branch (tag `go-oracle-final`) as Act 2's differential oracle.
+Every other `/api/*` path answers **501**. The Go backend and Python AI service are not deployed. They live on the `legacy/go-oracle` branch (tag `go-oracle-final`) as Act 2's differential oracle.
 
 ## One-time setup
 
@@ -47,7 +48,7 @@ Without `PASSWORD_PEPPER` the Worker deploys but no login can succeed.
 These need no dashboard step; they deploy with the Worker.
 
 - **Rate limiting:** `LOGIN_RATE_LIMITER`, 60 attempts per minute per client IP, on `/bookstore.v1.*`, `/api/ai/chat` and `/api/photos` (`worker/src/auth/rate-limit.ts`). Over the limit the Worker answers 429 with `Retry-After: 60`. Available on the Workers Free plan.
-- **Workers AI:** the `AI` binding. `EMBEDDING_MODEL` names the model; `worker/src/ai/embeddings.ts` throws if it is unset.
+- **Workers AI:** the `AI` binding. `EMBEDDING_MODEL` names the model; `worker/src/ai/embeddings.ts` throws if it is unset. `ASSISTANT_MODEL` names the book assistant's text model; unset, or with the day's free allowance used up, the assistant says it can't answer and shows word matches.
 - **Cron:** `*/15 * * * *` runs the task-table sweep (`worker/src/db/sweep.ts`). There is no Cloudflare Queue.
 - **`PBKDF2_ITERATIONS`:** `10000`. See [Password records](#password-records).
 - **Static assets:** `frontend/dist`, single-page-app fallback; the Worker runs first only for `/bookstore.v1.*` and `/api/*`.
@@ -94,16 +95,21 @@ curl -s -X POST https://smart-bookstore.<subdomain>.workers.dev/bookstore.v1.Cus
 curl -s -o /dev/null -w "%{http_code}\n" -X POST https://smart-bookstore.<subdomain>.workers.dev/bookstore.v1.CustomerService/GetAvailableBooks \
   -H "Content-Type: application/json" -u customer:wrong -d '{}'
 
-# Old AI routes: expect 501 until Act 2
+# Book assistant: expect a JSON reply with "mode":"assistant"
+curl -s -X POST https://smart-bookstore.<subdomain>.workers.dev/api/ai/chat \
+  -H "Content-Type: application/json" -u customer:password -d '{"message":"a girl who falls down a rabbit hole"}'
+
+# Other old AI routes: expect 501
 curl -s -o /dev/null -w "%{http_code}\n" https://smart-bookstore.<subdomain>.workers.dev/api/ai/health
 ```
 
 ## Loading book data
 
-The reference catalogue is loaded by `scripts/seed/load_slice.py` (already done on live). Merchant listings come from the UI, from `scripts/seed/generate_synthetic.py --staging` (see the runbook), or from `BACKEND_URL=https://<worker-host> scripts/seed-data.sh`, which calls `AddBook` as a merchant. New listings have no embedding until `scripts/pathb-online/reembed_books.py --apply` runs. `scripts/generate-embeddings.sh` needs the Python AI service, so it only works on the local stack.
+The reference catalogue is loaded by `scripts/seed/load_slice.py` (already done on live). Merchant listings come from the UI, from `scripts/seed/generate_synthetic.py --staging` (see the runbook), or from `BACKEND_URL=https://<worker-host> scripts/seed-data.sh`, which calls `AddBook` as a merchant. The cron sweep embeds new and edited listings, 20 a run (`worker/src/db/embed.ts`); `scripts/pathb-online/reembed_books.py --apply` does them all at once. `scripts/generate-embeddings.sh` needs the Python AI service, so it only works on the local stack.
 
 ## If something fails
 
+- **The assistant says it can't answer right now:** look for `assistant_model_failed` in the Worker's logs, or `ai_runs` rows of kind `assistant_chat` with status `error`.
 - **Logs:** Cloudflare dashboard → Worker → Logs (observability is on). The cron sweep logs one `cron sweep:` line per run.
 - **Database errors:** check the Hyperdrive config's origin host, user and password.
 - **Every login fails with 401:** check that `PASSWORD_PEPPER` is set and matches the value used for `npm run seed:cloud`.

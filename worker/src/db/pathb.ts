@@ -2161,7 +2161,12 @@ export async function assertIdentity(
  * Only the newest row of a pair is shown: an edit or a reference
  * refresh re-scores a pair by adding a row, and the older one stays as
  * history. Path A rows (no model version) and Path B rows are separate
- * series, so a lying-ISBN rejection does not hide a scored proposal. */
+ * series, so a lying-ISBN rejection does not hide a scored proposal.
+ * A pair a person has answered is not asked again: the answer is the
+ * assertion, and evidence keeps its 'proposed' outcome after a 'same'
+ * (only a 'not_same' rejects it), so the outcome alone cannot say so.
+ * Two listings already on one book (A = B and B = C settle A and C)
+ * need no answer either. */
 export interface ReviewProposal {
   evidenceId: bigint;
   listingId: bigint;
@@ -2206,6 +2211,23 @@ export async function listReviewBand(
            AND newer.id > ev.id)
        AND (ev.candidate_listing_id IS NULL
             OR ev.id IN (SELECT n.id FROM (${NEWEST_LISTING_PAIR_SQL}) n))
+       AND NOT EXISTS (
+         SELECT 1 FROM public.assertions a
+         WHERE a.left_kind = 'listing'
+           AND ((a.left_id = ev.listing_id
+                 AND ((a.right_kind = 'ref_work' AND a.right_id = e.work_ref_id)
+                   OR (a.right_kind = 'ref_edition' AND a.right_id = ev.candidate_edition_id)
+                   OR (a.right_kind = 'listing' AND a.right_id = ev.candidate_listing_id)))
+             OR (a.left_id = ev.candidate_listing_id
+                 AND a.right_kind = 'listing' AND a.right_id = ev.listing_id)))
+       AND NOT EXISTS (
+         SELECT 1 FROM public.listing_links x
+         JOIN public.listing_links y
+           ON y.work_ref_id = x.work_ref_id OR y.local_work_id = x.local_work_id
+         WHERE x.listing_id = ev.listing_id
+           AND y.listing_id = ev.candidate_listing_id
+           AND x.status IN ('automatic', 'confirmed')
+           AND y.status IN ('automatic', 'confirmed'))
      ORDER BY ev.total_score DESC NULLS LAST, ev.id ASC
      LIMIT $1`,
     [limit],

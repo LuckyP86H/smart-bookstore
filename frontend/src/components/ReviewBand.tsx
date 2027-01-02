@@ -5,10 +5,12 @@ import { Genre } from '../gen/bookstore_pb';
 import { errorText } from '../lib/errors';
 import { toEvidence, vetoText } from '../lib/evidence';
 import { plural } from '../lib/format';
+import { sameBookNotice, type AnswerNotice } from '../lib/reviewAnswer';
 import { fetchListingBooks, missingListingIds } from '../lib/reviewCovers';
 import { usePageTitle } from '../lib/usePageTitle';
 import EvidenceList from './EvidenceList';
 import { Cover } from './Jacket';
+import Link from './Link';
 import './ReviewBand.css';
 
 // The review band (P4 PR 5, plan §3.5/§9 Step 6): proposed evidence,
@@ -62,7 +64,7 @@ function ReviewBand({ client, customerClient, books }: ReviewBandProps) {
   const [proposals, setProposals] = useState<ReviewProposal[]>([]);
   const [enabled, setEnabled] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<AnswerNotice | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [fetched, setFetched] = useState<ReadonlyMap<bigint, Book>>(new Map());
@@ -156,18 +158,21 @@ function ReviewBand({ client, customerClient, books }: ReviewBandProps) {
         level: 'work',
         reason: relation === 'same' ? 'review band confirm' : 'review band: not the same',
       });
-      if (isListingPair) {
+      if (relation === 'same') {
+        // Saving the answer is not the same as grouping: the group check can
+        // still refuse it. So read the book page back and say what happened.
         setNotice(
-          relation === 'same'
-            ? `Saved as the same book. The listings were grouped again (listing ${out.linkStatus}).`
-            : 'Saved as different books. These two listings won’t be grouped, and the suggestion is gone.',
+          await sameBookNotice(proposal, out, async (bookId) => {
+            const work = await customerClient.getWork({ bookId });
+            return work.offers.map((offer) => offer.listingId);
+          }),
         );
       } else {
-        setNotice(
-          relation === 'same'
-            ? `Saved as the same book. The listing is linked (${out.linkStatus}).`
+        setNotice({
+          text: isListingPair
+            ? 'Saved as different books. These two listings won’t be grouped, and the suggestion is gone.'
             : `Saved as different books. This pair won’t be suggested again (${plural(out.suppressedProposals, 'suggestion')} removed).`,
-        );
+        });
       }
       setLoading(true);
       await load();
@@ -188,7 +193,16 @@ function ReviewBand({ client, customerClient, books }: ReviewBandProps) {
       {/* One live region that is always present, so each change is announced. */}
       <div role="status" className="review-status">
         {loading && <p>{proposals.length > 0 ? 'Refreshing' : 'Loading suggestions'}</p>}
-        {notice && <p className="message">{notice}</p>}
+        {notice && (
+          <div className="message btn-row">
+            {notice.text}
+            {notice.bookId && (
+              <Link className="btn btn-text" to={{ view: 'work', id: notice.bookId }}>
+                See the book page
+              </Link>
+            )}
+          </div>
+        )}
         {!loading && !error && !enabled && (
           <p className="message">Suggestions are turned off right now, so there is nothing to review.</p>
         )}

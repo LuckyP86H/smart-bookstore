@@ -112,6 +112,9 @@ scratch Postgres only.
   map onto the app's genre enum, and inventing a mapping is the
   GENRE_PSYCHOLOGY bug class (§4.5); subjects themselves land in
   `books.categories` / `works.categories` verbatim instead.
+  **Revised 2027-01-02:** the blanket value put an autobiography and the
+  statutes under Fiction. The generator now reads fiction / non-fiction
+  from the work's own subjects (`genre_for`), and nothing finer.
 - **D3-10 — Seed listings are linked by the Worker's own Path A
   linker**, driven over the seeded listings by `scripts/seed/
   link_seed.ts` (Node, esbuild bundle — the `seed:cloud` pattern).

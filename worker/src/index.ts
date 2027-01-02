@@ -4,7 +4,8 @@
 //                             ├─▶ /bookstore.v1.*  ConnectRPC services, served by the
 //                             │    Worker itself via Hyperdrive        [Route B, P1]
 //                             ├─▶ /api/photos  photo upload (P4 WP-8B, photo/route.ts)
-//                             └─▶ /api/* ──▶ 501 (containers removed, P4 PR 5)
+//                             ├─▶ /api/ai/chat  book assistant (assistant/route.ts)
+//                             └─▶ other /api/* ──▶ 501 (containers removed, P4 PR 5)
 //
 // Postgres + pgvector lives in Supabase; the Worker reaches it through
 // Hyperdrive. Responsibilities stay separate: Supabase = data,
@@ -12,14 +13,16 @@
 //
 // P4 PR 5 (§12 decision 12): the Go backend and Python ai-service
 // container declarations came out of wrangler.jsonc in this PR, and
-// the Durable Object container classes went with them. /api/* (the
-// old AI routes) answers 501 until Act 2 ports those routes to the
-// Worker; the ConnectRPC surface is unaffected. The cron trigger
-// (wrangler.jsonc "triggers") drives the §5 sweep reconciler.
+// the Durable Object container classes went with them. The old chat
+// route is served by the Worker since 2027-01-02; the other old AI
+// routes answer 501. The cron trigger (wrangler.jsonc "triggers")
+// drives the §5 sweep reconciler and keeps listing vectors current.
 
+import { ASSISTANT_PATH, handleAssistantRequest } from "./assistant/route";
 import { checkLoginRateLimit } from "./auth/rate-limit";
 import { handleConnectRequest } from "./connect-app";
 import { createDb } from "./db/client";
+import { embedStaleListings } from "./db/embed";
 import { runSweep } from "./db/sweep";
 import type { Env } from "./env";
 import { handlePhotoUploadRequest, PHOTO_UPLOAD_PATH } from "./photo/route";
@@ -51,6 +54,9 @@ export default {
     if (pathname === PHOTO_UPLOAD_PATH) {
       return handlePhotoUploadRequest(request, env, ctx);
     }
+    if (pathname === ASSISTANT_PATH) {
+      return handleAssistantRequest(request, env, ctx);
+    }
     if (pathname.startsWith("/api/")) {
       // The containers that served /api/* were removed in PR 5 (see
       // the header). Answer honestly instead of proxying nowhere.
@@ -58,7 +64,7 @@ export default {
         {
           error:
             "This API is not available: the container services were " +
-            "removed in P4 PR 5 and these routes return with Act 2.",
+            "removed in P4 PR 5.",
         },
         { status: 501 },
       );
@@ -82,6 +88,14 @@ export default {
         pathbEnabled: env.PATHB_ONLINE_ENABLED === "true",
       });
       console.log("cron sweep:", JSON.stringify(result));
+      // After the sweep, and on its own: a Workers AI failure must not
+      // count against identity work that is already done.
+      try {
+        const embedded = await embedStaleListings(db, env);
+        if (embedded > 0) console.log("listings embedded:", embedded);
+      } catch (err) {
+        console.error("listing embedding failed:", err instanceof Error ? err.message : err);
+      }
     } finally {
       await db.close().catch(() => undefined);
     }

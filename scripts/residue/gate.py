@@ -672,6 +672,30 @@ def residue_blocking() -> None:
               len(before) == 9 and after == set() and old_proposed >= len(before),
               f"before={len(before)} after={len(after)} old_proposed={old_proposed}")
 
+        # An answered pair is not asked again (2027-01-02): a 'same' leaves
+        # the evidence 'proposed', so before this the pair stayed in the
+        # band and every further yes changed nothing. D1=D2 and D2=D3 also
+        # settle D1 and D3, which nobody answered.
+        d1, d2, d3 = extra["D1"], extra["D2"], extra["D3"]
+        trio = {frozenset((d1, d2)), frozenset((d2, d3)), frozenset((d1, d3))}
+        asked = band_pairs() & trio
+        # Answered from the other side than the evidence row's, so both directions count.
+        derive(DB_E, {"op": "assert", "listingId": d2, "kind": "listing", "candidateId": d1, "relation": "same"})
+        one = band_pairs() & trio
+        derive(DB_E, {"op": "assert", "listingId": d2, "kind": "listing", "candidateId": d3, "relation": "same"})
+        two = band_pairs() & trio
+        derive(DB_E, {"op": "rescore", "all": True})
+        again = band_pairs() & trio
+        kept = c.execute(
+            "select count(*) from public.evidence where outcome = 'proposed' "
+            "and listing_id = any(%s) and candidate_listing_id = any(%s)", ([d1, d2, d3], [d1, d2, d3])).fetchone()[0]
+        works = {c.execute("select local_work_id from public.listing_links where listing_id = %s", (d,)).fetchone()[0]
+                 for d in (d1, d2, d3)}
+        check("an answered pair leaves the review band, and so does a pair its group already settles",
+              asked == trio and one == trio - {frozenset((d1, d2))} and two == set() and again == set()
+              and kept >= 3 and len(works) == 1,
+              f"asked={len(asked)} one={len(one)} two={len(two)} rescored={len(again)} evidence kept={kept} works={works}")
+
         # §16.6 item 41 (the phase's stretch): the latest assertion per
         # ref/local pair wins in deriveListingInTx. The #102 probe on
         # real Postgres: 'same' ref_work, then 'not_same' the same work.

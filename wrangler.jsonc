@@ -95,6 +95,9 @@
     // Workers AI embedding model (Route B P4, plan §6): read by
     // worker/src/ai/embeddings.ts via env.EMBEDDING_MODEL.
     "EMBEDDING_MODEL": "@cf/baai/bge-m3",
+    // The book assistant's text model (worker/src/assistant/). About 4
+    // to 10 neurons a question, of the account's 10,000 free a day.
+    "ASSISTANT_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     // Path B serving (PR 5): candidate suggestions, the review band,
     // assertions, Path B sweep tasks. Propose-only; never auto-links.
     "PATHB_ONLINE_ENABLED": "true",
