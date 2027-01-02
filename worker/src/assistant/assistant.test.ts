@@ -206,6 +206,8 @@ describe("serveAssistant", () => {
       },
     });
     await ask({ message: "hi" });
+    // The list holds one copy per book, so the model must not claim there are no others.
+    expect(system).toContain("shows one copy of each book");
     expect(system).toContain('With no picks: {"reply": string, "picks": []}');
   });
 
