@@ -311,7 +311,7 @@ export interface BuiltJevRequest {
   assetKey: string | null;
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
+export function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunk = 0x8000;
   for (let i = 0; i < bytes.length; i += chunk) {
@@ -403,21 +403,13 @@ function finiteOrNull(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-/** Validates the response body against the questions asked; confidence
- * is deliberately not carried over. */
-export function parseJevAnswers(
+/** Reads a System One `answers` object against the questions asked (Jev
+ * and Clef return the same one); throws JevError("malformed") on a
+ * missing or invalid answer. Confidence is deliberately not carried over. */
+export function readTypedAnswers(
   questions: Record<string, TypedQuestion>,
-  raw: unknown,
-): { model: string; answers: Record<string, TypedAnswer>; inputTokens: number | null; outputTokens: number | null } {
-  if (!isRecord(raw)) throw new JevError("malformed", "response is not an object");
-  const model = typeof raw.model === "string" ? raw.model : "";
-  if (!meetsJevPin(model)) {
-    throw new JevError(
-      "version",
-      `response model echo "${model}" is not a Jev version ≥ ${JEV_MIN_VERSION.join(".")}`,
-    );
-  }
-  const answersRaw = raw.answers;
+  answersRaw: unknown,
+): Record<string, TypedAnswer> {
   if (!isRecord(answersRaw)) throw new JevError("malformed", "response has no answers object");
   const answers: Record<string, TypedAnswer> = {};
   for (const [id, q] of Object.entries(questions)) {
@@ -448,6 +440,23 @@ export function parseJevAnswers(
       answers[id] = { type: "noul", noul };
     }
   }
+  return answers;
+}
+
+/** Validates the response body: the version echo, then the answers. */
+export function parseJevAnswers(
+  questions: Record<string, TypedQuestion>,
+  raw: unknown,
+): { model: string; answers: Record<string, TypedAnswer>; inputTokens: number | null; outputTokens: number | null } {
+  if (!isRecord(raw)) throw new JevError("malformed", "response is not an object");
+  const model = typeof raw.model === "string" ? raw.model : "";
+  if (!meetsJevPin(model)) {
+    throw new JevError(
+      "version",
+      `response model echo "${model}" is not a Jev version ≥ ${JEV_MIN_VERSION.join(".")}`,
+    );
+  }
+  const answers = readTypedAnswers(questions, raw.answers);
   const usage = isRecord(raw.usage) ? raw.usage : {};
   return {
     model,

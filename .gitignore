@@ -69,3 +69,6 @@ scripts/schema/gate-logs/
 # Design review screenshots and logs
 .taste-skill/
 .hallmark/
+
+# Photo benchmark runs: photos, model replies, answers (scripts/photo)
+b-photo-run/

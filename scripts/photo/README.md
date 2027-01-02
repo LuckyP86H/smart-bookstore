@@ -1,4 +1,43 @@
-# scripts/photo — B-photo scorer (WP-8A)
+# scripts/photo — B-photo benchmark
+
+`run_benchmark.py` asks the models (WP-8D). `score.py` scores the answers
+(WP-8A).
+
+## Running the benchmark
+
+Needs the catalogue venv, Node and `npm ci`. HEIC photos also need
+`pip install pillow-heif`. How it works and why:
+`research/b-photo/PROTOCOL.md`.
+
+Try it on generated pages first. Only `run` needs a key:
+
+```sh
+python scripts/photo/run_benchmark.py rehearse /tmp/shelf
+python scripts/photo/run_benchmark.py run /tmp/shelf/capture.csv --systems jev
+python scripts/photo/run_benchmark.py report /tmp/shelf/capture.csv
+```
+
+The real run, with `capture.csv` beside its `photos/` folder:
+
+| Step | Command | Needs |
+|---|---|---|
+| While photographing | `check capture.csv --write-hashes`, then commit `PHOTO_HASHES.json` | – |
+| Before paying | `shortlist capture.csv`: prints the best score any model could get | `DATABASE_URL` (only read) |
+| Ask | `run capture.csv --rules-approved 2027-01-15` | `TYPESAFE_API_KEY`, `CLOUDFLARE_API_TOKEN` |
+| Check | `verify capture.csv`: rebuilds every answer from the record, offline | – |
+| Write up | `report capture.csv`: writes `research/b-photo/RESULTS.md` | – |
+
+- `run` can be stopped and started again. It carries on where it was.
+- It stops at $1 of Jev in all (`--max-usd`) and 6,000 Workers AI neurons a day
+  (`--max-neurons`), which leaves the live site 4,000 of the free 10,000. Run it
+  again the next day.
+- The pair that decides is asked first. `--systems` leaves the extras out.
+- Everything sent and answered is in `b-photo-run/`, which git ignores.
+
+Tests: `python -m pytest scripts/photo -q`. The shortlist test also needs
+`BPHOTO_TEST_DATABASE_URL`, a local scratch Postgres with the schema.
+
+## The scorer
 
 `score.py` implements the rules in `research/b-photo/PREREGISTRATION.md`
 (plan §7.1, §7.3 and §7.4; amendment A1). It is offline and pure. It

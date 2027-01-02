@@ -582,7 +582,189 @@ export function discriminatingQuestionsFor(
   }
   const which: ChoiceQuestion = { type: "choice", instructions: q.question[lang] + where, criteria };
   const present: NoulQuestion = { type: "noul", instructions: q.companion[lang] + where };
-  return { [`which_${q.field}`]: which, [`has_${q.field}`]: present };
+  const noun = FIELD_NOUN[q.field][lang];
+  const values = q.options.map((o) => (lang === "en" ? `"${o.en}"` : `“${o.zh}”`));
+  // The page may belong to an edition that is not on the list. Without
+  // this, the Choice would have to name a wrong one.
+  const listed: NoulQuestion = {
+    type: "noul",
+    instructions:
+      (lang === "en"
+        ? `Is the ${noun} printed on the copyright page one of these: ${values.join(", ")}?`
+        : `版权页上印的${noun}是否是以下之一：${values.join("、")}？`) + where,
+  };
+  return {
+    [`which_${q.field}`]: which,
+    [`has_${q.field}`]: present,
+    [`listed_${q.field}`]: listed,
+  };
+}
+
+/** Fields flow (a) asks about beside the edition itself. */
+export const PAGE_FIELDS = [
+  "isbn",
+  "publish_year",
+  "edition_statement",
+  "printing_line",
+  "unified_book_number",
+] as const satisfies readonly CopyrightField[];
+
+/** The page's language is unknown before it is read, so the questions are
+ * in English and name what a Chinese page calls the field. */
+const CHINESE_PAGE_HINT: Partial<Record<CopyrightField, string>> = {
+  edition_statement: " On a Chinese page it is the 版次, such as \"第2版\".",
+  printing_line: " On a Chinese page it is the 印次, such as \"第3次印刷\".",
+};
+
+const MAX_PRINTING = 30;
+
+function ordinal(n: number): string {
+  return editionStatementDisplay(`ed:${n}`).en.replace(/ edition$/, "");
+}
+
+/** Option key -> the text it stands for; null for "some other value". */
+export const PRINTING_OPTIONS: ReadonlyMap<string, string | null> = new Map([
+  ...Array.from({ length: MAX_PRINTING }, (_, i): [string, string] => [
+    `printing_${i + 1}`,
+    `第${i + 1}次印刷`,
+  ]),
+  ["printing_after_30", null],
+]);
+const EDITION_WORDS = [
+  "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth",
+];
+export const EDITION_STATEMENT_OPTIONS: ReadonlyMap<string, string | null> = new Map([
+  ...EDITION_WORDS.map((word, i): [string, string] => [`edition_${i + 1}`, `${word} edition`]),
+  ["edition_revised", "Revised edition"],
+  ["edition_expanded", "Expanded edition"],
+  ["edition_annotated", "Annotated edition"],
+  ["edition_illustrated", "Illustrated edition"],
+  ["edition_other", null],
+]);
+
+/**
+ * Flow (a)'s reads of the page itself: is each field printed at all, and
+ * the two facets no candidate carries (printing, edition statement) as
+ * Choices, since these models pick and cannot transcribe.
+ */
+export function buildPageQuestions(
+  imageField: string = COPYRIGHT_PAGE_FIELD,
+): Record<string, TypedQuestion> {
+  const where = ` Read it from \`${imageField}\`.`;
+  const out: Record<string, TypedQuestion> = {};
+  for (const field of PAGE_FIELDS) {
+    out[`has_${field}`] = {
+      type: "noul",
+      instructions: COMPANION_TEXT[field].en + (CHINESE_PAGE_HINT[field] ?? "") + where,
+    };
+  }
+  const printings: Record<string, string> = {};
+  for (const [key, zh] of PRINTING_OPTIONS) {
+    printings[key] =
+      zh === null ? "A later printing than the 30th." : `The ${ordinal(Number(key.slice(9)))} printing (${zh}).`;
+  }
+  out.which_printing = {
+    type: "choice",
+    instructions:
+      "Which printing of the book is this copy? In a row of numbers such as \"10 9 8 7 6\", " +
+      "the smallest number is the printing. Numbers such as \"01 02 03\" are years, not printings." +
+      where,
+    criteria: printings,
+  };
+  const statements: Record<string, string> = {};
+  for (const [key, text] of EDITION_STATEMENT_OPTIONS) {
+    const n = /^edition_(\d+)$/.exec(key);
+    statements[key] =
+      n !== null
+        ? `The ${ordinal(Number(n[1]))} edition (${text}, 第${n[1]}版).`
+        : text === null
+          ? "An edition statement that is none of the others."
+          : `"${text}", with no edition number.`;
+  }
+  out.which_edition_statement = {
+    type: "choice",
+    instructions: "Which edition of the book does the edition statement name?" + where,
+    criteria: statements,
+  };
+  return out;
+}
+
+/** A work flow (c) can name: the works behind the shortlisted editions. */
+export interface WorkOption {
+  key: string;
+  workId: bigint;
+  description: string;
+}
+
+export function workOptions(
+  candidates: readonly (Pick<RankedCandidate, "workId" | "workTitle" | "authorDisplay" | "editionTitle">)[],
+): WorkOption[] {
+  const works = new Map<bigint, { title: string | null; author: string | null; editions: Set<string> }>();
+  for (const c of candidates) {
+    const w = works.get(c.workId) ?? { title: c.workTitle, author: c.authorDisplay, editions: new Set<string>() };
+    if (c.editionTitle?.trim() && c.editionTitle !== c.workTitle) w.editions.add(c.editionTitle.trim());
+    works.set(c.workId, w);
+  }
+  return [...works].map(([workId, w]) => {
+    const title = w.title?.trim() || [...w.editions][0] || "untitled";
+    const slug = asciiSlug(title);
+    const also = [...w.editions].filter((t) => t !== title).slice(0, 3);
+    return {
+      key: `${slug !== "" ? slug : "work"}_w${workId}`,
+      workId,
+      description:
+        `"${title}"${w.author?.trim() ? ` by ${w.author.trim()}` : ""}` +
+        (also.length > 0 ? `, also published as ${also.map((t) => `"${t}"`).join(", ")}` : "") +
+        ".",
+    };
+  });
+}
+
+/** Flow (c): which work, in any language, this page belongs to. */
+export function buildWorkQuestions(
+  works: readonly WorkOption[],
+  imageField: string = COPYRIGHT_PAGE_FIELD,
+): Record<string, TypedQuestion> {
+  const out: Record<string, TypedQuestion> = {};
+  if (works.length === 0) return out;
+  if (works.length >= 2) {
+    out.which_work = {
+      type: "choice",
+      instructions:
+        `Which work is the book in \`${imageField}\` an edition or a translation of? ` +
+        "The page and the list may be in different languages.",
+      criteria: Object.fromEntries(works.map((w) => [w.key, w.description])),
+    };
+  }
+  out.work_listed = {
+    type: "noul",
+    instructions:
+      `Is the book in \`${imageField}\` an edition or a translation of one of these works?\n` +
+      works.map((w) => `- ${w.description}`).join("\n"),
+  };
+  return out;
+}
+
+/** The comparison key a value read off a page has for a field, so it can
+ * be used as a CopyrightAnswer; null when it is not a value of that field. */
+export function readingKey(field: CopyrightField, text: string): string | null {
+  const blank: ShortlistEdition = { editionId: 0n, editionTitle: null, isbn13: null };
+  const year = /(?<!\d)(1\d{3}|20\d{2})(?!\d)/.exec(text.normalize("NFKC"));
+  const e: ShortlistEdition =
+    field === "isbn"
+      ? { ...blank, isbn13: text }
+      : field === "publisher"
+        ? { ...blank, publisher: text }
+        : field === "publish_year"
+          ? { ...blank, publishYear: year ? Number(year[1]) : null }
+          : field === "edition_statement"
+            ? { ...blank, editionStatement: text }
+            : field === "printing_line"
+              ? { ...blank, printingLine: text }
+              : field === "unified_book_number"
+                ? { ...blank, unifiedBookNumber: text }
+                : blank;
+  return fieldValue(e, field)?.key ?? null;
 }
 
 // ---------------------------------------------------------------------------

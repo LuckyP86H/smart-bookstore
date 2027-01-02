@@ -432,6 +432,22 @@ export interface CandidateRow {
   unifiedBookNumber: string | null;
 }
 
+const TITLE_OR_ISBN_BLOCK = `extensions.similarity($1, coalesce(e.title_key, '')) > 0.1
+        OR ($2::text IS NOT NULL AND e.isbn13 = $2)`;
+
+/** How many editions blocking finds before candidateRows keeps the 20
+ * closest titles. Used by the photo benchmark only. */
+export async function countBlockedEditions(
+  run: QueryRunner,
+  listing: Pick<ListingForPathB, "title" | "isbn13">,
+): Promise<number> {
+  const rows = await run(
+    `SELECT count(*) AS n FROM public.ref_editions e WHERE ${TITLE_OR_ISBN_BLOCK}`,
+    [normalizeForAgreement(listing.title), listing.isbn13 ?? null],
+  );
+  return Number(rows[0]?.["n"] ?? 0);
+}
+
 async function candidateRows(
   run: QueryRunner,
   listing: ListingForPathB,
@@ -447,8 +463,7 @@ async function candidateRows(
      FROM public.ref_editions e
      JOIN public.ref_works w ON w.id = e.work_ref_id
      LEFT JOIN public.works wk ON wk.work_ref_id = e.work_ref_id
-     WHERE extensions.similarity($1, coalesce(e.title_key, '')) > 0.1
-        OR ($2::text IS NOT NULL AND e.isbn13 = $2)
+     WHERE ${TITLE_OR_ISBN_BLOCK}
      ORDER BY title_trgm DESC NULLS LAST, e.id ASC
      LIMIT 20`,
     [titleKey, listing.isbn13 ?? null],
