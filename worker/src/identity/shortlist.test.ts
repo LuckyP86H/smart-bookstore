@@ -273,7 +273,7 @@ describe("pickDiscriminatingQuestion — flow (b)", () => {
   it("renders as a Choice + companion Noul for Jev/vision, with ASCII option keys", () => {
     const q = pickDiscriminatingQuestion(group("hong_lou_meng"))!;
     const qs = discriminatingQuestionsFor(q, "zh");
-    expect(Object.keys(qs)).toEqual(["which_publisher", "has_publisher"]);
+    expect(Object.keys(qs)).toEqual(["which_publisher", "has_publisher", "listed_publisher"]);
     const which = qs.which_publisher;
     expect(which.type).toBe("choice");
     if (which.type === "choice") {

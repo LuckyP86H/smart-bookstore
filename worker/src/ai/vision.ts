@@ -118,7 +118,7 @@ export function parseVisionAnswers(
     const value = typeof obj[id] === "string" ? (obj[id] as string).trim() : null;
     if (q.type === "choice") {
       const key = value?.toLowerCase() ?? null;
-      if (key !== null && key in q.criteria) {
+      if (key !== null && Object.hasOwn(q.criteria, key)) {
         answers[id] = { type: "choice", choice: key, probabilities: null };
       } else {
         unanswered.push(id);
