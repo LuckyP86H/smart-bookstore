@@ -70,5 +70,7 @@ scripts/schema/gate-logs/
 .taste-skill/
 .hallmark/
 
+secrets.env
+
 # Photo benchmark runs: photos, model replies, answers (scripts/photo)
 b-photo-run/

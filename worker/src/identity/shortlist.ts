@@ -603,6 +603,7 @@ export function discriminatingQuestionsFor(
 /** Fields flow (a) asks about beside the edition itself. */
 export const PAGE_FIELDS = [
   "isbn",
+  "publisher",
   "publish_year",
   "edition_statement",
   "printing_line",
@@ -747,8 +748,16 @@ export function buildWorkQuestions(
 
 /** The comparison key a value read off a page has for a field, so it can
  * be used as a CopyrightAnswer; null when it is not a value of that field. */
+const ORDINAL_WORDS: Record<string, string> = {
+  first: "1st", second: "2nd", third: "3rd", fourth: "4th", fifth: "5th",
+  sixth: "6th", seventh: "7th", eighth: "8th", ninth: "9th", tenth: "10th",
+};
+
 export function readingKey(field: CopyrightField, text: string): string | null {
   const blank: ShortlistEdition = { editionId: 0n, editionTitle: null, isbn13: null };
+  // "Second edition" is what a reader returns; extraction knows "2nd edition".
+  text = text.replace(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(\s+edition)\b/gi,
+    (_m, word: string, rest: string) => `${ORDINAL_WORDS[word.toLowerCase()]}${rest}`);
   const year = /(?<!\d)(1\d{3}|20\d{2})(?!\d)/.exec(text.normalize("NFKC"));
   const e: ShortlistEdition =
     field === "isbn"

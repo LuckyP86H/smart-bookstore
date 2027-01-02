@@ -93,6 +93,15 @@ describe("flow (a): identifyEdition", () => {
     expect((await identifyEdition(client().c, page([edition(1, same), edition(2, same)]))).editionId).toBeUndefined();
   });
 
+  it("does not guess between partially duplicated descriptions, or past an unanswered chunk", async () => {
+    const same = { publisher: "P", publishYear: 2000 };
+    const list = [edition(1, same), edition(2, same), edition(3)];
+    expect((await identifyEdition(client().c, page(list))).editionId).toBeUndefined();
+    const many = Array.from({ length: 20 }, (_, i) => edition(i + 1));
+    const skipped = client((id) => (id === "edition_listed_1" ? "skip" : undefined));
+    expect((await identifyEdition(skipped.c, page(many))).editionId).toBeUndefined();
+  });
+
   it("still reads the page when the shortlist is empty", async () => {
     const { c, asked } = client((id) => (id === "has_isbn" ? 0 : undefined));
     const r = await identifyEdition(c, page([]));
@@ -170,6 +179,13 @@ describe("matchReadings", () => {
 
   it("ignores an ISBN that fails its check digit", () => {
     expect(matchReadings({ isbn13: "9780306406158", publisher: "Penguin Books" }, list, () => 77n)).toBe(1n);
+  });
+
+  it("keeps every publisher a substring reading could belong to, and reads ordinal words", () => {
+    const pubs = [edition(1, { publisher: "Penguin Books" }), edition(2, { publisher: "Penguin Classics" })];
+    expect(matchReadings({ publisher: "Penguin" }, pubs, none)).toBeUndefined();
+    const eds = [edition(1, { editionTitle: "Emma 2nd edition" }), edition(2, { editionTitle: "Emma 3rd edition" })];
+    expect(matchReadings({ edition_statement: "Second edition" }, eds, none)).toBe(1n);
   });
 
   it("says none when the page contradicts every edition, and does not guess", () => {

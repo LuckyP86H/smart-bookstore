@@ -95,7 +95,9 @@ function client(system: string, model: string, image: Uint8Array): TypedQuestion
       }) as unknown as typeof fetch,
     });
   }
-  return system.startsWith("clef") ? createClefClient({ ai, db, model }) : createVisionClient({ ai, db, model });
+  if (system === "clef" || system === "clef_flash") return createClefClient({ ai, db, model });
+  if (system === "workers_ai_vision") return createVisionClient({ ai, db, model });
+  throw new Error(`unknown system ${system}`);
 }
 
 function revive(rows: Json[]): PhotoCandidate[] {
@@ -116,7 +118,9 @@ async function runFlow(op: Json): Promise<unknown> {
     candidates: revive(p["candidates"] as Json[]),
   };
   const [system, model, flow] = [op["system"] as string, op["model"] as string, op["flow"] as string];
+  if (!["a", "b", "c"].includes(flow)) throw new Error(`unknown flow ${flow}`);
   if (system === "clairic") {
+    if (flow !== "a") throw new Error("clairic only runs flow a");
     const isbns = op["isbns"] as Record<string, string>;
     const byIsbn = (isbn: string) => (isbns[isbn] === undefined ? undefined : BigInt(isbns[isbn]));
     return readEdition(createClairicReader({ ai, db, model }), page, byIsbn);

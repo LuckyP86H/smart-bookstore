@@ -17,3 +17,5 @@ opencc-python-reimplemented==0.1.7
 psycopg==3.3.11
 # PR 7 (EN/ZH stratum): pinyin author keys (§3.7).
 pypinyin==0.56.0
+# Tests for scripts/photo and scripts/enzh (CI photo-test job).
+pytest==9.2.0

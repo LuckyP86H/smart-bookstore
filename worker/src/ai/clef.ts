@@ -41,7 +41,7 @@ export function imageInput(image: { bytes: Uint8Array; format: "jpg" | "png" }) 
 }
 
 function count(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null;
 }
 
 export function createClefClient(config: {

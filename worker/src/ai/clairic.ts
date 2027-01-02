@@ -67,16 +67,18 @@ export function createClairicReader(config: {
           usage?: { input_tokens?: unknown };
         };
         const used = body.usage?.input_tokens;
-        inputTokens = typeof used === "number" ? used : null;
-        if (body.answers === null || typeof body.answers !== "object") {
+        inputTokens = typeof used === "number" && Number.isInteger(used) && used >= 0 ? used : null;
+        if (body.answers === null || typeof body.answers !== "object" || Array.isArray(body.answers)) {
           throw new ClairicError("malformed", "response has no answers object");
         }
         const values: Record<string, string | null> = {};
         for (const name of Object.keys(fields)) {
           const a = body.answers[name];
           if (a === undefined || a === null || a.valid === false) continue;
+          if (a.valid !== undefined && typeof a.valid !== "boolean") continue;
           if (a.value === null) values[name] = null;
-          else if (typeof a.value === "string" || typeof a.value === "number") values[name] = String(a.value);
+          else if (typeof a.value === "string" && a.value.trim() !== "") values[name] = a.value;
+          else if (typeof a.value === "number" && Number.isFinite(a.value)) values[name] = String(a.value);
         }
         await finishRun(config.db, runId, { output: { values }, inputTokens });
         return values;

@@ -18,6 +18,9 @@ CLOUDFLARE_API_TOKEN through embed_works.cf_call.
 from __future__ import annotations
 
 import argparse
+import fcntl
+import math
+import re
 import csv
 import hashlib
 import io
@@ -99,7 +102,19 @@ def read_jsonl(path: Path) -> list:
 
 
 def write_json(path: Path, value) -> None:
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def repair_jsonl(path: Path) -> None:
+    """A crash can leave a half-written last line; terminate it so the next
+    appended record is not concatenated onto the fragment and lost too."""
+    if path.exists() and path.stat().st_size:
+        with path.open("rb+") as f:
+            f.seek(-1, 2)
+            if f.read(1) != b"\n":
+                f.write(b"\n")
 
 
 # --- the capture file and its photos ------------------------------------
@@ -113,7 +128,11 @@ class Capture:
         self.photographed = [c for c in self.cases.values() if c.photographed]
 
     def photo(self, case_id: str) -> Path:
-        return self.path.parent / self.rows[case_id]["photo_file"].strip()
+        base = self.path.parent.absolute()
+        path = (base / self.rows[case_id]["photo_file"].strip()).absolute()
+        if not path.is_relative_to(base):
+            raise ValueError(f"{case_id}: photo_file escapes the capture folder")
+        return path
 
     def typed(self, case_id: str) -> dict:
         """All a merchant would have typed. No other column leaves this file:
@@ -193,21 +212,29 @@ def check_hashes(cap: Capture, hashes: dict, path: Path) -> str:
 
 # --- the Worker code, in a Node process ----------------------------------
 
+def node_env(database: bool = False) -> dict:
+    """Node gets only what it needs; DATABASE_URL only for shortlist."""
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "TZ") if k in os.environ}
+    if database and os.environ.get("DATABASE_URL"):
+        env["DATABASE_URL"] = os.environ["DATABASE_URL"]
+    return env
+
+
 def build_driver(out: Path) -> Path:
     bundle = out / "driver.mjs"
+    tmp = out / "driver.mjs.tmp"
     subprocess.run([str(REPO / "node_modules/.bin/esbuild"), str(HERE / "driver.ts"), "--bundle",
-                    "--platform=node", "--format=esm", "--log-level=warning", f"--outfile={bundle}",
+                    "--platform=node", "--format=esm", "--log-level=warning", f"--outfile={tmp}",
                     "--banner:js=import{createRequire}from'module';const require=createRequire(import.meta.url);"],
-                   check=True, cwd=REPO)
+                   check=True, cwd=REPO, env=node_env())
+    tmp.replace(bundle)
     return bundle
 
 
 class Driver:
-    def __init__(self, bundle: Path):
-        # Node gets the database address for "shortlist" and no other secret.
-        env = {k: v for k, v in os.environ.items() if k not in ("TYPESAFE_API_KEY", "CLOUDFLARE_API_TOKEN")}
+    def __init__(self, bundle: Path, database: bool = False):
         self.p = subprocess.Popen(["node", str(bundle)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  text=True, encoding="utf-8", env=env)
+                                  text=True, encoding="utf-8", env=node_env(database))
 
     def _send(self, value) -> None:
         self.p.stdin.write(json.dumps(value, ensure_ascii=False) + "\n")
@@ -241,8 +268,13 @@ def post_jev(body: dict) -> tuple:
     if body.get("assets"):
         headers["TypeSafe-Danger-Zone-Images"] = "true"
     req = urllib.request.Request(JEV_URL, json.dumps(body).encode(), headers)
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None  # never forward the Authorization header elsewhere
+
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=TIMEOUT_S) as r:
             return r.status, json.loads(r.read())
     except urllib.error.HTTPError as err:
         return err.code, {"error_body": err.read().decode("utf-8", "replace")[:1000]}
@@ -266,13 +298,16 @@ def refused(api: str, status: int, text: str) -> bool:
 
 
 def usage_of(reply) -> tuple:
-    u = (reply or {}).get("usage") or {} if isinstance(reply, dict) else {}
+    u = reply.get("usage") if isinstance(reply, dict) else None
+    if not isinstance(u, dict):
+        return (None, None)
     return (u.get("input_tokens", u.get("prompt_tokens")), u.get("output_tokens", u.get("completion_tokens")))
 
 
 def cost(system: str, tokens: tuple) -> float:
     rate = SYSTEMS[system]["usd"]
-    known = [t if isinstance(t, (int, float)) else CALL_TOKENS[i] for i, t in enumerate(tokens)]
+    known = [t if isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t) and t >= 0
+             else CALL_TOKENS[i] for i, t in enumerate(tokens)]
     return sum(t * r for t, r in zip(known, rate)) / 1e6
 
 
@@ -283,18 +318,26 @@ class Recorder:
     def __init__(self, out: Path, call=live_call, max_usd: float = 1.0, max_neurons: int = 6000):
         self.out, self.call, self.max_usd, self.max_neurons = out, call, max_usd, max_neurons
         self.lock = threading.Lock()
+        repair_jsonl(out / "calls.jsonl")
         self.calls = read_jsonl(out / "calls.jsonl")
         self.replies = {(r["key"], r["n"]): r for r in self.calls if r["ev"] == "reply"}
-        self.sent = {(r["key"], r["n"]) for r in self.calls if r["ev"] == "sent"}
-        self.void = {(r["key"], r["n"]) for r in self.calls if r["ev"] == "refused"}
+        self.sent = Counter((r["key"], r["n"]) for r in self.calls if r["ev"] == "sent")
+        self.void = Counter((r["key"], r["n"]) for r in self.calls if r["ev"] == "refused")
         self.pending = defaultdict(float)
         self.fh = (out / "calls.jsonl").open("a", encoding="utf-8")
 
     def write(self, row: dict) -> None:
         with self.lock:
             self.calls.append(row)
+            if row["ev"] == "reply":
+                self.replies[(row["key"], row["n"])] = row
+            elif row["ev"] == "sent":
+                self.sent[(row["key"], row["n"])] += 1
+            elif row["ev"] == "refused":
+                self.void[(row["key"], row["n"])] += 1
             self.fh.write(json.dumps(row, ensure_ascii=False) + "\n")
             self.fh.flush()
+            os.fsync(self.fh.fileno())
 
     def spent(self, api: str) -> float:
         """USD on Jev since the start; neurons on Workers AI today (UTC)."""
@@ -304,8 +347,11 @@ class Recorder:
         return usd if api == "jev" else usd / NEURON_USD
 
     def lost(self, key: str) -> bool:
-        """A call of this attempt went out and its reply was never recorded."""
-        return any(k == key and (k, n) not in self.replies and (k, n) not in self.void for k, n in self.sent)
+        """A call of this attempt went out and its reply was never recorded.
+        Counted, not set-based: a refused call that is resent and then lost
+        must not be masked by the earlier refusal."""
+        return any(k == key and count > (1 if (k, n) in self.replies else 0) + self.void[(k, n)]
+                   for (k, n), count in self.sent.items())
 
     def handle(self, system: str, key: str, n: int, msg: dict) -> dict:
         api, model, body = msg["api"], msg["model"], msg["body"]
@@ -331,7 +377,10 @@ class Recorder:
         try:
             try:
                 status, reply = self.call(api, model, body)
-                error = None if status == 200 else str(reply.get("error_body", reply))[:1000]
+                if not isinstance(reply, dict):
+                    status, error = None, f"reply was not an object: {reply!r}"[:1000]
+                else:
+                    error = None if status == 200 else str(reply.get("error_body", reply))[:1000]
             except RuntimeError:
                 raise  # no credentials, or a redirect: nothing was asked
             except Exception as err:  # noqa: BLE001  timeouts and dropped connections
@@ -344,7 +393,9 @@ class Recorder:
             self.write({"ev": "reply", "key": key, "n": n, "at": now(), "api": api, "model": model,
                         "ok": error is None, "status": status, "error": error, "body": reply if error is None else None,
                         "request_sha256": digest, "ms": round(1000 * (time.monotonic() - started)),
-                        "tokens": tokens, "usd": cost(system, tokens) if error is None else 0.0})
+                        "tokens": tokens,
+                        # A timeout may still have been charged; count the estimate.
+                        "usd": cost(system, tokens) if error is None else (estimate if status is None else 0.0)})
         except RuntimeError as err:
             self.write({"ev": "refused", "key": key, "n": n, "at": now(), "api": api, "status": None,
                         "error": str(err)})
@@ -361,37 +412,68 @@ def key_of(system: str, flow: str, case_id: str, attempt: int) -> str:
     return f"{system}/{flow}/{case_id}/{attempt}"
 
 
+CASE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+
+
 def freeze(cap: Capture, out: Path, bundle: Path, rules_approved: str | None, systems: list, flows: str,
-           hashes: str = "not checked") -> dict:
-    """What a run is a run of. It may not change until the run is reported."""
-    photos = {}
-    (out / "prepared").mkdir(exist_ok=True)
+           hashes: str = "not checked", rehearsal: bool = False) -> dict:
+    """What a run is a run of. It may not change until the run is reported.
+    Prepared photos are only written after the fingerprint checks out, so a
+    rejected resume cannot overwrite the images the record was made from."""
+    prepared, photos = {}, {}
     for c in cap.photographed:
-        data = prepare(cap.photo(c.case_id))
-        (out / "prepared" / f"{c.case_id}.jpg").write_bytes(data)
-        photos[c.case_id] = sha(data)
+        if not CASE_ID_RE.match(c.case_id):
+            raise Stop(f"case_id {c.case_id!r} is not a safe file name")
+        prepared[c.case_id] = prepare(cap.photo(c.case_id))
+        photos[c.case_id] = sha(prepared[c.case_id])
     frozen = {
         "capture_sha256": sha(cap.path.read_bytes()), "photos": photos,
         "shortlists_sha256": sha((out / "shortlists.json").read_bytes()),
         "code_sha256": sha(bundle.read_bytes()),
         "models": {s: SYSTEMS[s]["model"] for s in SYSTEMS},
         "rules_approved": rules_approved,
+        "rehearsal": rehearsal,
     }
     path = out / "manifest.json"
     if path.exists():
         old = json.loads(path.read_text(encoding="utf-8"))
-        changed = [k for k, v in frozen.items() if old[k] != v and not (k == "rules_approved" and v is None)]
+        changed = [k for k, v in frozen.items()
+                   if k in old and old[k] != v and not (k == "rules_approved" and v is None)]
         if changed:
             raise Stop(f"this run started with a different {', '.join(changed)}. Changing it mid-run breaks the "
                        "pre-registration. Undo the change; a new folder is a second run and must be reported as one.")
         old["systems"] = sorted({*old["systems"], *systems})
         old["flows"] = "".join(sorted({*old["flows"], *flows}))
+        if hashes == "none committed" and old.get("hashes") not in (None, "none committed"):
+            hashes = old["hashes"]  # never downgrade the recorded proof on resume
         frozen = old
     else:
         frozen.update(started_at=now(), systems=sorted(systems), flows=flows)
+    (out / "prepared").mkdir(exist_ok=True)
+    for case_id, data in prepared.items():
+        (out / "prepared" / f"{case_id}.jpg").write_bytes(data)
     frozen["hashes"] = hashes
     write_json(path, frozen)
     return frozen
+
+
+def check_frozen(cap: Capture, out: Path, bundle: Path | None = None) -> dict:
+    """Refuse to verify or report a run whose inputs no longer match the
+    manifest it was frozen with."""
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    checks = {"capture_sha256": sha(cap.path.read_bytes()),
+              "shortlists_sha256": sha((out / "shortlists.json").read_bytes())}
+    if bundle is not None:
+        checks["code_sha256"] = sha(bundle.read_bytes())
+    changed = [k for k, v in checks.items() if manifest.get(k) != v]
+    for case_id, want in manifest.get("photos", {}).items():
+        prepared = out / "prepared" / f"{case_id}.jpg"
+        if not prepared.exists() or sha(prepared.read_bytes()) != want:
+            changed.append(f"prepared/{case_id}.jpg")
+    if changed:
+        raise Stop(f"this run was frozen with a different {', '.join(changed)}; "
+                   "undo the change before verifying or reporting it")
+    return manifest
 
 
 def work_list(cap: Capture, lists: dict, systems: list, flows: str) -> list:
@@ -411,7 +493,15 @@ def run(cap: Capture, out: Path, systems: list, flows: str, rec: Recorder, bundl
         workers: int = 4, retry: bool = False, say=print) -> dict:
     lists = json.loads((out / "shortlists.json").read_text(encoding="utf-8"))
     isbns = {row[3]: row[0] for row in lists["catalogue"] if row[3]}
+    repair_jsonl(out / "runs.jsonl")
     runs = read_jsonl(out / "runs.jsonl")
+    if len({r["key"] for r in runs}) != len(runs):
+        raise Stop("runs.jsonl holds duplicate keys; the record is corrupt")
+    attempts = {(r["system"], r["flow"], r["case_id"]): sorted(
+        x["attempt"] for x in runs if (x["system"], x["flow"], x["case_id"]) == (r["system"], r["flow"], r["case_id"]))
+        for r in runs}
+    if any(a != list(range(1, len(a) + 1)) for a in attempts.values()):
+        raise Stop("runs.jsonl holds an attempt with no first attempt; the record is corrupt")
     done = {r["key"]: r for r in runs}
     log = (out / "runs.jsonl").open("a", encoding="utf-8")
     lock, stop, drivers = threading.Lock(), [], queue.SimpleQueue()
@@ -421,6 +511,7 @@ def run(cap: Capture, out: Path, systems: list, flows: str, rec: Recorder, bundl
             done[row["key"]] = row
             log.write(json.dumps(row, ensure_ascii=False) + "\n")
             log.flush()
+            os.fsync(log.fileno())
 
     def one(job: tuple) -> None:
         system, flow, case_id = job
@@ -451,9 +542,9 @@ def run(cap: Capture, out: Path, systems: list, flows: str, rec: Recorder, bundl
                                 "isbns": isbns if system == "clairic" else {},
                                 "page": {**cap.typed(case_id), "candidates": entry["candidates"],
                                          "image": str(out / "prepared" / f"{case_id}.jpg")}}, on_call)
-        except Stop as err:
-            stop.append(str(err))
-            driver.close()  # it is waiting for a reply that will not come
+        except Exception as err:  # noqa: BLE001  Stop, or a desynced driver
+            stop.append(str(err) if isinstance(err, Stop) else f"{type(err).__name__}: {err}")
+            driver.close()  # it may be waiting for a reply that will not come
             driver = Driver(bundle)
             return
         finally:
@@ -486,7 +577,10 @@ def answers(out: Path) -> list:
     key_by_id = {row[0]: row[1] for row in lists["catalogue"]}
     work_by_id = {str(c["workId"]): c["work_key"] for e in lists["cases"].values() for c in e["candidates"]}
     rows = []
-    for r in read_jsonl(out / "runs.jsonl"):
+    recorded = read_jsonl(out / "runs.jsonl")
+    if len({r["key"] for r in recorded}) != len(recorded):
+        raise Stop("runs.jsonl holds duplicate keys; the record is corrupt")
+    for r in recorded:
         def add(field, value, r=r):
             rows.append({"system": r["system"], "flow": r["flow"], "case_id": r["case_id"], "field": field,
                          "value": value, "attempt": r["attempt"]})
@@ -519,7 +613,7 @@ def answers(out: Path) -> list:
 
 def build_shortlists(cap: Capture, out: Path, bundle: Path) -> dict:
     got, catalogue = {}, []
-    driver = Driver(bundle)
+    driver = Driver(bundle, database=True)
 
     def item(msg: dict) -> None:
         if "shortlist" in msg:
@@ -548,7 +642,8 @@ def save_shortlists(cap: Capture, out: Path, got: dict, catalogue: list, driver:
             "zh": "zh" in c.strata,
             "first_question": driver.ask({"op": "first_question", "candidates": entry["candidates"]})["result"],
         }
-    lists = {"made_at": now(), "cases": cases, "catalogue": sorted(catalogue, key=lambda r: int(r[0]))}
+    lists = {"made_at": now(), "capture_sha256": sha(cap.path.read_bytes()),
+             "cases": cases, "catalogue": sorted(catalogue, key=lambda r: int(r[0]))}
     write_json(out / "shortlists.json", lists)
     return lists
 
@@ -613,6 +708,8 @@ def main(argv=None, call=live_call) -> int:
                            help="ask failed cases again, as attempt 2 or 3: recorded, never scored (PR-4)")
             p.add_argument("--rules-approved", metavar="DATE",
                            help="the date the owner approved the numbers marked (proposed); needed to start")
+            p.add_argument("--allow-incomplete", action="store_true",
+                           help="start before the pre-registered minima are met (first attempts are still spent)")
     p = sub.add_parser("rehearse")
     p.add_argument("folder", type=Path)
     p.add_argument("--books", type=int, default=12)
@@ -622,9 +719,16 @@ def main(argv=None, call=live_call) -> int:
     cap = Capture(args.capture)
     out = args.out or args.capture.parent / "b-photo-run"
     out.mkdir(parents=True, exist_ok=True)
+    lock_fh = None
     try:
         if args.cmd == "check":
             return cmd_check(cap, args)
+        # One process per run folder: two would double-ask and split the caps.
+        lock_fh = (out / ".lock").open("w")
+        try:
+            fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Stop(f"another benchmark process is using {out}") from None
         bundle = build_driver(out)
         if args.cmd == "shortlist":
             if (out / "manifest.json").exists():
@@ -645,9 +749,15 @@ def main(argv=None, call=live_call) -> int:
     except Stop as err:
         print(f"stopped: {err}", file=sys.stderr)
         return 2
+    finally:
+        if lock_fh is not None:
+            lock_fh.close()
 
 
 def cmd_rehearse(folder: Path, books: int) -> int:
+    if books < 2:
+        print("stopped: --books must be at least 2", file=sys.stderr)
+        return 2
     if folder.exists() and any(folder.iterdir()):
         print(f"stopped: {folder} is not empty", file=sys.stderr)
         return 2
@@ -686,10 +796,22 @@ def cmd_check(cap: Capture, args) -> int:
 
 def cmd_run(cap: Capture, args, out: Path, bundle: Path, call) -> int:
     systems = [s.strip() for s in args.systems.split(",") if s.strip()]
-    if set(systems) - set(SYSTEMS) or set(args.flows) - set("abc"):
-        raise Stop(f"systems are {', '.join(SYSTEMS)}; flows are a, b and c")
+    if (not systems or len(set(systems)) != len(systems) or set(systems) - set(SYSTEMS)
+            or not args.flows or len(set(args.flows)) != len(args.flows) or set(args.flows) - set("abc")):
+        raise Stop(f"systems are {', '.join(SYSTEMS)}; flows are a, b and c, each at most once")
+    if args.workers < 1 or not math.isfinite(args.max_usd) or args.max_usd < 0 or args.max_neurons < 0:
+        raise Stop("--workers must be at least 1 and the spending limits finite and nonnegative")
+    lists = json.loads((out / "shortlists.json").read_text(encoding="utf-8"))
+    if lists.get("capture_sha256") not in (None, sha(cap.path.read_bytes())):
+        raise Stop("the capture file changed since `shortlist`; run `shortlist` again before asking")
     started = (out / "manifest.json").exists()
-    if not started and not (args.capture.parent / synthetic.MARKER).exists():
+    rehearsal = (args.capture.parent / synthetic.MARKER).exists()
+    if started:
+        old = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+        if "rehearsal" in old and old["rehearsal"] != rehearsal:
+            raise Stop("this run started as a rehearsal" if old["rehearsal"] else
+                       "this run did not start as a rehearsal")
+    if not started and not rehearsal:
         if not args.rules_approved:
             raise Stop("the owner has to approve the numbers marked (proposed) in PREREGISTRATION.md before "
                        "anything is scored. Then pass --rules-approved with that date.")
@@ -700,10 +822,19 @@ def cmd_run(cap: Capture, args, out: Path, bundle: Path, call) -> int:
         if cap.proof["earliest"] and approved > str(cap.proof["earliest"]):
             print(f"note: approved {approved}, after the first photo ({cap.proof['earliest']}); "
                   "RESULTS.md will say so")
+    if not rehearsal:
+        r = readiness(cap)
+        if r["problems"] or r["capture_errors"]:
+            raise Stop("the shelf is not ready: run `check` and fix "
+                       + ", ".join([*r["problems"], *r["capture_errors"]]))
+        short = [s for s, n in r["strata"].items() if n["missing"]]
+        if short and not started and not args.allow_incomplete:
+            raise Stop(f"the pre-registered minima are not met ({', '.join(short)}); starting now spends "
+                       "first attempts on a partial shelf. Pass --allow-incomplete to do it anyway.")
     hashes = {c.case_id: sha(cap.photo(c.case_id).read_bytes()) for c in cap.photographed}
     proof = check_hashes(cap, hashes, args.hashes)
     print(f"hashes: {proof}")
-    freeze(cap, out, bundle, args.rules_approved, systems, args.flows, proof)
+    freeze(cap, out, bundle, args.rules_approved, systems, args.flows, proof, rehearsal=rehearsal)
     rec = Recorder(out, call, args.max_usd, args.max_neurons)
     done = run(cap, out, systems, args.flows, rec, bundle, args.workers, args.retry_failed)
     print(f"{done['asked']} of {done['of']} asked; Jev ${rec.spent('jev'):.4f} in all, "
@@ -717,8 +848,7 @@ def cmd_verify(cap: Capture, out: Path, bundle: Path) -> int:
     """Replays the recorded replies through the code, with no network."""
     import tempfile
     runs = [r for r in read_jsonl(out / "runs.jsonl") if "calls" in r]
-    if sha(bundle.read_bytes()) != json.loads((out / "manifest.json").read_text(encoding="utf-8"))["code_sha256"]:
-        raise Stop("the code is not the code this run used; check out the commit it ran on")
+    check_frozen(cap, out, bundle)
     lists = json.loads((out / "shortlists.json").read_text(encoding="utf-8"))
     isbns = {row[3]: row[0] for row in lists["catalogue"] if row[3]}
     with tempfile.TemporaryDirectory() as tmp:
@@ -732,12 +862,20 @@ def cmd_verify(cap: Capture, out: Path, bundle: Path) -> int:
                 def on_call(msg, r=r, n=n):
                     n[0] += 1
                     return rec.handle(r["system"], r["key"], n[0], msg)
-                got = driver.ask({"op": "flow", "system": r["system"], "model": SYSTEMS[r["system"]]["model"],
-                                  "flow": r["flow"], "isbns": isbns if r["system"] == "clairic" else {},
-                                  "page": {**cap.typed(r["case_id"]),
-                                           "candidates": lists["cases"][r["case_id"]]["candidates"],
-                                           "image": str(out / "prepared" / f"{r['case_id']}.jpg")}}, on_call)
-                if got.get("result") != r.get("result") or got.get("failed") != r.get("error"):
+                try:
+                    got = driver.ask({"op": "flow", "system": r["system"], "model": SYSTEMS[r["system"]]["model"],
+                                      "flow": r["flow"], "isbns": isbns if r["system"] == "clairic" else {},
+                                      "page": {**cap.typed(r["case_id"]),
+                                               "candidates": lists["cases"][r["case_id"]]["candidates"],
+                                               "image": str(out / "prepared" / f"{r['case_id']}.jpg")}}, on_call)
+                except Exception:  # noqa: BLE001  a missing/mismatched recorded call is a difference
+                    wrong.append(r["key"])
+                    driver.close()
+                    driver = Driver(bundle)
+                    continue
+                recorded = sum(1 for (k, _n) in rec.replies if k == r["key"])
+                if (got.get("result") != r.get("result") or got.get("failed") != r.get("error")
+                        or n[0] != recorded):
                     wrong.append(r["key"])
         finally:
             driver.close()

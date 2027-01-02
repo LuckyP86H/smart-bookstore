@@ -20,7 +20,8 @@ MARKER = "REHEARSAL"
 FONTS = {
     "en": ["/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf", "/Library/Fonts/Times New Roman.ttf",
            "/System/Library/Fonts/Supplemental/Times New Roman.ttf"],
-    "zh": ["/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", "/System/Library/Fonts/PingFang.ttc",
+    "zh": ["/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+           "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc", "/System/Library/Fonts/PingFang.ttc",
            "/System/Library/Fonts/Hiragino Sans GB.ttc", "/System/Library/Fonts/STHeiti Light.ttc"],
 }
 EN = [("The Lantern Keepers", "Ada Merrow"), ("A Field of Small Clocks", "Tomas Hale"),

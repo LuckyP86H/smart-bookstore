@@ -222,3 +222,31 @@ def test_shortlist_reads_the_catalogue_without_writing(shelf, monkeypatch, capsy
     got = json.loads((out / "shortlists.json").read_text(encoding="utf-8"))["cases"]["SYN-001"]
     assert got["first_question"] and got["db_queries"] > 3
     assert {"/books/SYN1M"} <= {c["edition_key"] for c in got["candidates"]}
+
+
+def test_a_refused_call_resent_and_lost_is_not_asked_again(shelf):
+    out = shelf.parent / "b-photo-run"
+    rows = [
+        {"ev": "sent", "key": "jev/a/SYN-001/1", "n": 1, "at": rb.now(), "api": "jev"},
+        {"ev": "refused", "key": "jev/a/SYN-001/1", "n": 1, "at": rb.now(), "api": "jev"},
+        {"ev": "sent", "key": "jev/a/SYN-001/1", "n": 1, "at": rb.now(), "api": "jev"},
+    ]
+    (out / "calls.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert go(shelf, "--systems", "jev", "--flows", "a") == 0
+    row = next(r for r in runs(shelf) if r["case_id"] == "SYN-001")
+    assert not row["ok"] and "interrupted" in row["error"]
+
+
+def test_duplicate_systems_and_bad_caps_are_refused(shelf, capsys):
+    assert go(shelf, "--systems", "jev,jev") == 2
+    assert go(shelf, "--flows", "aa") == 2
+    assert go(shelf, "--max-usd", "nan") == 2
+    assert go(shelf, "--workers", "0") == 2
+    assert runs(shelf) == []
+
+
+def test_report_refuses_a_capture_changed_after_the_run(shelf):
+    go(shelf, "--systems", "jev", "--flows", "a")
+    text = shelf.read_text(encoding="utf-8")
+    shelf.write_text(text.replace("Ada Merrow", "Ada Other", 1), encoding="utf-8")
+    assert rb.main(["report", str(shelf)]) == 2

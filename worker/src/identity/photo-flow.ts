@@ -28,6 +28,7 @@ import {
   buildPageQuestions,
   buildWorkQuestions,
   capShortlist,
+  describeEdition,
   discriminatingQuestionsFor,
   narrowByAnswers,
   pickDiscriminatingQuestion,
@@ -124,13 +125,17 @@ export async function identifyEdition(
       const key = choice(result, `which_edition_${c}`);
       const id = key === undefined ? undefined : optionEditions[key];
       const chunk = plan.chunks[c];
-      best = {
-        noul: listed.noul,
-        edition: id !== undefined ? chunk.find((e) => e.editionId === id) : chunk.length === 1 ? chunk[0] : undefined,
-      };
+      const picked = id !== undefined ? chunk.find((e) => e.editionId === id) : chunk.length === 1 ? chunk[0] : undefined;
+      // Editions described in the same words cannot be told apart by the
+      // model; naming one of them would be a guess, not a reading.
+      const ambiguous = picked !== undefined &&
+        chunk.filter((e) => describeEdition(e) === describeEdition(picked)).length > 1;
+      best = { noul: listed.noul, edition: ambiguous ? undefined : picked };
     }
   }
-  const edition = best?.edition;
+  // A chunk the model did not answer could hold the edition, so a best
+  // from another chunk is not yet an identification.
+  const edition = undecided ? undefined : best?.edition;
   const printed = (field: string) => yes(read!, `has_${field}`);
   /** null when the page has no such field, else what is known of it. */
   const field = (name: string, value: string | null | undefined): string | null | undefined => {
@@ -145,11 +150,11 @@ export async function identifyEdition(
       ? `第${statementKey[1]}版`
       : option("which_edition_statement", EDITION_STATEMENT_OPTIONS);
   return {
-    editionId: best !== null ? edition?.editionId : undecided ? undefined : null,
+    editionId: best !== null || undecided ? edition?.editionId : null,
     sent: plan.kept.length,
     fields: {
       isbn13: field("isbn", edition?.isbn13),
-      publisher: edition?.publisher ?? undefined,
+      publisher: field("publisher", edition?.publisher),
       year: field("publish_year", edition?.publishYear?.toString()),
       edition_statement: field("edition_statement", statement),
       printing_line: field("printing_line", option("which_printing", PRINTING_OPTIONS)),
@@ -175,7 +180,7 @@ function languageOf(page: PhotoPage): "en" | "zh" {
 /** The first question flow (b) would ask; null when it would ask nothing.
  * It depends on the shortlist alone, so every system gets the same cases. */
 export function firstQuestion(candidates: readonly PhotoCandidate[]) {
-  return pickDiscriminatingQuestion(candidates, { exclude: ["pages"] });
+  return pickDiscriminatingQuestion(capShortlist(candidates).kept, { exclude: ["pages"] });
 }
 
 /** Flow (b); null when the shortlist leaves nothing to ask. */
@@ -231,16 +236,12 @@ export async function identifyWork(
   const result = await ask(client, page, "photo_work_match", buildWorkQuestions(works));
   const listed = yes(result, "work_listed");
   const key = choice(result, "which_work");
+  const picked = works.length === 1 ? works[0] : works.find((w) => w.key === key);
+  const ambiguous = picked !== undefined &&
+    works.filter((w) => w.description === picked.description).length > 1;
   return {
     sent: works.length,
-    workId:
-      listed === undefined
-        ? undefined
-        : !listed
-          ? null
-          : works.length === 1
-            ? works[0].workId
-            : works.find((w) => w.key === key)?.workId,
+    workId: listed === undefined || ambiguous ? undefined : !listed ? null : picked?.workId,
   };
 }
 
@@ -308,11 +309,22 @@ export function matchReadings(
     const keys = scoreField(left, field).partitions.map((p) => p.key);
     if (keys.length === 0) continue;
     used = true;
-    // "Penguin" on file, "Penguin Books" on the page.
-    const match =
-      keys.find((k) => k === key) ??
-      (field === "publisher" ? keys.find((k) => k.includes(key) || key.includes(k)) : undefined);
-    left = narrowByAnswers(left, [{ field, valueKey: match ?? key }]);
+    // "Penguin" on file, "Penguin Books" on the page. Every partition the
+    // reading could belong to survives; taking the first would guess.
+    const exact = keys.find((k) => k === key);
+    const near = exact === undefined && field === "publisher" && key.length >= 3
+      ? keys.filter((k) => k.includes(key) || key.includes(k))
+      : [];
+    if (near.length > 1) {
+      const split = scoreField(left, field);
+      const keep = new Set<bigint>(split.unknownEditionIds);
+      for (const part of split.partitions) {
+        if (near.includes(part.key)) for (const id of part.editionIds) keep.add(id);
+      }
+      left = left.filter((e) => keep.has(e.editionId));
+    } else {
+      left = narrowByAnswers(left, [{ field, valueKey: exact ?? near[0] ?? key }]);
+    }
   }
   if (left.length === 0) return null;
   return used && left.length === 1 ? left[0].editionId : undefined;

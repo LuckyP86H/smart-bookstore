@@ -417,7 +417,7 @@ export function readTypedAnswers(
     if (!isRecord(a)) throw new JevError("malformed", `no answer for question ${id}`);
     if (q.type === "choice") {
       const choice = a.choice;
-      if (typeof choice !== "string" || !(choice in q.criteria)) {
+      if (typeof choice !== "string" || !Object.hasOwn(q.criteria, choice)) {
         throw new JevError("malformed", `choice ${id} answered with an unknown option`);
       }
       let probabilities: Record<string, number> | null = null;

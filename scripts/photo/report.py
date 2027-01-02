@@ -49,9 +49,11 @@ def missing(cap, lists: dict, manifest: dict, runs: list) -> dict:
 
 def write(cap, out: Path, results: Path = RESULTS) -> str:
     lists = json.loads((out / "shortlists.json").read_text(encoding="utf-8"))
-    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    manifest = rb.check_frozen(cap, out)
     runs, calls = rb.read_jsonl(out / "runs.jsonl"), rb.read_jsonl(out / "calls.jsonl")
-    rehearsal = (cap.path.parent / synthetic.MARKER).exists()
+    rehearsal = manifest.get("rehearsal", (cap.path.parent / synthetic.MARKER).exists())
+    if not rehearsal and not manifest.get("rules_approved"):
+        raise rb.Stop("this run was never approved by the owner; refusing to write real results")
     rows = rb.answers(out)
     with (out / "answers.jsonl").open("w", encoding="utf-8") as f:
         f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
@@ -86,7 +88,7 @@ def write(cap, out: Path, results: Path = RESULTS) -> str:
     early = cap.proof["earliest"]
     if manifest["rules_approved"] and early and manifest["rules_approved"] > str(early):
         md += [f"The owner approved the numbers on {manifest['rules_approved']}, after the first photo ({early}). "
-               "They were approved as first written; had any been changed, both verdicts would be shown.", ""]
+               "That date is as recorded at the start of the run.", ""]
 
     md += ["## Best possible score", "",
            "A model can only name an edition or work on the shortlist it is given. A low figure here is the "
@@ -108,7 +110,11 @@ def write(cap, out: Path, results: Path = RESULTS) -> str:
     body = [[NAMES[s], *(share(everyone["cells"][s]["a"].get(x, {}).get("all")) for x in fields)]
             for s in systems if s != rb.BASELINE and any(r["system"] == s and r["flow"] == "a" for r in rows)]
     if body:
-        md += ["## What flow (a) read off the page", "", "Reported, never decisive.", "",
+        md += ["## What flow (a) reported for each field", "",
+           "Reported, never decisive. For Jev, Llama and Clef these are the identified "
+           "edition's catalogue values, gated on the field being printed; Clairic reads "
+           "the values itself and may match an ISBN anywhere in the catalogue, not only "
+           "on the shortlist, so its rows are not like-for-like.", "",
                *table(["System", *fields], body)]
     body = [[NAMES[s], f, c["read"], c["valid"], c["valid_correct"], c["valid_wrong"], c["invalid_caught"]]
             for s, flows in everyone["isbn_self_grade"].items() for f, c in flows.items()]

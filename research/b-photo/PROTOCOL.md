@@ -23,6 +23,8 @@ After that, a change is a deviation and RESULTS.md must say so.
      the page says.
    - Flow (b): one question at a time, the one that best splits the
      list, at most three _(proposed)_. It runs when the list can be split.
+     It is closed-world: narrowing to one edition names it, even though an
+     off-shortlist edition could share the answers given _(proposed)_.
    - Flow (c): which work on the list, in any language.
 5. **Nothing is guessed.** "Not on the list" and "not printed" are written as
    `null`. An answer the model did not give, or two editions it could not
@@ -47,7 +49,7 @@ After that, a change is a deviation and RESULTS.md must say so.
 | `jev` | `jev-1.16.0` _(proposed; the version the site is set to)_ | yes |
 | `workers_ai_vision` | `@cf/meta/llama-3.2-11b-vision-instruct` | yes |
 | `clef_flash`, `clef` | `@cf/cloudflare/clef-flash`, `clef-2`: same questions as Jev, on Cloudflare | no |
-| `clairic` | `@cf/cloudflare/clairic`: reads the values, then code finds the edition (flow (a) only) | no |
+| `clairic` | `@cf/cloudflare/clairic`: reads the values, then code finds the edition (flow (a) only; a known ISBN may match anywhere in the catalogue, so it is not bound by the shortlist ceiling) | no |
 | `no_photo` | none: the top of the shortlist | no |
 
 Verdicts are scored on the first two alone. The extras are reported beside
@@ -67,3 +69,9 @@ to PR-7 and must be committed before the first photo.**
 `run_benchmark.py check capture.csv --write-hashes` writes
 `PHOTO_HASHES.json` here. Commit it the day the photos are taken, and the run
 will refuse a photo that changed since.
+
+Box answers (PR-5) are not emitted by this runner; whether to draw boxes
+before the first photo, or defer Box, is an owner decision _(proposed)_.
+The title, authors, prepared photo and candidate metadata are sent to
+TypeSafe and Cloudflare for every system run; the extras are on by default
+unless `--systems` leaves them out _(proposed)_.

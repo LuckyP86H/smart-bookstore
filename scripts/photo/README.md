@@ -13,11 +13,13 @@ Try it on generated pages first. Only `run` needs a key:
 
 ```sh
 python scripts/photo/run_benchmark.py rehearse /tmp/shelf
-python scripts/photo/run_benchmark.py run /tmp/shelf/capture.csv --systems jev
+python scripts/photo/run_benchmark.py run /tmp/shelf/capture.csv --systems jev  # spends real Jev credit
+python scripts/photo/run_benchmark.py verify /tmp/shelf/capture.csv
 python scripts/photo/run_benchmark.py report /tmp/shelf/capture.csv
 ```
 
-The real run, with `capture.csv` beside its `photos/` folder:
+The real run, with `capture.csv` beside its `photos/` folder, kept outside
+the repo (the photos carry EXIF; only `PHOTO_HASHES.json` is committed):
 
 | Step | Command | Needs |
 |---|---|---|
@@ -28,6 +30,10 @@ The real run, with `capture.csv` beside its `photos/` folder:
 | Write up | `report capture.csv`: writes `research/b-photo/RESULTS.md` | – |
 
 - `run` can be stopped and started again. It carries on where it was.
+- A real `run` refuses to start while `check` reports problems, and
+  before the pre-registered minima are met unless `--allow-incomplete`
+  is passed. The spending limits are per run folder and estimated from
+  token counts, so they are guardrails, not hard billing caps.
 - It stops at $1 of Jev in all (`--max-usd`) and 6,000 Workers AI neurons a day
   (`--max-neurons`), which leaves the live site 4,000 of the free 10,000. Run it
   again the next day.
