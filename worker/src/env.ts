@@ -17,6 +17,8 @@ export interface Env {
   // Route B P2: login rate limiting binding (wrangler.jsonc "ratelimits").
   // Optional so local tests without the binding still typecheck and run.
   LOGIN_RATE_LIMITER?: RateLimit;
+  // The same for book-assistant questions, which are limited lower.
+  ASSISTANT_RATE_LIMITER?: RateLimit;
 
   // Optional plain setting (wrangler.jsonc "vars"): PBKDF2 iteration target.
   // Resolved and clamped by auth/constants.ts; unset means the default there.
@@ -26,6 +28,19 @@ export interface Env {
   // model id for Route B P4 (plan §6 — model id lives in configuration,
   // never hardcoded). worker/src/ai/embeddings.ts throws when unset.
   EMBEDDING_MODEL?: string;
+
+  // Optional plain setting: Workers AI text model of the book assistant
+  // (worker/src/assistant/). Unset, the assistant falls back to word search.
+  ASSISTANT_MODEL?: string;
+  // Optional plain setting: assistant questions per UTC day before the
+  // word-match fallback takes over (default 800; "0" disables the cap).
+  ASSISTANT_DAILY_LIMIT?: string;
+
+  // Optional plain settings: Jev in the book assistant (assistant/judge.ts).
+  // JEV_ENABLED is off unless "true"; JEV_MODEL is an exact jev-X.Y.Z.
+  // It also needs the TYPESAFE_API_KEY secret below.
+  JEV_ENABLED?: string;
+  JEV_MODEL?: string;
 
   // Optional plain setting: Path B online serving feature flag
   // (PR 5). The code treats unset or anything but "true" as off;
@@ -50,6 +65,8 @@ export interface Env {
 
   // Secrets (Cloudflare dashboard → Settings → Variables and Secrets). Never commit these.
   GOOGLE_BOOKS_API_KEY?: string;
+  // TypeSafe (Jev). Prepaid; without it the assistant runs on Workers AI alone.
+  TYPESAFE_API_KEY?: string;
   // Route B P2: password pepper (PBKDF2-DESIGN.md §6), current version.
   // Previous versions stay available as PASSWORD_PEPPER_V<n> during a
   // rotation window; auth/store-checker.ts picks both forms up.

@@ -144,6 +144,18 @@ def donor_would_agree(donor_title: str, donor_author: str,
     return title_band != "mismatch" and author_band != "mismatch"
 
 
+def genre_for(subjects: list[str] | None) -> str:
+    """Fiction or not, as the book's own reference subjects say. Only
+    that split: subjects do not map onto the rest of the app's genres
+    (PR3-BUILD-LOG D3-9). No subjects means no genre, not a guess."""
+    if not subjects:
+        return "GENRE_UNSPECIFIED"
+    lowered = [s.lower() for s in subjects]
+    if any("non-fiction" in s or "nonfiction" in s for s in lowered):
+        return "NON_FICTION"
+    return "FICTION" if any("fiction" in s for s in lowered) else "NON_FICTION"
+
+
 def pick_from_parquet(data_dir: Path, snapshot_isbns: set[str]):
     """The two archetypes the ref tables cannot express alone: a raw
     ISBN-10 ending in X (the raw form is not stored in ref_editions)
@@ -269,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
                       file=sys.stderr)
                 return 1
             hub_id, hub_title, hub_author = hubs[0][0], hubs[0][1], hubs[0][2]
-            donor_title, donor_author = hubs[1][1], hubs[1][2]
+            donor_id, donor_title, donor_author = hubs[1][0], hubs[1][1], hubs[1][2]
             third_id, third_author = hubs[2][0], hubs[2][2]
             print(f"hub work: {hub_title!r} by {hub_author} "
                   f"({hubs[0][3]} editions)")
@@ -379,20 +391,28 @@ def main(argv: list[str] | None = None) -> int:
                         f"{isbn13}-L.jpg" if isbn13 else "")
 
             def add_listing(store_id, isbn, title, author, edition,
-                            price, stock, archetype):
+                            price, stock, archetype, work_id=None):
                 # edition: (id, title, publisher, year, language,
                 #           pages, canonical_isbn13)
+                # work_id: the book the title names, when that is not
+                # the edition's (the lying ISBN).
+                cur.execute(
+                    "SELECT subjects FROM ref_works WHERE id = coalesce(%s,"
+                    " (SELECT work_ref_id FROM ref_editions WHERE id = %s))",
+                    (work_id, edition[0] if edition else None))
+                work = cur.fetchone()
                 cur.execute(
                     """
                     INSERT INTO books (store_id, isbn, title, author,
                         genre, publisher, publication_year, page_count,
                         language, cover_image_url, description, price,
                         stock_quantity, is_synthetic)
-                    VALUES (%s, %s, %s, %s, 'FICTION', %s, %s, %s, %s,
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s,
                             %s, '', %s, %s, true)
                     RETURNING id
                     """,
                     (store_id, isbn, title, author,
+                     genre_for(work[0] if work else None),
                      (edition[2] or "") if edition else "",
                      (edition[3] or 0) if edition else 0,
                      (edition[5] or 0) if edition else 0,
@@ -410,7 +430,7 @@ def main(argv: list[str] | None = None) -> int:
             add_listing(b, e1[6], e1[1] or hub_title, hub_author,
                         e1, 49.99, 3, "hub-honest-store-b")
             add_listing(c, e1[6], donor_title, donor_author,
-                        e1, 19.99, 2, "hub-lying-isbn")
+                        e1, 19.99, 2, "hub-lying-isbn", donor_id)
             add_listing(a, e2[6], e2[1] or hub_title, hub_author,
                         e2, 44.99, 4, "hub-edition-2")
             add_listing(b, e3[6], e3[1] or hub_title, hub_author,

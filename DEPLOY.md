@@ -9,9 +9,11 @@ The deployment is one Cloudflare Worker plus a Supabase Postgres database. There
 | ConnectRPC API (`/bookstore.v1.*`) and photo upload (`/api/photos`) | **The Worker** (`worker/src/index.ts`) |
 | Database connection | **Hyperdrive** binding `HYPERDRIVE` |
 | Embeddings | **Workers AI** binding `AI`, model from the `EMBEDDING_MODEL` var (`@cf/baai/bge-m3`) |
+| Book assistant (`/api/ai/chat`) | **The Worker** (`worker/src/assistant/`), text model from the `ASSISTANT_MODEL` var (`@cf/google/gemma-4-26b-a4b-it`) |
+| Which books fit a question (optional) | **Jev** at `api.typesafe.ai` (`worker/src/assistant/judge.ts`), prepaid |
 | Task sweep | **Cron trigger** `*/15 * * * *` → `scheduled()` in `worker/src/index.ts` |
 
-Every other `/api/*` path answers **501 until Act 2**. The Go backend and Python AI service are not deployed. They live on the `legacy/go-oracle` branch (tag `go-oracle-final`) as Act 2's differential oracle.
+Every other `/api/*` path answers **501**. The Go backend and Python AI service are not deployed. They live on the `legacy/go-oracle` branch (tag `go-oracle-final`) as Act 2's differential oracle.
 
 ## One-time setup
 
@@ -46,8 +48,11 @@ Without `PASSWORD_PEPPER` the Worker deploys but no login can succeed.
 
 These need no dashboard step; they deploy with the Worker.
 
-- **Rate limiting:** `LOGIN_RATE_LIMITER`, 60 attempts per minute per client IP, on `/bookstore.v1.*`, `/api/ai/chat` and `/api/photos` (`worker/src/auth/rate-limit.ts`). Over the limit the Worker answers 429 with `Retry-After: 60`. Available on the Workers Free plan.
-- **Workers AI:** the `AI` binding. `EMBEDDING_MODEL` names the model; `worker/src/ai/embeddings.ts` throws if it is unset.
+- **Rate limiting:** `LOGIN_RATE_LIMITER`, 60 attempts per minute per client IP, on `/bookstore.v1.*` and `/api/photos`; `ASSISTANT_RATE_LIMITER`, 10 questions per minute per client IP, on `/api/ai/chat` (`worker/src/auth/rate-limit.ts`). They count apart, so chatting does not use up a shared address's shop requests. Over the limit the Worker answers 429 with `Retry-After: 60`. Available on the Workers Free plan.
+- **Workers AI:** the `AI` binding. `EMBEDDING_MODEL` names the model; `worker/src/ai/embeddings.ts` throws if it is unset. `ASSISTANT_MODEL` names the book assistant's text model; unset, or with the day's free allowance used up, the assistant says it can't answer and shows word matches.
+- **Daily limit:** after `ASSISTANT_DAILY_LIMIT` questions in a UTC day (800, all shoppers and previews together) the assistant answers by word match until the next day. `"0"` removes the limit.
+- **Jev (TypeSafe), optional:** for each book found, Jev judges whether it fits the shopper's question. It runs when `JEV_ENABLED` is `"true"` (`wrangler.jsonc`) and the secret `TYPESAFE_API_KEY` is set in the dashboard (Settings → Variables and Secrets). To turn it off, delete the secret, or set `JEV_ENABLED` to `"false"` and deploy. Out of credit, slow or failing, it is skipped for that question and then left alone for 1 to 10 minutes by every Worker instance (read from `ai_runs`); the assistant answers without it. An answer from any version but `JEV_MODEL` is refused, because the cut-off was chosen on that version: to change it, re-run the questions first. The shopper's question is sent to TypeSafe and is not kept in `ai_runs`. Price: $0.042 per million input tokens, 220 to 270 tokens a book. The daily limit holds it to about $0.20 a day; the prepaid balance is the hard stop, so leave any automatic top-up off. Keep Jev off while the owner does the J1 shelf pass (`research/band-trial/PREREGISTRATION.md`): no Jev call may touch a shelf listing until it is done.
+- **What TypeSafe keeps** (its terms, read 2027-01-02): the [Data Processing Agreement](https://typesafe.ai/legal/data-processing) describes temporary storage plus logging for security and abuse, and gives no number of days. Questions are not used for training without consent. Zero retention has to be [requested](https://support.typesafe.ai/forms/support-request) and is offered to enterprise customers. Telling shoppers is our job; the chat's first message does.
 - **Cron:** `*/15 * * * *` runs the task-table sweep (`worker/src/db/sweep.ts`). There is no Cloudflare Queue.
 - **`PBKDF2_ITERATIONS`:** `10000`. See [Password records](#password-records).
 - **Static assets:** `frontend/dist`, single-page-app fallback; the Worker runs first only for `/bookstore.v1.*` and `/api/*`.
@@ -94,16 +99,22 @@ curl -s -X POST https://smart-bookstore.<subdomain>.workers.dev/bookstore.v1.Cus
 curl -s -o /dev/null -w "%{http_code}\n" -X POST https://smart-bookstore.<subdomain>.workers.dev/bookstore.v1.CustomerService/GetAvailableBooks \
   -H "Content-Type: application/json" -u customer:wrong -d '{}'
 
-# Old AI routes: expect 501 until Act 2
+# Book assistant: expect a JSON reply with "mode":"assistant"
+curl -s -X POST https://smart-bookstore.<subdomain>.workers.dev/api/ai/chat \
+  -H "Content-Type: application/json" -u customer:password -d '{"message":"a girl who falls down a rabbit hole"}'
+
+# Other old AI routes: expect 501
 curl -s -o /dev/null -w "%{http_code}\n" https://smart-bookstore.<subdomain>.workers.dev/api/ai/health
 ```
 
 ## Loading book data
 
-The reference catalogue is loaded by `scripts/seed/load_slice.py` (already done on live). Merchant listings come from the UI, from `scripts/seed/generate_synthetic.py --staging` (see the runbook), or from `BACKEND_URL=https://<worker-host> scripts/seed-data.sh`, which calls `AddBook` as a merchant. New listings have no embedding until `scripts/pathb-online/reembed_books.py --apply` runs. `scripts/generate-embeddings.sh` needs the Python AI service, so it only works on the local stack.
+The reference catalogue is loaded by `scripts/seed/load_slice.py` (already done on live). Merchant listings come from the UI, from `scripts/seed/generate_synthetic.py --staging` (see the runbook), or from `BACKEND_URL=https://<worker-host> scripts/seed-data.sh`, which calls `AddBook` as a merchant. The cron sweep embeds new and edited listings, 20 a run (`worker/src/db/embed.ts`); `scripts/pathb-online/reembed_books.py --apply` does them all at once. `scripts/generate-embeddings.sh` needs the Python AI service, so it only works on the local stack.
 
 ## If something fails
 
+- **The assistant says it can't answer right now:** look for `assistant_model_failed` in the Worker's logs, or `ai_runs` rows of kind `assistant_chat` with status `error`.
+- **Is Jev being used?** The assistant's JSON reply has `"judged_by":"jev"`, and each use is an `ai_runs` row of kind `assistant_fits`. If it stays `null`, look for `assistant_jev_failed` in the logs: code `payment` means the credit is gone, `auth` a wrong or missing key.
 - **Logs:** Cloudflare dashboard → Worker → Logs (observability is on). The cron sweep logs one `cron sweep:` line per run.
 - **Database errors:** check the Hyperdrive config's origin host, user and password.
 - **Every login fails with 401:** check that `PASSWORD_PEPPER` is set and matches the value used for `npm run seed:cloud`.

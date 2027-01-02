@@ -10,8 +10,8 @@
 // Rules this module enforces (plan §7, §7.3, §1):
 //   * Version pin: the configured model must be an exact `jev-X.Y.Z`
 //     at or above 1.14.0, and the model the response echoes must also
-//     parse and be ≥ 1.14 — anything else is refused (JevError
-//     "version"), never silently accepted. Box needs 1.14; so does the
+//     parse, be ≥ 1.14 and be the one asked for — anything else is
+//     refused (JevError "version"), never silently accepted. Box needs 1.14; so does the
 //     companion-Noul pattern the flows rely on.
 //   * Image opt-in header `TypeSafe-Danger-Zone-Images: true` is sent
 //     on every request that carries an image, and only then.
@@ -90,6 +90,10 @@ export interface AskRequest {
   questions: Record<string, TypedQuestion>;
   listingId?: number | bigint | null;
   parentRunId?: number | bigint | null;
+  /** What ai_runs keeps in place of the state and questions, when those
+   * hold something the ledger must not (a shopper's words). The API's
+   * error text, which can quote the request, is then left out too. */
+  record?: Record<string, unknown>;
 }
 
 export interface ChoiceAnswer {
@@ -512,7 +516,7 @@ export function createJevClient(config: JevClientConfig): TypedQuestionClient {
         model,
         listingId: request.listingId ?? null,
         parentRunId: request.parentRunId ?? null,
-        input: loggableInput(built),
+        input: request.record ? { model, ...request.record } : loggableInput(built),
       });
       let attempts = 0;
       let raw: unknown = undefined;
@@ -528,6 +532,11 @@ export function createJevClient(config: JevClientConfig): TypedQuestionClient {
           }
         }
         const parsed = parseJevAnswers(request.questions, raw);
+        // Thresholds are chosen on one version, so another one's answer,
+        // newer or older, is not the answer that was asked for.
+        if (parsed.model !== model) {
+          throw new JevError("version", `asked ${model}, answered by ${parsed.model}`);
+        }
         await finishRun(config.db, runId, {
           output: { model_echo: parsed.model, answers: parsed.answers, attempts },
           inputTokens: parsed.inputTokens,
@@ -552,7 +561,7 @@ export function createJevClient(config: JevClientConfig): TypedQuestionClient {
           output: { attempts, code: error.code, status: error.status },
           inputTokens: finiteOrNull(usage.input_tokens),
           outputTokens: finiteOrNull(usage.output_tokens),
-          error: error.message,
+          error: request.record ? `jev ${error.code}` : error.message,
         });
         throw error;
       }

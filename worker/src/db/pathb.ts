@@ -947,7 +947,7 @@ async function symmetricAuthorVerdict(
 
 /**
  * Scores one listing against other listings, WITHOUT writing. Outcomes
- * follow rankCandidates: a work veto, a 'not_same' assertion on the
+ * follow rankCandidates: a work veto, a work-level 'not_same' on the
  * pair (either direction) or a score below the lower threshold
  * rejects; otherwise the pair is proposed for the review band. The
  * bands carry LISTING_BANDS_RECIPE. The fitted weights are the
@@ -968,7 +968,7 @@ async function scoreListingPairs(
   const pairRows = await run(
     `SELECT left_id, right_id FROM public.assertions
      WHERE left_kind = 'listing' AND right_kind = 'listing'
-       AND relation = 'not_same'
+       AND relation = 'not_same' AND level = 'work'
        AND (left_id = $1 OR right_id = $1)`,
     [listing.id],
   );
@@ -1972,7 +1972,7 @@ async function keepRefLink(
  * residue derivation run after it. With `mint`, each UNLINKED endpoint
  * of a 'same' is first minted decision 40's singleton (item 38); a mint
  * that would leave the pair ignored throws NotResidueRoutable so the
- * caller can roll back and record the assertion alone. A 'not_same'
+ * caller can roll back and record the assertion alone. A work-level 'not_same'
  * rejects the pair's proposed listing evidence (bands untouched).
  */
 async function listingAssertionInTx(
@@ -2005,7 +2005,9 @@ async function listingAssertionInTx(
     id: input.candidateId,
     reason: input.reason ?? null,
   });
-  if (input.relation === "not_same") {
+  if (input.relation === "not_same" && input.level === "work") {
+    // Two editions can still be one book (residue.ts ignores an
+    // edition-level 'not_same' too), so only a work-level one counts.
     // Suppression, as deriveListingInTx does for ref kinds: the
     // pair's proposed listing↔listing evidence (either direction)
     // leaves the review band. Bands are untouched, so any work
@@ -2161,7 +2163,15 @@ export async function assertIdentity(
  * Only the newest row of a pair is shown: an edit or a reference
  * refresh re-scores a pair by adding a row, and the older one stays as
  * history. Path A rows (no model version) and Path B rows are separate
- * series, so a lying-ISBN rejection does not hide a scored proposal. */
+ * series, so a lying-ISBN rejection does not hide a scored proposal.
+ * A pair a person has answered is not asked again: the answer is the
+ * assertion, and evidence keeps its 'proposed' outcome after a 'same'
+ * (only a 'not_same' rejects it), so the outcome alone cannot say so.
+ * Two listings already on one book (A = B and B = C settle A and C)
+ * need no answer either, nor does a listing already linked to the book
+ * suggested for it. The band asks about the book, so "a different
+ * edition" between two listings leaves the question open, as it does in
+ * residue.ts. */
 export interface ReviewProposal {
   evidenceId: bigint;
   listingId: bigint;
@@ -2206,6 +2216,30 @@ export async function listReviewBand(
            AND newer.id > ev.id)
        AND (ev.candidate_listing_id IS NULL
             OR ev.id IN (SELECT n.id FROM (${NEWEST_LISTING_PAIR_SQL}) n))
+       AND NOT EXISTS (
+         SELECT 1 FROM public.assertions a
+         WHERE a.left_kind = 'listing'
+           AND ((a.left_id = ev.listing_id
+                 AND ((a.right_kind = 'ref_work' AND a.right_id = e.work_ref_id)
+                   OR (a.right_kind = 'ref_edition' AND a.right_id = ev.candidate_edition_id)
+                   OR (a.right_kind = 'listing' AND a.right_id = ev.candidate_listing_id
+                       AND (a.relation = 'same' OR a.level = 'work'))))
+             OR (a.left_id = ev.candidate_listing_id
+                 AND a.right_kind = 'listing' AND a.right_id = ev.listing_id
+                 AND (a.relation = 'same' OR a.level = 'work'))))
+       AND NOT EXISTS (
+         SELECT 1 FROM public.listing_links x
+         WHERE x.listing_id = ev.listing_id
+           AND x.work_ref_id = e.work_ref_id
+           AND x.status IN ('automatic', 'confirmed'))
+       AND NOT EXISTS (
+         SELECT 1 FROM public.listing_links x
+         JOIN public.listing_links y
+           ON y.work_ref_id = x.work_ref_id OR y.local_work_id = x.local_work_id
+         WHERE x.listing_id = ev.listing_id
+           AND y.listing_id = ev.candidate_listing_id
+           AND x.status IN ('automatic', 'confirmed')
+           AND y.status IN ('automatic', 'confirmed'))
      ORDER BY ev.total_score DESC NULLS LAST, ev.id ASC
      LIMIT $1`,
     [limit],

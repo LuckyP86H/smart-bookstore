@@ -48,6 +48,9 @@ describe("wrangler.jsonc", () => {
     expect(config.vars).toMatchObject({
       PATHB_ONLINE_ENABLED: "true",
       WORK_DEMO_ENABLED: "true",
+      ASSISTANT_MODEL: expect.stringMatching(/^@cf\//),
+      JEV_ENABLED: expect.stringMatching(/^(true|false)$/),
+      JEV_MODEL: expect.stringMatching(/^jev-\d+\.\d+\.\d+$/),
     });
   });
 });

@@ -672,6 +672,61 @@ def residue_blocking() -> None:
               len(before) == 9 and after == set() and old_proposed >= len(before),
               f"before={len(before)} after={len(after)} old_proposed={old_proposed}")
 
+        # An answered pair is not asked again (2027-01-02): a 'same' leaves
+        # the evidence 'proposed', so before this the pair stayed in the
+        # band and every further yes changed nothing. D1=D2 and D2=D3 also
+        # settle D1 and D3, which nobody answered.
+        d1, d2, d3 = extra["D1"], extra["D2"], extra["D3"]
+        trio = {frozenset((d1, d2)), frozenset((d2, d3)), frozenset((d1, d3))}
+        asked = band_pairs() & trio
+        derive(DB_E, {"op": "assert", "listingId": d1, "kind": "listing", "candidateId": d2,
+                      "relation": "not_same", "level": "edition"})
+        check("'a different edition' between two listings leaves the same-book question in the review band",
+              band_pairs() & trio == trio, str(band_pairs() & trio))
+        # Answered from the other side than the evidence row's, so both directions count.
+        derive(DB_E, {"op": "assert", "listingId": d2, "kind": "listing", "candidateId": d1, "relation": "same"})
+        one = band_pairs() & trio
+        derive(DB_E, {"op": "assert", "listingId": d2, "kind": "listing", "candidateId": d3, "relation": "same"})
+        two = band_pairs() & trio
+        derive(DB_E, {"op": "rescore", "all": True})
+        again = band_pairs() & trio
+        kept = c.execute(
+            "select count(*) from public.evidence where outcome = 'proposed' "
+            "and listing_id = any(%s) and candidate_listing_id = any(%s)", ([d1, d2, d3], [d1, d2, d3])).fetchone()[0]
+        works = {c.execute("select local_work_id from public.listing_links where listing_id = %s", (d,)).fetchone()[0]
+                 for d in (d1, d2, d3)}
+        check("an answered pair leaves the review band, and so does a pair its group already settles",
+              asked == trio and one == trio - {frozenset((d1, d2))} and two == set() and again == set()
+              and kept >= 3 and len(works) == 1,
+              f"asked={len(asked)} one={len(one)} two={len(two)} rescored={len(again)} evidence kept={kept} works={works}")
+
+        # A listing already linked to the suggested book is not asked about
+        # it; an unlinked one (the control) is.
+        ed = c.execute(
+            "insert into public.ref_editions (source_key, snapshot_id, title, work_ref_id) "
+            "values ('wp9a/linked-e', 'gate', 'Night Buses', %s) returning id", (rw,)).fetchone()[0]
+        for listing in (ids["W"], ids["V"]):
+            c.execute("insert into public.evidence (listing_id, candidate_edition_id, outcome, bands, total_score) "
+                      "values (%s, %s, 'proposed', '{}', 0.9)", (listing, ed))
+        suggested = {int(p["listingId"]) for p in derive(DB_E, {"op": "band"}) if p.get("editionId") == str(ed)}
+        check("a listing already linked to the suggested book leaves the review band; an unlinked one stays",
+              suggested == {ids["V"]}, f"suggested={suggested} W={ids['W']} V={ids['V']}")
+        c.execute("delete from public.evidence where candidate_edition_id = %s", (ed,))
+
+        # The book assistant's word search (2027-01-02): a pattern Postgres
+        # refuses passes every stubbed test, so it is run here.
+        zh = c.execute(
+            "insert into public.books (store_id, title, author, genre, price, is_synthetic, stock_quantity) "
+            "values (%s, '一个中国女人的自传', '杨步伟', 'NON_FICTION', 10, true, 3) returning id", (store,)).fetchone()[0]
+        en = c.execute(
+            "insert into public.books (store_id, title, author, genre, price, is_synthetic, stock_quantity) "
+            "values (%s, 'Lantern Statutes', 'Ivy Long', 'NON_FICTION', 10, true, 3) returning id", (store,)).fetchone()[0]
+        hits = {q: {int(b["bookId"]) for b in derive(DB_E, {"op": "words", "text": q})}
+                for q in ("推荐一本中国女人的书", "old lantern law", "antern", "what + (is) \\\\ this?")}
+        check("the assistant's word search runs on Postgres: Chinese anywhere, other words from their start",
+              [*hits.values()] == [{zh}, {en}, set(), set()], str(hits))
+        c.execute("delete from public.books where id = any(%s)", ([zh, en],))
+
         # §16.6 item 41 (the phase's stretch): the latest assertion per
         # ref/local pair wins in deriveListingInTx. The #102 probe on
         # real Postgres: 'same' ref_work, then 'not_same' the same work.

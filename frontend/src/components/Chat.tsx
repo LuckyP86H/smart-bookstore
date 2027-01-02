@@ -2,12 +2,14 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { API_BASE_URL } from '../api/baseUrl';
 import Icon from './Icon';
 import './Chat.css';
+import './synthetic-badge.css';
 
 interface BookRecommendation {
   book_id: number;
   title: string;
   author: string;
-  relevance_score: number;
+  price: number;
+  is_synthetic: boolean;
   reason: string;
 }
 
@@ -29,7 +31,7 @@ interface ChatProps {
 
 const WELCOME_MESSAGE: ChatMessage = {
   role: 'assistant',
-  content: 'Ask for a recommendation, or describe a book you half remember.',
+  content: 'Ask for a recommendation, or describe a book you half remember. Your question is sent to our AI providers to find matches; please don’t include personal details.',
   timestamp: new Date(),
 };
 
@@ -46,11 +48,6 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [lastFailedMessage, setLastFailedMessage] = useState<string | null>(null);
-  // The deployed Worker answers /api/ai/chat with 501 until Act 2
-  // (the AI containers are out). That is a known, honest state — not
-  // a connection problem — so it gets its own flag: no "check your
-  // connection" message and no retry button that can never succeed.
-  const [assistantUnavailable, setAssistantUnavailable] = useState(false);
   const windowRef = useRef<HTMLElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -65,14 +62,13 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
     if (!open) return;
     const opener = document.activeElement as HTMLElement | null;
     const input = inputRef.current;
-    if (input && !input.disabled) input.focus();
-    else windowRef.current?.focus();
+    input?.focus();
     return () => {
       if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
     };
   }, [open]);
 
-  const sendMessage = useCallback(async (text?: string) => {
+  const sendMessage = useCallback(async (text?: string, history: ChatMessage[] = messages) => {
     const messageText = (text ?? inputMessage).trim();
     if (!messageText || isLoading) return;
 
@@ -82,14 +78,22 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
       timestamp: new Date(),
     };
 
-    setMessages((prev) => [...prev, userMessage]);
-    setInputMessage('');
+    setMessages([...history, userMessage]);
+    // A suggestion or "Try again" leaves the page once pressed. Focus goes to
+    // the conversation then, not the box, which would open a phone's keyboard.
+    if (text === undefined) {
+      setInputMessage('');
+      inputRef.current?.focus();
+    } else {
+      messagesRef.current?.focus({ preventScroll: true });
+    }
     setLastFailedMessage(null);
     setIsLoading(true);
 
+    let problem = 'The assistant couldn’t be reached. Check your connection and try again.';
     try {
       // Build context from the previous user messages (last 3)
-      const context = messages
+      const context = history
         .filter((msg) => msg.role === 'user')
         .slice(-3)
         .map((msg) => msg.content);
@@ -103,23 +107,9 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
         body: JSON.stringify({ message: messageText, context }),
       });
 
-      if (response.status === 501) {
-        // Honest unavailable state (see assistantUnavailable above):
-        // say plainly that the assistant is not available yet, and
-        // do NOT arm the retry path — retrying cannot succeed until
-        // Act 2 wires the AI service back up.
-        setAssistantUnavailable(true);
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content: 'The book assistant isn’t available yet. It’s planned for a later release. You can still browse and search the catalogue.',
-            timestamp: new Date(),
-          },
-        ]);
-        return;
+      if (response.status === 429) {
+        problem = 'That’s a lot of questions at once. Wait a minute, then try again.';
       }
-
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
@@ -142,7 +132,7 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
         ...prev,
         {
           role: 'assistant',
-          content: 'The assistant couldn’t be reached. Check your connection and try again.',
+          content: problem,
           timestamp: new Date(),
           error: true,
         },
@@ -154,9 +144,8 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
 
   const retryLastMessage = () => {
     if (!lastFailedMessage) return;
-    // Drop the failed exchange before retrying so the transcript stays clean
-    setMessages((prev) => prev.slice(0, -2));
-    sendMessage(lastFailedMessage);
+    // Without the failed exchange, or the question is sent as its own context
+    sendMessage(lastFailedMessage, messages.slice(0, -2));
   };
 
   const startNewChat = () => {
@@ -172,7 +161,7 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
     }
   };
 
-  const showSuggestions = messages.length <= 1 && !isLoading && !assistantUnavailable;
+  const showSuggestions = messages.length <= 1 && !isLoading;
 
   if (!open) return null;
 
@@ -221,8 +210,12 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
               >
                 <strong>{book.title}</strong>
                 <span>{book.author}</span>
-                <span>{book.reason}</span>
-                <span>{(book.relevance_score * 100).toFixed(0)} percent match. Show on the shelf</span>
+                {book.reason && <span>{book.reason}</span>}
+                <span>
+                  ${book.price.toFixed(2)}{' '}
+                  {book.is_synthetic && <b className="synthetic-badge">Demo data</b>}
+                </span>
+                <span>Show on the shelf</span>
               </button>
             ))}
             {idx > 0 && (
@@ -257,16 +250,16 @@ function Chat({ open, onClose, username, password, onBookClick }: ChatProps) {
             value={inputMessage}
             onChange={(e) => setInputMessage(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={assistantUnavailable ? 'Not available yet' : 'Ask about books'}
+            placeholder="Ask about books"
+            maxLength={1000}
             rows={1}
-            disabled={isLoading || assistantUnavailable}
             aria-label="Message the book assistant"
           />
           <button
             type="button"
             className="btn btn-go btn-icon"
             onClick={() => sendMessage()}
-            disabled={!inputMessage.trim() || isLoading || assistantUnavailable}
+            disabled={!inputMessage.trim() || isLoading}
             aria-label="Send message"
           >
             <Icon name="send" />
