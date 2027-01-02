@@ -59,6 +59,8 @@ export interface Answer {
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export function catalogueText(books: Candidate[]): string {
+  // Jev found none that fits (judge.ts); the model still words the reply.
+  if (books.length === 0) return "(no book in the store fits this request)";
   return books
     .map((b, i) =>
       [

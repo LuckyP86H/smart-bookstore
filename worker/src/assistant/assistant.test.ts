@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthIdentity } from "../auth/basic";
 import type { Db, QueryRow, QueryValue } from "../db/client";
 import type { Env } from "../env";
 import { catalogueText, readAnswer } from "./answer";
+import { resumeJev } from "./judge";
 import { serveAssistant } from "./route";
 import { onePerBook, searchWords, type Candidate } from "./search";
 
@@ -182,6 +183,7 @@ describe("serveAssistant", () => {
     expect(await res.json()).toEqual({
       reply: "This one.",
       mode: "assistant",
+      judged_by: null,
       books: [
         {
           book_id: 4,
@@ -216,6 +218,7 @@ describe("serveAssistant", () => {
     expect(await (await ask({ message: "Something about entrepreneurship" })).json()).toEqual({
       reply: "Nothing on that right now.",
       mode: "assistant",
+      judged_by: null,
       books: [],
     });
   });
@@ -259,6 +262,66 @@ describe("serveAssistant", () => {
     expect(out).toMatchObject({ mode: "search", books: [] });
   });
 
+  describe("with Jev on", () => {
+    const vars = { JEV_ENABLED: "true", TYPESAFE_API_KEY: "k", JEV_MODEL: "jev-1.16.0" };
+    const jev = (...p: number[]) =>
+      vi.stubGlobal("fetch", async () =>
+        Response.json({
+          model: "jev-1.16.0",
+          answers: Object.fromEntries(p.map((noul, i) => [`b${i + 1}`, { type: "noul", noul }])),
+          usage: { input_tokens: 440, output_tokens: 2 },
+        }),
+      );
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      resumeJev();
+    });
+
+    it("shows the model only the books Jev chose", async () => {
+      jev(0.1, 0.9);
+      const { ask, prompts, calls } = setup({ nearest: [row(1), row(2)], vars, model: says("Here.", [{ n: 1, reason: "r" }]) });
+      expect(await (await ask({ message: "x" })).json()).toMatchObject({ judged_by: "jev", books: [{ book_id: 2 }] });
+      expect(prompts[0]).not.toContain("Book 1");
+      expect(calls.filter((c) => c.text.includes("UPDATE ai_runs")).at(-1)?.values[0]).toEqual({
+        mode: "assistant",
+        candidates: [1, 2],
+        fits: [2],
+        picks: [2],
+      });
+    });
+
+    it("still words a reply when none fits", async () => {
+      jev(0.1);
+      const { ask, prompts } = setup({ nearest: [row(1)], vars, model: says("Nothing like that.", [{ n: 1, reason: "r" }]) });
+      expect(await (await ask({ message: "x" })).json()).toMatchObject({ judged_by: "jev", reply: "Nothing like that.", books: [] });
+      expect(prompts[0]).toContain("no book in the store fits");
+    });
+
+    it("carries on without Jev when it fails", async () => {
+      vi.stubGlobal("fetch", async () => new Response("no credit", { status: 402 }));
+      const { ask } = setup({ nearest: [row(1)], vars, model: says("Here.", [{ n: 1, reason: "r" }]) });
+      expect(await (await ask({ message: "x" })).json()).toMatchObject({
+        mode: "assistant",
+        judged_by: null,
+        books: [{ book_id: 1 }],
+      });
+    });
+
+    it("shows Jev's books when only the writing model is down", async () => {
+      jev(0.2, 0.9);
+      const { ask } = setup({
+        nearest: [row(1), row(2)],
+        vars,
+        model: () => {
+          throw new Error("allowance used");
+        },
+      });
+      const out = (await (await ask({ message: "x" })).json()) as { reply: string };
+      expect(out).toMatchObject({ mode: "search", judged_by: "jev", books: [{ book_id: 2 }] });
+      expect(out.reply).toContain("these books fit");
+    });
+  });
+
   it("records the run without the shopper's words, and answers even if it cannot", async () => {
     const secret = "my divorce lawyer";
     const { ask, calls } = setup({ nearest: [row(1)], model: says("Sure.", [{ n: 1, reason: "x" }]) });
@@ -266,7 +329,7 @@ describe("serveAssistant", () => {
     const ledger = calls.filter((c) => c.text.includes("ai_runs"));
     expect(ledger).toHaveLength(2);
     expect(JSON.stringify(ledger.map((c) => c.values))).not.toContain("divorce");
-    expect(ledger[1].values[0]).toEqual({ mode: "assistant", candidates: [1], picks: [1] });
+    expect(ledger[1].values[0]).toEqual({ mode: "assistant", candidates: [1], fits: null, picks: [1] });
 
     const down = setup({ nearest: [row(1)], model: says("Sure."), ledgerDown: true });
     expect((await down.ask({ message: "hi" })).status).toBe(200);

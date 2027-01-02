@@ -90,6 +90,10 @@ export interface AskRequest {
   questions: Record<string, TypedQuestion>;
   listingId?: number | bigint | null;
   parentRunId?: number | bigint | null;
+  /** What ai_runs keeps in place of the state and questions, when those
+   * hold something the ledger must not (a shopper's words). The API's
+   * error text, which can quote the request, is then left out too. */
+  record?: Record<string, unknown>;
 }
 
 export interface ChoiceAnswer {
@@ -512,7 +516,7 @@ export function createJevClient(config: JevClientConfig): TypedQuestionClient {
         model,
         listingId: request.listingId ?? null,
         parentRunId: request.parentRunId ?? null,
-        input: loggableInput(built),
+        input: request.record ? { model, ...request.record } : loggableInput(built),
       });
       let attempts = 0;
       let raw: unknown = undefined;
@@ -552,7 +556,7 @@ export function createJevClient(config: JevClientConfig): TypedQuestionClient {
           output: { attempts, code: error.code, status: error.status },
           inputTokens: finiteOrNull(usage.input_tokens),
           outputTokens: finiteOrNull(usage.output_tokens),
-          error: error.message,
+          error: request.record ? `jev ${error.code}` : error.message,
         });
         throw error;
       }

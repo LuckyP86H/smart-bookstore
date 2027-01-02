@@ -1,9 +1,10 @@
 // POST /api/ai/chat: the book assistant.
 //
-//   { message, context?: string[] }  →  { reply, books: [...], mode }
+//   { message, context?: string[] }  →  { reply, books: [...], mode, judged_by }
 //
 // mode is "assistant" when the model answered, "search" when it could not and
-// the books are plain word matches; the reply says which. Anyone signed in
+// the books are plain word matches; the reply says which. judged_by is "jev"
+// when Jev chose which books may be shown (judge.ts), else null. Anyone signed in
 // may ask. index.ts rate-limits the path before any credential work.
 //
 //   405 not POST · 401 no/invalid credentials · 413 body over 16 KB
@@ -19,6 +20,7 @@ import { createStoreCredentialChecker, passwordPolicyFromEnv } from "../auth/sto
 import { createDb, type Db } from "../db/client";
 import type { Env } from "../env";
 import { askModel, PROMPT_VERSION, type Choice } from "./answer";
+import { fittingBooks } from "./judge";
 import { byWords, candidates, type Candidate } from "./search";
 
 export const ASSISTANT_PATH = "/api/ai/chat";
@@ -31,6 +33,7 @@ const MAX_MATCHES = 3;
 export interface AssistantReply {
   reply: string;
   mode: "assistant" | "search";
+  judged_by: "jev" | null;
   books: {
     book_id: number;
     title: string;
@@ -66,9 +69,15 @@ function readQuestion(body: string): Question | string {
   return { message, earlier };
 }
 
-const toReply = (mode: AssistantReply["mode"], reply: string, picks: Choice[]): AssistantReply => ({
+const toReply = (
+  mode: AssistantReply["mode"],
+  reply: string,
+  picks: Choice[],
+  judged: boolean,
+): AssistantReply => ({
   reply,
   mode,
+  judged_by: judged ? "jev" : null,
   books: picks.map(({ book, reason }) => ({
     book_id: book.bookId,
     title: book.title,
@@ -83,12 +92,15 @@ async function answer(
   db: Db,
   env: Env,
   question: Question,
+  runId: number | null,
   log: (event: Record<string, unknown>) => void,
 ): Promise<{ reply: AssistantReply; run: FinishRunOutcome }> {
   // A follow-up ("a cheaper one") only makes sense with what came before, so
   // both readings are searched.
   const whole = [...question.earlier, question.message].join("\n");
   let offered: Candidate[] = [];
+  let fits: Candidate[] | null = null;
+  const bookIds = (books: Candidate[]) => books.map((b) => b.bookId);
   try {
     const model = env.ASSISTANT_MODEL?.trim();
     if (!model) throw new Error("ASSISTANT_MODEL is not configured");
@@ -97,20 +109,22 @@ async function answer(
     if (offered.length === 0) {
       // Nothing in stock, or only listings too new to have a vector.
       return {
-        reply: toReply("assistant", "I couldn’t find a book like that in the catalogue right now.", []),
+        reply: toReply("assistant", "I couldn’t find a book like that in the catalogue right now.", [], false),
         run: { output: { mode: "assistant", candidates: [], picks: [] } },
       };
     }
-    const out = await askModel(env, model, question, offered);
+    fits = await fittingBooks(env, question, offered, { db, parentRunId: runId, log });
+    const out = await askModel(env, model, question, fits ?? offered);
     return {
-      reply: toReply("assistant", out.reply, out.picks),
+      reply: toReply("assistant", out.reply, out.picks, fits !== null),
       run: {
         inputTokens: out.inputTokens,
         outputTokens: out.outputTokens,
         neurons: out.neurons,
         output: {
           mode: "assistant",
-          candidates: offered.map((b) => b.bookId),
+          candidates: bookIds(offered),
+          fits: fits && bookIds(fits),
           picks: out.picks.map((p) => p.book.bookId),
         },
       },
@@ -120,22 +134,27 @@ async function answer(
     // still honest; vector neighbours are not (see search.ts).
     const message = err instanceof Error ? err.message : String(err);
     log({ event: "assistant_model_failed", message });
-    const matches = (await byWords(db.run, question.message)).slice(0, MAX_MATCHES);
+    const judged = fits !== null && fits.length > 0;
+    const matches = (judged ? fits! : await byWords(db.run, question.message)).slice(0, MAX_MATCHES);
     return {
       reply: toReply(
         "search",
-        matches.length > 0
-          ? "The assistant can’t answer right now. These books match words in your message."
-          : "The assistant can’t answer right now, and no book matches the words in your message. Try again in a little while, or browse the catalogue.",
+        judged
+          ? "The assistant can’t write an answer right now, but these books fit what you asked for."
+          : matches.length > 0
+            ? "The assistant can’t answer right now. These books match words in your message."
+            : "The assistant can’t answer right now, and no book matches the words in your message. Try again in a little while, or browse the catalogue.",
         matches.map((book) => ({ book, reason: "" })),
+        judged,
       ),
       run: {
         status: "error",
         error: message.slice(0, 500),
         output: {
           mode: "search",
-          candidates: offered.map((b) => b.bookId),
-          picks: matches.map((b) => b.bookId),
+          candidates: bookIds(offered),
+          fits: fits && bookIds(fits),
+          picks: bookIds(matches),
         },
       },
     };
@@ -191,7 +210,7 @@ export async function serveAssistant(
       },
     }),
   );
-  const { reply, run } = await answer(deps.db, env, question, log);
+  const { reply, run } = await answer(deps.db, env, question, runId, log);
   if (runId !== null) await ledger(() => finishRun(deps.db, runId, run));
   return Response.json(reply, { headers: { "Cache-Control": "no-store" } });
 }

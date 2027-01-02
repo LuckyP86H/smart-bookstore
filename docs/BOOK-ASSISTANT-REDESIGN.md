@@ -36,6 +36,8 @@ Price, genre and author filters stay as they are. For plain browsing of a small 
 | Can the model name it instead? | 11 of 12 famous books, 3 of 10 lesser-known ones, with some invented titles | Useful, but show a guess only after finding it in the reference books |
 | Does the current pick step behave? | 24 of 24, including "nothing fits" and an attempt to override its rules | Keep it |
 
+**Jev for choosing (added the same day, built).** On 32 questions over a pretend shop of 20 books, the current model alone got 30 right in each of two runs; with Jev judging which books fit and the model wording the reply, 32 in each. It also halved the Workers AI cost. The set is small and the 0.5 threshold was chosen on it. Jev is now the "choose" step of the live assistant, optional and with the model alone as its fallback. It is also the best lead for half-remembered books: TypeSafe's own example finds the right film among 5,000 in 78 of 100 requests, though with plot summaries, which our reference books lack.
+
 **Published work**
 
 - A pre-registered experiment compared filters, AI chat, and both together. [Chat alone did worst](https://arxiv.org/abs/2610.28639), mostly for open-ended browsing: people asked for things that weren't in the catalogue and settled for early suggestions. Both together did no better than filters. This argues for a page with filters on it, and against expecting a big lift.

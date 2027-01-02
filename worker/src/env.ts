@@ -31,6 +31,12 @@ export interface Env {
   // (worker/src/assistant/). Unset, the assistant falls back to word search.
   ASSISTANT_MODEL?: string;
 
+  // Optional plain settings: Jev in the book assistant (assistant/judge.ts).
+  // JEV_ENABLED is off unless "true"; JEV_MODEL is an exact jev-X.Y.Z.
+  // It also needs the TYPESAFE_API_KEY secret below.
+  JEV_ENABLED?: string;
+  JEV_MODEL?: string;
+
   // Optional plain setting: Path B online serving feature flag
   // (PR 5). The code treats unset or anything but "true" as off;
   // wrangler.jsonc currently ships "true" (2026-11-30), so a durable
@@ -54,6 +60,8 @@ export interface Env {
 
   // Secrets (Cloudflare dashboard → Settings → Variables and Secrets). Never commit these.
   GOOGLE_BOOKS_API_KEY?: string;
+  // TypeSafe (Jev). Prepaid; without it the assistant runs on Workers AI alone.
+  TYPESAFE_API_KEY?: string;
   // Route B P2: password pepper (PBKDF2-DESIGN.md §6), current version.
   // Previous versions stay available as PASSWORD_PEPPER_V<n> during a
   // rotation window; auth/store-checker.ts picks both forms up.
