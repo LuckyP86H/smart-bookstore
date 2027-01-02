@@ -68,7 +68,7 @@ export function catalogueText(books: Candidate[]): string {
         oneLine(b.author),
         b.genre === "GENRE_UNSPECIFIED" ? "" : b.genre.toLowerCase().replace(/_/g, " "),
         b.year > 0 ? String(b.year) : "",
-        `$${b.price.toFixed(2)}`,
+        `$${b.price.toFixed(2)}${b.isSynthetic ? " (demo data)" : ""}`,
         oneLine(b.description),
       ]
         .filter((part) => part !== "")

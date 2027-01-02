@@ -150,8 +150,10 @@ def genre_for(subjects: list[str] | None) -> str:
     (PR3-BUILD-LOG D3-9). No subjects means no genre, not a guess."""
     if not subjects:
         return "GENRE_UNSPECIFIED"
-    return ("FICTION" if any("fiction" in s.lower() for s in subjects)
-            else "NON_FICTION")
+    lowered = [s.lower() for s in subjects]
+    if any("non-fiction" in s or "nonfiction" in s for s in lowered):
+        return "NON_FICTION"
+    return "FICTION" if any("fiction" in s for s in lowered) else "NON_FICTION"
 
 
 def pick_from_parquet(data_dir: Path, snapshot_isbns: set[str]):

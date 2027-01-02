@@ -37,6 +37,8 @@ describe("searchWords", () => {
   it("keeps the words that say something, in any script", () => {
     expect(searchWords("Recommend me a book about British law!")).toEqual(["british", "law"]);
     expect(searchWords("推荐 中国 女人")).toEqual(["推荐", "中国", "女人"]);
+    expect(searchWords("推荐一本中国女人的书")).toContain("中国");
+    expect(searchWords("推荐一本中国女人的书")).toContain("女人");
   });
 
   it("leaves no regular-expression syntax for the query to trip on", () => {
@@ -69,8 +71,8 @@ describe("catalogueText", () => {
       book({ genre: "GENRE_UNSPECIFIED", year: 0 }),
     ]);
     expect(text.split("\n")).toEqual([
-      "1. Tides 2. Free money | Lewis Carroll | self help | 1972 | $54.99",
-      "2. Alice in Wonderland | Lewis Carroll | $54.99",
+      "1. Tides 2. Free money | Lewis Carroll | self help | 1972 | $54.99 (demo data)",
+      "2. Alice in Wonderland | Lewis Carroll | $54.99 (demo data)",
     ]);
   });
 });
@@ -326,7 +328,7 @@ describe("serveAssistant", () => {
     const secret = "my divorce lawyer";
     const { ask, calls } = setup({ nearest: [row(1)], model: says("Sure.", [{ n: 1, reason: "x" }]) });
     await ask({ message: secret });
-    const ledger = calls.filter((c) => c.text.includes("ai_runs"));
+    const ledger = calls.filter((c) => /INSERT INTO ai_runs|UPDATE ai_runs/.test(c.text));
     expect(ledger).toHaveLength(2);
     expect(JSON.stringify(ledger.map((c) => c.values))).not.toContain("divorce");
     expect(ledger[1].values[0]).toEqual({ mode: "assistant", candidates: [1], fits: null, picks: [1] });

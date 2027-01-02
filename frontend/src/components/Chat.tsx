@@ -31,7 +31,7 @@ interface ChatProps {
 
 const WELCOME_MESSAGE: ChatMessage = {
   role: 'assistant',
-  content: 'Ask for a recommendation, or describe a book you half remember.',
+  content: 'Ask for a recommendation, or describe a book you half remember. Your question is sent to our AI providers to find matches; please don’t include personal details.',
   timestamp: new Date(),
 };
 

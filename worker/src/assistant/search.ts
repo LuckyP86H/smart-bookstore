@@ -52,10 +52,10 @@ const NEAREST_SQL = `SELECT ${COLUMNS} ${FROM}
 const WORDS_SQL = `SELECT * FROM (
     SELECT ${COLUMNS},
       (SELECT count(*) * 2 FROM unnest($1::text[]) w
-        WHERE b.title || ' ' || b.author ~* ('\\m' || w))
+        WHERE b.title || ' ' || b.author ~* (CASE WHEN w ~ '[^\x00-\x7F]' THEN w ELSE '\\m' || w END))
       + (SELECT count(*) FROM unnest($1::text[]) w
         WHERE concat_ws(' ', replace(replace(b.genre, 'NON_', 'NON'), '_', ' '), b.description,
-                        array_to_string(b.categories, ' ')) ~* ('\\m' || w)) AS hits
+                        array_to_string(b.categories, ' ')) ~* (CASE WHEN w ~ '[^\x00-\x7F]' THEN w ELSE '\\m' || w END)) AS hits
     ${FROM}
     WHERE b.stock_quantity > 0) found
   WHERE hits > 0
@@ -68,10 +68,20 @@ const COMMON = new Set(
     "suggest that the there this to want what which who with would you").split(" "),
 );
 
-/** The words of a question worth looking up as words. */
+/** The words of a question worth looking up as words. Unspaced CJK
+ * runs also yield character bigrams, so a Chinese sentence can still
+ * word-match titles and descriptions when the model is down. */
 export function searchWords(text: string): string[] {
   const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  return [...new Set(words.filter((w) => w.length > 1 && !COMMON.has(w)))].slice(0, 12);
+  const out: string[] = [];
+  for (const word of words) {
+    if (word.length <= 1 || COMMON.has(word)) continue;
+    out.push(word);
+    if (/^[\u3400-\u9fff]+$/u.test(word) && word.length > 2) {
+      for (let i = 0; i + 2 <= word.length; i++) out.push(word.slice(i, i + 2));
+    }
+  }
+  return [...new Set(out)].slice(0, 12);
 }
 
 function found(row: QueryRow): Found {
@@ -118,9 +128,16 @@ export async function candidates(
   const words = searchWords(text);
   // One at a time, so a question holds one database connection, not three:
   // the pool behind Hyperdrive is small and shared with the whole site.
-  const rows = words.length === 0 ? [] : [...(await run(WORDS_SQL, [words]))];
+  const sources: QueryRow[][] = [];
+  if (words.length > 0) sources.push([...(await run(WORDS_SQL, [words]))]);
   for (const vector of embedding.vectors) {
-    rows.push(...(await run(NEAREST_SQL, [`[${vector.join(",")}]`, embedding.model])));
+    sources.push([...(await run(NEAREST_SQL, [`[${vector.join(",")}]`, embedding.model]))]);
+  }
+  // Interleave the sources so word matches cannot crowd out every
+  // vector neighbour (or the whole-conversation reading) at the cap.
+  const rows: QueryRow[] = [];
+  for (let i = 0; sources.some((s) => i < s.length); i++) {
+    for (const source of sources) if (i < source.length) rows.push(source[i]);
   }
   return onePerBook(rows.map(found)).slice(0, MAX_CANDIDATES);
 }

@@ -65,7 +65,7 @@ export async function fittingBooks(
   const keyed = books.map((book, i) => [`b${i + 1}`, book] as const);
   try {
     const { answers } = await createJevClient({
-      apiKey: env.TYPESAFE_API_KEY ?? "",
+      apiKey: (env.TYPESAFE_API_KEY ?? "").trim(),
       model: env.JEV_MODEL?.trim() || JEV_DEFAULT_MODEL,
       fetch: deps.fetch ?? ((input, init) => fetch(input, init)),
       db: deps.db,

@@ -30,6 +30,9 @@ export interface Env {
   // Optional plain setting: Workers AI text model of the book assistant
   // (worker/src/assistant/). Unset, the assistant falls back to word search.
   ASSISTANT_MODEL?: string;
+  // Optional plain setting: assistant questions per UTC day before the
+  // word-match fallback takes over (default 800; "0" disables the cap).
+  ASSISTANT_DAILY_LIMIT?: string;
 
   // Optional plain settings: Jev in the book assistant (assistant/judge.ts).
   // JEV_ENABLED is off unless "true"; JEV_MODEL is an exact jev-X.Y.Z.

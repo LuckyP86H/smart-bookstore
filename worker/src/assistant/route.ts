@@ -104,6 +104,19 @@ async function answer(
   try {
     const model = env.ASSISTANT_MODEL?.trim();
     if (!model) throw new Error("ASSISTANT_MODEL is not configured");
+    // Daily cost cap (proposal step 1): one visitor must not spend the
+    // day's free Workers AI allowance (or Jev balance) alone. Counted
+    // from the ledger, so it holds across isolates; past the cap the
+    // honest word-match fallback answers instead.
+    const cap = Number(env.ASSISTANT_DAILY_LIMIT ?? 800);
+    if (Number.isFinite(cap) && cap > 0) {
+      const rows = await db.run(
+        `SELECT count(*) AS n FROM public.ai_runs
+          WHERE kind = 'assistant_chat' AND created_at >= date_trunc('day', now())`,
+        [],
+      );
+      if (Number(rows[0]?.n ?? 0) >= cap) throw new Error("assistant daily limit reached");
+    }
     const embedding = await embedTexts(env, [...new Set([question.message, whole])]);
     offered = await candidates(db.run, whole, embedding);
     if (offered.length === 0) {
@@ -134,13 +147,22 @@ async function answer(
     // still honest; vector neighbours are not (see search.ts).
     const message = err instanceof Error ? err.message : String(err);
     log({ event: "assistant_model_failed", message });
-    const judged = fits !== null && fits.length > 0;
-    const matches = (judged ? fits! : await byWords(db.run, question.message)).slice(0, MAX_MATCHES);
+    const judged = fits !== null;
+    // An empty fits list is Jev's veto: degraded mode must not override
+    // it with word matches Jev already said do not fit.
+    let matches: Candidate[] = [];
+    try {
+      matches = (judged ? fits! : await byWords(db.run, question.message)).slice(0, MAX_MATCHES);
+    } catch {
+      matches = []; // DB down too: still answer honestly, finish the run row.
+    }
     return {
       reply: toReply(
         "search",
-        judged
+        judged && matches.length > 0
           ? "The assistant can’t write an answer right now, but these books fit what you asked for."
+          : judged
+            ? "The assistant can’t write an answer right now, and nothing in the catalogue fits that request."
           : matches.length > 0
             ? "The assistant can’t answer right now. These books match words in your message."
             : "The assistant can’t answer right now, and no book matches the words in your message. Try again in a little while, or browse the catalogue.",
